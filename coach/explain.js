@@ -253,8 +253,15 @@ function sent(f, tr) {
       return `带对${rn(f.pair)}太奢侈——级牌要留着压牌/配炸，是后面抢牌权的本钱`;
     case 'recapture':
       return '领小单被压也不怕——手里有王，下一手就能把牌权收回来，有打有收';
-    case 'recapturePair':
-      return '领小对被压也不怕——手里还捏着不拆结构的大对（对A/对级牌），下一手用它把牌权收回来，有打有收';
+    case 'recapturePair': {
+      /* fix77（2026-12-09，用户"对子3可以用对2级牌收"）：说清是哪一门大对
+       * ——写死"对A/对级牌"在手上只有对2时会显得对不上号。
+       * 拆软结构（顺子/连对）出小对时这句照样成立：那对级牌/A 确实能收回来。 */
+      const pn = Number.isFinite(f && f.rank) ? `对${rn(f.rank)}` : '对级牌/A';
+      return f && f.soft
+        ? `领小对被压也不怕——这手只拆了顺子，手上${pn}照样能把牌权收回来，有打有收`
+        : `领小对被压也不怕——${pn}留着没动，下一手用它把牌权收回来，有打有收`;
+    }
     case 'bombBackup':
       return `就算被压/被炸也不怕——你手里还有${f.n}能炸回来抢牌权，这一手丢了牌权丢不了节奏`;
     case 'bombPress':
@@ -427,7 +434,9 @@ function stateLine(tr, cited) {
   const alive = (tr.opps || []).filter(o => o.left > 0 && o.seat !== 2).sort((a, b) => a.left - b.left);
   const mine = `你手上 ${tr.myLeft} 张${tr.handsBefore > 0 ? `，最省 ${tr.handsBefore} 手能走完` : ''}`;
   const opp = alive.length
-    ? alive.map(o => `${seatCn(o.seat)} ${o.left} 张`).join('、')
+    ? (alive.length === 2 && alive[0].left === alive[1].left
+      ? `两个对手各 ${alive[0].left} 张`          // fix77：两家张数一样时不重复写两遍（省字数给后面的备选账）
+      : alive.map(o => `${seatCn(o.seat)} ${o.left} 张`).join('、'))
     : '两个对手都走了';
   const mate = tr.partnerLeft > 0 ? `；对家 ${tr.partnerLeft} 张` : '；对家已经走完';
   const dead = tr.deadText ? `；${tr.deadText}` : '';
@@ -446,8 +455,10 @@ function stateLine(tr, cited) {
   const ace = tr.acesOut != null ? `，A 外面还剩 ${tr.acesOut} 张` : '';
   /* fix69-D（img1/img7）：对家没打出过大王，就记下来——他手上大概率没有大王，
    * 别指望他压对手的大牌，也别把牌权全押在"对家有大王接应"上。 */
+  /* fix77：这句压到 23 字——620 护栏下，一行数牌占 177 字会把后面的备选账全挤掉。
+   * 关键词"对家到现在没出过大王"必须保留（probe-v69 按它断言）。 */
   const mateBig = (tr.partnerBigOut === false && tr.partnerLeft > 0)
-    ? '；记着对家到现在没出过大王——他手上多半没大王，别指望他替你压对手的大牌'
+    ? '；对家到现在没出过大王，别指望他压对手的大牌'
     : '';
   const guess = tr.guessText ? cite(`。猜牌：${tr.guessText}`, 'count-four-things', cited) : '';
   return `我先把牌数一遍：${mine}，${opp}${mate}${dead}${jk}${lvl}${ace}${mateBig}${guess}。`;
@@ -527,16 +538,21 @@ function whyLines(tr, cited = new Set()) {
   /* fix57-F（2026-12-01，用户"要分析下是出对K，还是留着三带二AAAKK好"）：
    * 从三带二坯子里借对来跟牌的账是用户点名要看的推理，和反制资产同级优先。 */
   const tb = facts.find(f => f.k === 'trio2PairBorrow');
+  /* fix77（2026-12-09，用户"对子3可以用对2级牌收"）：领小对时"手上那对级牌/A
+   * 能把牌权收回来"是玩家自己算出"这手安全"的依据——与反制资产同级优先渲染，
+   * 别被"压手数/现成一整组"这两条挤掉（cap=2 时它排在第三位必被砍）。 */
+  const rp = facts.find(f => f.k === 'recapturePair');
   /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
   const kb = facts.find(f => f.k === 'kickerAltBig');
   if (bb) pick(bb);
   if (rc) pick(rc);
+  if (rp) pick(rp);
   if (co) pick(co);
   if (rk) pick(rk);
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || co || rk || sb || tb || kb) ? 3 : 2;
+  const cap = (bb || rc || rp || co || rk || sb || tb || kb) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;
@@ -625,7 +641,10 @@ function altLine(tr, cited = new Set()) {
       else if (nbC === 0) bits.push('从我数过的牌看，外面能组出更大同类的机会已经很小，这一轮把握不小');
       else if (Number.isFinite(nbR) && nbC < nbR) bits.push(`能压它的外面还剩 ${nbC} ${unit}，能压${name}的有 ${nbR} ${unit}——出大的被压概率更小`);
       else bits.push(`能压它的外面还剩 ${nbC} ${unit}——不能说十拿九稳，但比出${name}把握大`);
-      if (tr.recapAfter) {
+      /* fix77：选中这手自己已经记了 recapturePair（下一句为什么出它就会讲
+       * "手上那对级牌/A 能收"），这里再铺一遍 recapAfter 是同一句话讲两次。 */
+      const rpDone = (tr.facts || []).some(f => f.k === 'recapturePair');
+      if (tr.recapAfter && !rpDone) {
         /* fix62-D（2026-12-02，img6"另外有三个炸弹而不仅仅是炸弹5"）：
          * "出完还有炸弹5能接着收"只报了一门——把手上炸弹整体盘点出来
          * （真炸按口径数、准炸单列），账才算完整。 */
@@ -769,27 +788,17 @@ export function explainDecision(tr) {
     } else {
       lines.push(`所以这一手我出 ${name}。${whyLines(tr, cited).join('；')}。`);
     }
-    const alt = altLine(tr, cited);
+    /* fix77（2026-12-09，用户"要解释的应该是为什么不出单张6"）：备选单张账和
+     * "另一个选择"讲的是同一组牌时（单6 就长在三连对 6-7-8 里），两条必然重复——
+     * 玩家问的是那张牌，就留能直接回答他的那条（拆一张6：多花 3 手、三连对就散了），
+     * 把"另一个选择是连对6→8"整条让出来换长度。 */
+    const altSameTiles = !!(tr.altAsk && tr.runnerUp && (tr.altAsk.cards || []).length
+      && tr.altAsk.cards.some(c => (tr.runnerUp.cards || []).includes(c)));
+    const alt = altSameTiles ? null : altLine(tr, cited);
     if (alt) lines.push(alt);
     /* fix72-B（2026-12-07，img1"还有一个选择是单牌9，为什么不出单牌9没解释"
      * / img2"不理解为什么不出K"）：备选只回答了一条，玩家心里想到的第二张
      * 单牌必须也有账——手数省没省 + 外面几张压得住，两样都给数字。 */
-    const aq = tr.altAsk;
-    if (aq) {
-      const cmp = aq.trio
-        ? `拆完还是 ${aq.after} 手（三个${rn(aq.rank)} 变对${rn(aq.rank)}，照样占一手）`
-        : (Number.isFinite(aq.after) && Number.isFinite(tr.handsAfter) && aq.after > tr.handsAfter)
-          ? `它要多花一手（${aq.after} 手 vs ${tr.handsAfter} 手）`
-          : `手数一点没省（都是 ${tr.handsAfter} 手）`;
-      const brk = aq.brk ? `，还要把${aq.brk}拆开` : '';
-      const tail = aq.rankOrd >= 13
-        ? (aq.recapName
-          ? `被压了你还能用${aq.recapName}收回来，可收回来还得再出一手，账没省`
-          : `外面还有 ${aq.nb} 张压得住它，这一手出去多半拿不回牌权`)
-        : `外面还有 ${aq.nb} 张比它大，出去基本是白送一次牌权`;
-      lines.push(cite(`还一个选择是${aq.split ? '拆一张' : '单'}${rn(aq.rank)}——${cmp}${brk}，${tail}。`,
-        aq.rankOrd >= 13 ? 'play-and-recapture' : 'order-clear-junk', cited));
-    }
     const ledger = ledgerLine(tr, cited);
     if (ledger) { lines.push(ledger); ledgerKeep = ledger; }
     /* fix45-B（2026-11-25，用户"没解释为什么没出单牌5，单5有打有收-大王"）：
@@ -825,15 +834,6 @@ export function explainDecision(tr) {
      * 同花顺被"开局省弹药"规则（fix48-A）按住没出时，无论最终选中的是炸弹
      * 还是"不要"，都要把这个决定交代出来——最贵的资产为什么按兵不动，
      * 玩家必须看得见。算牌数字（各家剩牌）从候选自己的事实里带出来。 */
-    if (tr.altKeepTonghua) {
-      /* fix49-C：兜底只认 tonghuaKeepEarly 自己的事实——候选的其它 fact
-       *（如 down/clearLoose）渲染出来会张冠李戴（S3 实测出现"同花顺没有动
-       * ——出完这手手数从 9 压到 8"这种错位文案）。 */
-      const th = (tr.facts || []).find(f => f.k === 'tonghuaKeepEarly')
-        || (tr.altKeepTonghua.facts || []).find(f => f.k === 'tonghuaKeepEarly');
-      const thWhy = th ? sent(th, tr) : '刚开局拿它接单张只换一次牌权，不值；留到对手开炸反压或收官冲游时再出，那时必抢回牌权';
-      lines.push(cite(`${tr.altKeepTonghua.name}我没有动——${thWhy}。`, 'bomb-small-early-big-late', cited));
-    }
     /* fix52-B（2026-11-29，用户截图"这里3留给333好像更合适"）：领出选中真散张、
      * 而更小的结构牌（三个3 的 3）被留在整组里时，把这个决定讲出来——
      * 玩家要看得见"3 为什么不当探路料"。 */
@@ -843,6 +843,35 @@ export function explainDecision(tr) {
         ? `它是手上三个${rn(sk.rank)}的一份子，三个${rn(sk.rank)}留成整组（还能带对/凑炸），拆一张当探路料就废了`
         : '它在最佳组牌里有位置（顺子/三带二要用它），拆出去等于拆自己的路';
       lines.push(cite(`单${rn(sk.rank)}我没有让你先走——${skWhy}；真散张才先走。`, 'order-clear-junk', cited));
+    }
+    const aq = tr.altAsk;
+    if (aq) {
+      /* fix77：措辞压到 ~50 字（620 护栏下，长句会把这条自己挤掉）。
+       * 手数差按真实值写——"多花一手"在 9 vs 6 的局面上是假话。 */
+      const cmp = aq.trio
+        ? `拆完还是 ${aq.after} 手（三个${rn(aq.rank)} 变对${rn(aq.rank)}，照样占一手）`
+        : (Number.isFinite(aq.after) && Number.isFinite(tr.handsAfter) && aq.after > tr.handsAfter)
+          ? `它要多花 ${aq.after - tr.handsAfter} 手（${tr.handsAfter}→${aq.after}）`
+          : `手数一样（都是 ${tr.handsAfter} 手）`;
+      const brk = aq.brk ? `，${aq.brk}就散了` : '';
+      const tail = aq.rankOrd >= 13
+        ? (aq.recapName
+          ? `被压了还能用${aq.recapName}收回来，可收回来还得再出一手`
+          : `外面还有 ${aq.nb} 张压得住它`)
+        : `外面还有 ${aq.nb} 张比它大，白送牌权`;
+      lines.push(cite(`还一个选择是${aq.split ? '拆一张' : '单'}${rn(aq.rank)}——${cmp}${brk}，${tail}。`,
+        aq.rankOrd >= 13 ? 'play-and-recapture' : 'order-clear-junk', cited));
+    }
+    /* fix77：同花顺账和备选单张账都是增量信息，同屏只留一条时优先回答玩家
+     * 会问的那条——"为什么不出这张小牌"比"同花顺没动"更近。 */
+    if (tr.altKeepTonghua && !aq) {
+      /* fix49-C：兜底只认 tonghuaKeepEarly 自己的事实——候选的其它 fact
+       *（如 down/clearLoose）渲染出来会张冠李戴（S3 实测出现"同花顺没有动
+       * ——出完这手手数从 9 压到 8"这种错位文案）。 */
+      const th = (tr.facts || []).find(f => f.k === 'tonghuaKeepEarly')
+        || (tr.altKeepTonghua.facts || []).find(f => f.k === 'tonghuaKeepEarly');
+      const thWhy = th ? sent(th, tr) : '刚开局拿它接单张只换一次牌权，不值；留到对手开炸反压或收官冲游时再出，那时必抢回牌权';
+      lines.push(cite(`${tr.altKeepTonghua.name}我没有动——${thWhy}。`, 'bomb-small-early-big-late', cited));
     }
     const nx = nextLine(tr, cited);
     if (nx) lines.push(nx);

@@ -1463,19 +1463,28 @@ export function advise(ctx) {
       /* fix59-6（2026-12-01，img2/img6"出对4/对5是因为有对A可以收-这个没说"）：
        * 领小对探路，手里还捏着不拆结构的大对（A/级牌）——被压一手下一手
        * 用对A收回来，正是"有打有收"。把这条账记进 facts，explain 讲出来。 */
-      if (isFree && p.t === 'pair' && ordOf(p.cards[0], lv) <= 11
-          && !brk && !st.penalty) {
+      /* fix77（2026-12-09，用户"对子3可以用对2级牌收"）：只要不是拆同花顺/
+       * 天王/真炸，拆软结构（顺子/连对）出小对也把这笔账讲出来——手上那对
+       * 级牌/A 真的能把它收回来，这是玩家自己算出"这手安全"的依据。
+       * 加分口径不动（仍只在不拆结构时 +10），只放宽"讲不讲"。 */
+      const hardTear77 = st.kind === 'tonghua' || st.kind === 'saturn' || st.kind === 'bomb';
+      if (isFree && p.t === 'pair' && ordOf(p.cards[0], lv) <= 11 && !hardTear77) {
         const rest = myHand.filter(x => !p.cards.includes(x));
         /* fix62-D（2026-12-02，img6"出对2…有对级牌可能可以收"）：对级牌的
          * 本钱可能是"天然级牌+逢人配"——癞子本身 rankOf 就是级牌，算进大对
          * 计数（它当级牌用收牌权正是本职，不算浪费）。 */
-        const bigPair = rest.some(c => {
-          if (isJoker(c)) return false;
-          const o = orderOfRank(rankOf(c), lv);
-          return o >= 14 && rest.filter(x => !isJoker(x)
-            && orderOfRank(rankOf(x), lv) === o).length >= 2;
-        });
-        if (bigPair) { s += 10; facts.push({ k: 'recapturePair' }); }
+        const bigPairCard = rest
+          .filter(c => !isJoker(c) && orderOfRank(rankOf(c), lv) >= 14
+            && rest.filter(x => !isJoker(x)
+              && orderOfRank(rankOf(x), lv) === orderOfRank(rankOf(c), lv)).length >= 2)
+          .sort((a, b) => orderOfRank(rankOf(b), lv) - orderOfRank(rankOf(a), lv))[0];
+        const bigPair = !!bigPairCard;
+        if (bigPair) {
+          if (!brk && !st.penalty) s += 10;
+          /* fix77：把这门"能收牌权的大对"具体是哪一门带出去——玩家说的是
+           * "对3可以用对2级牌收"，文案里写死"对A/对级牌"就不准了。 */
+          facts.push({ k: 'recapturePair', soft: !!(brk || st.penalty), rank: rankOf(bigPairCard) });
+        }
       }
       /* fix62-E（2026-12-02，img2"这里该跑小单牌7啊"）：级牌对是收牌权的
        * 本钱（跟着补牌权用），不是清手的小对——中盘（>10 张）领出级牌对，
@@ -2920,7 +2929,7 @@ export function advise(ctx) {
     return 8 - mine - outSeen >= 4;
   })()).slice(0, 5);
   const guessText = hiddenRanks.length
-    ? `${hiddenRanks.map(r => rn(r, lv)).join('、')} 基本没露面——多半攥在对手手里没走，防它们成把出/配炸`
+    ? `${hiddenRanks.map(r => rn(r, lv)).join('、')} 基本没露面，多半攥在对手手里，防成把/配炸`
     : '';
   /* fix69-D（2026-12-06，用户 img1/img7"如果对家没出大王，就得记住对家很可能
    * 手上没有大王"）：记牌不只记"外面还剩几张"，还要记"谁没出过"——对家至今
@@ -2975,31 +2984,61 @@ export function advise(ctx) {
      * 第二张单牌永远没人回答。挑一条"单张"候选单列——手数账 + 外面几张压
      * 得住，把"为什么不拆它"讲在明处。 */
     const altAsk = (o.combo && isFree)
-      ? scored.find(x => {
-        if (!x.p || x.p.t !== 'single' || !x.keep) return false;
-        const c0 = x.p.cards[0];
-        if (isJoker(c0) || isWildCard(c0, lv)) return false;
-        if ((o.combo.cards || []).some(c => x.p.cards.includes(c))) return false;
-        if (o.runnerUp && (o.runnerUp.cards || []).some(c => x.p.cards.includes(c))) return false;
-        if (altSingle && x === altSingle) return false;
-        /* 首选本身是单张时，只在"首选是封顶（级牌/王）、这条更小"时才讲——
-         * 否则就成了"7 和 8 谁先出"的噪音。 */
-        if (o.combo.t === 'single') {
-          const oc = o.combo.cards[0];
-          if (isJoker(oc)) return false;
-          const oOrd = orderOfRank(rankOf(oc), lv);
-          if (oOrd < 14) return false;
-          if (orderOfRank(rankOf(c0), lv) >= oOrd) return false;
-        }
-        /* 只讲玩家真会问的：本来就是拆组来的，或者跟首选分差在 80 以内 */
-        const gap = (scored[0]?.s ?? 0) - x.s;
-        return !!(x.split || x.brk) || gap <= 80;
-      })
+      ? (() => {
+        const ok = (x) => {
+          if (!x.p || x.p.t !== 'single' || !x.keep) return false;
+          const c0 = x.p.cards[0];
+          if (isJoker(c0) || isWildCard(c0, lv)) return false;
+          if ((o.combo.cards || []).some(c => x.p.cards.includes(c))) return false;
+          if (altSingle && x === altSingle) return false;
+          /* 首选本身是单张时，只在"首选是封顶（级牌/王）、这条更小"时才讲——
+           * 否则就成了"7 和 8 谁先出"的噪音。
+           * fix77：但**拆结构的单张不是噪音**（本局首选是孤张 3，玩家仍要问
+           * "为什么不先走 6"——因为 6 抽出来会把连对 6→8 拆掉，这层代价他看不见），
+           * 所以这条噪音闸只对"真散张"生效。 */
+          if (o.combo.t === 'single' && !x.brk) {
+            const oc = o.combo.cards[0];
+            if (isJoker(oc)) return false;
+            const oOrd = orderOfRank(rankOf(oc), lv);
+            if (oOrd < 14) return false;
+            if (orderOfRank(rankOf(c0), lv) >= oOrd) return false;
+          }
+          return true;
+        };
+        /* fix77（2026-12-09，用户"要解释的应该是为什么不出单张6，拆对5根本不用考虑"）：
+         * 备选单张要挑**玩家真会问的那张**，按"看着像孤张的程度"分三档：
+         *   ① 抽出来拆的是三张 / 顺子 / 连对 / 钢板——牌面看就是一张单牌，
+         *      玩家最先想到"为什么不用它探路"，必须回答（本局是单6，拆连对 6→8）；
+         *   ② 拆对子但手数不涨——代价小，值得交代；
+         *   ③ 不拆组、和首选分差 80 以内——同类比较。
+         * 拆对子**还涨手数**的（"拆一张5，多花一手，10 手 vs 8 手"）是纯亏货，
+         * 玩家自己都说不考虑，占一句解释只会挤掉真正的账。 */
+        /* 被 structKeep 点名"留给整组"的那门，已经在别处讲过了，这里不再重复。 */
+        const keptRank = structKeepNote ? structKeepNote.rank : null;
+        const pool = scored.filter(x => ok(x) && rankOf(x.p.cards[0]) !== keptRank);
+        /* 那门牌一共有几张（癞子/王不算）——4 张就是炸弹坯，抽一张出来打，
+         * 等于把炸拆了去当单张，玩家自己都不会考虑。 */
+        const cntOfRank = (r) => myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r).length;
+        const rkOf = (x) => rankOf(x.p.cards[0]);
+        /* 次优（runnerUp）可能也用着同一门牌，那不影响"这张该不该先走"的讨论，
+         * 只把它排到后面——玩家问的是这门牌，不是"谁拿了它"。 */
+        const sharesRunner = (x) => !!(o.runnerUp && (o.runnerUp.cards || []).some(c => x.p.cards.includes(c)));
+        const lane1 = pool.filter(x => x.brk && cntOfRank(rkOf(x)) <= 3 && !/^对/.test(x.brk));
+        const lane2 = pool.filter(x => /^对/.test(x.brk || '') && (x.handsDelta ?? 0) <= 0);
+        const lane3 = pool.filter(x => !x.brk && ((scored[0]?.s ?? 0) - x.s) <= 80);
+        const pick = lane1.find(x => !sharesRunner(x)) || lane1[0]
+          || lane2.find(x => !sharesRunner(x)) || lane2[0]
+          || lane3.find(x => !sharesRunner(x)) || lane3[0];
+        return pick || null;
+      })()
       : null;
     /* fix72-C（img1 续）：引擎压根不生成"拆三张出单张"这种候选（999 只能整组
      * 走），玩家还是会问"为什么不出单9"。这里按同一口径补一条：拆三张不减
-     * 手数（三张变对子照样占一手），小单张外面一大把压得住。 */
-    const altTrioAsk = (!altAsk && o.combo && isFree && o.combo.t !== 'single')
+     * 手数（三张变对子照样占一手），小单张外面一大把压得住。
+     * fix77：这条优先级提到 altAsk 之前——"三张拆一张"是玩家眼里最像单张的
+     * 形态（v72 S1c 的 9 就是这类）；同时排除 4 张同点（那是炸弹坯，抽一张
+     * 出来打就是拆炸，玩家不会考虑，见 img"拆对5根本不用考虑"）。 */
+    const altTrioAsk = (o.combo && isFree && o.combo.t !== 'single')
       ? (() => {
         const usedRanks = new Set((o.combo.cards || []).filter(c => !isJoker(c)).map(rankOf));
         const cnt = new Map();
@@ -3009,7 +3048,10 @@ export function advise(ctx) {
           if (usedRanks.has(r)) continue;
           cnt.set(r, (cnt.get(r) || 0) + 1);
         }
-        const trios = [...cnt.entries()].filter(([, k]) => k >= 3)
+        /* 恰好三张才算"拆三张"：4 张同点是炸弹坯，抽一张出来打就是拆炸，
+         * 玩家自己都说不考虑（fix77）。 */
+        const keptRank = structKeepNote ? structKeepNote.rank : null;
+        const trios = [...cnt.entries()].filter(([r, k]) => k === 3 && r !== keptRank)
           .filter(([r]) => orderOfRank(r, lv) <= 12)
           .sort((a, b) => orderOfRank(a[0], lv) - orderOfRank(b[0], lv));
         if (!trios.length) return null;
@@ -3019,6 +3061,9 @@ export function advise(ctx) {
           rank: r0, rankOrd: orderOfRank(r0, lv), after: before, trio: true,
           nb: unseenBeaterCount({ t: 'single', rank: r0, cards: [c0] }, myHand, seen, lv),
           recapName: '', brk: '', split: true,
+          /* fix77：带上真实牌面——explain 要判断"备选单张"和"另一个选择"是不是在讲
+           * 同一组牌（是则只留能直接回答玩家的那条，见 explain.js altLine 前置闸）。 */
+          cards: [c0],
         };
       })()
       : null;
@@ -3081,6 +3126,8 @@ export function advise(ctx) {
             split: !!(altAsk.split || altAsk.brk),
             nb: unseenBeaterCount(altAsk.p, myHand, seen, lv),
             recapName: big && big.o > orderOfRank(rankOf(c0), lv) ? bigName : '',
+            /* fix77：见 altTrioAsk 同名注释 */
+            cards: [c0],
           };
         })()
         : null,

@@ -86,7 +86,10 @@ check('S5 逐手点评补配合对家评价', () => {
 /* S6 recapturePair 认对级牌含逢人配 + 炸弹完整盘点 */
 check('S6 对级牌含逢人配可收 + story 炸弹盘点', () => {
   const b = src('../coach/brain.js');
-  const m = b.match(/const bigPair = rest\.some\(c => \{[\s\S]{0,300}?\}\);/);
+  /* fix77：这门“能收牌权的大对”改成先找具体那门牌（bigPairCard），好在文案里
+   * 点名“对2”而不是笼统的“对A/对级牌”——语义不变，断言跟着改成新写法。 */
+  const m = b.match(/const bigPairCard = rest[\s\S]{0,400}?\[0\];/)
+    || b.match(/const bigPair = rest\.some\(c => \{[\s\S]{0,300}?\}\);/);
   if (!m || /isWildCard\(x, lv\)/.test(m[0])) throw new Error('recapturePair 仍排除逢人配');
   const e = src('../coach/explain.js');
   if (!e.includes('盘点一下，你手上有')) throw new Error('story 炸弹完整盘点缺失');
