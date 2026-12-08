@@ -3,9 +3,11 @@
 
 # 历史版本快照与备份目录
 _backup_*/
+_backup_*.html
 _*base/
 掼蛋AI陪练_v0.*/
 test/_backup_*/
+_backup_*.html
 
 # 历史 OCR 截图夹具（33MB，测试脚本不再引用）
 test/shots/
