@@ -1,0 +1,90 @@
+/**
+ * gate.mjs —— 交付闸门（2026-12-08）
+ *
+ * 为什么要有它：这个项目的规则是"发现一处补一处"，补到后面没人能保证改动是净收益。
+ * 闸门把"改动必须付账"固化成一条命令：任何打分/规则/文案改动，只有同时过下面四关
+ * 才算可以交付，任何一关失败就打回。
+ *
+ *   ① 核心回归（test-core / tactics / open / v10 / explain / tip-refs）
+ *   ② 结构不变量（随机 200 局：不烧最大炸 / 不拆真炸同花顺出小牌 / 残局不空炸 / 手数不乐观）
+ *   ③ 决策证书（账目 + 残差 = 总分，覆盖度 ≥55%，类目受控）
+ *   ④ 源码卫生（探针按源码文本匹配，源码被改成 CRLF 会让探针假失败）
+ *   ⑤ --full 追加：全量探针 + 80 局强度
+ *
+ * 用法：
+ *   node test/gate.mjs            # 快速闸门（约 40s）
+ *   node test/gate.mjs --full     # 全量闸门（探针 + 强度，约 8~10 分钟）
+ */
+import { execFileSync } from 'child_process';
+import { readFileSync, readdirSync } from 'fs';
+import { join, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+const FULL = process.argv.includes('--full');
+const rows = [];
+
+function run(label, file) {
+  const t0 = Date.now();
+  let out = '', ok = true, retried = false;
+  const once = () => {
+    try {
+      out = execFileSync(process.execPath, [join(HERE, file)], { encoding: 'utf8', timeout: 600000 });
+      return true;
+    } catch (e) {
+      out = (e.stdout || '') + (e.stderr || '');
+      return false;
+    }
+  };
+  ok = once();
+  /* 计时类断言（"单次决策 < 120ms"）在机器抖动时会假失败——复跑一次仍失败才算真失败。
+   * 确定性失败复跑同样失败，所以这一步不会掩盖真问题。 */
+  if (!ok) { retried = true; ok = once(); }
+  const bad = (out.match(/❌/g) || []).length;
+  if (bad) ok = false;
+  const fails = out.split('\n').filter(l => l.includes('❌')).slice(0, 4);
+  rows.push({ label, ok, bad, ms: Date.now() - t0, retried, fails });
+  return ok;
+}
+
+/* ④ 源码卫生：探针里有按源码文本匹配的断言，源码必须是 LF（brain.js 等原本就是 LF） */
+const LF_ONLY = ['coach/brain.js', 'coach/explain.js', 'coach/tactics.js', 'coach/tips.js', 'guandan-teach.js'];
+let lfOk = true, lfBad = [];
+for (const f of LF_ONLY) {
+  const buf = readFileSync(join(ROOT, f));
+  if (buf.includes('\r\n')) { lfOk = false; lfBad.push(f); }
+}
+rows.push({ label: '源码换行（LF）', ok: lfOk, bad: lfBad.length, ms: 0 });
+
+/* ① 核心回归 */
+for (const f of ['test-core.mjs', 'test-tactics.mjs', 'test-open.mjs', 'test-v10.mjs',
+  'test-explain.mjs', 'test-tip-refs.mjs']) run(f.replace('.mjs', ''), f);
+/* ② 结构不变量 */
+run('不变量（随机 200 局）', 'test-invariants.mjs');
+/* ③ 决策证书 */
+run('决策证书', 'test-certificate.mjs');
+
+/* ⑤ 全量 */
+if (FULL) {
+  const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')
+    && f !== 'probe-feng.mjs' && f !== 'probe-notes.mjs');   // 这两个是长跑诊断脚本，不是探针
+  let failed = 0;
+  for (const f of probes) if (!run(f, f)) failed++;
+  rows.push({ label: `全量探针（${probes.length} 个）`, ok: failed === 0, bad: failed, ms: 0 });
+  run('强度 80 局', 'test-ai-strength.mjs');
+}
+
+const fail = rows.filter(r => !r.ok);
+const pad = (s, n) => s + ' '.repeat(Math.max(0, n - [...s].length));
+console.log('\n闸门结果');
+for (const r of rows) {
+  console.log(` ${r.ok ? '✅' : '❌'} ${pad(r.label, 30)} ${r.bad ? `${r.bad} 项失败` : '通过'}${r.retried ? '（复跑后）' : ''}${r.ms ? `  ${r.ms}ms` : ''}`);
+  if (!r.ok && r.fails) for (const l of r.fails) console.log(`      ${l.trim()}`);
+}
+if (fail.length) {
+  console.log(`\n闸门：不通过（${fail.length} 关失败）——先修完再谈交付`);
+  if (lfBad.length) console.log(`  换行被改成 CRLF 的文件：${lfBad.join(', ')}（用 LF 写回）`);
+  process.exit(1);
+}
+console.log(`\n闸门：PASS（${rows.length} 关全绿${FULL ? '，含全量探针与强度' : '，快速模式'}）`);

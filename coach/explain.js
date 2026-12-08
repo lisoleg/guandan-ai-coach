@@ -1,0 +1,944 @@
+/**
+ * coach/explain.js —— 把"打分算出来的结论"翻译成人话（2026-11-11 v0.13）
+ * ============================================================================
+ * 为什么要有这一层：
+ *   引擎里每个候选都是一堆数字（手数 −1、牌权 +18、拆结构 −70…）。直接把标签
+ *   贴到提示上，玩家看到的是"手数 5→4；癞子留着配炸弹"这种电报体——知道结论，
+ *   不知道 AI 凭什么这么想。这一层做的是"把推理链讲出来"：
+ *
+ *     ① 我先把牌数一遍（局面事实：我几手能走完、谁还剩几张）
+ *     ② 这手我要什么（主攻/助攻/挡人 → 目标）
+ *     ③ 所以我出这一手（收益：手数/牌权/读牌，全部带真实数字）
+ *     ④ 为什么不是另一个（备选的代价）
+ *     ⑤ 打完之后盯什么（下一步）
+ *
+ * 纪律：只准说 trace 里真有的事实，绝不编。trace 由 brain.js 在打分时同步收集
+ *      （facts 数组），所以文案和真正影响决策的因素一一对应。
+ * 纯函数、零副作用，可在 node 里直接测。
+ *
+ * fix42（2026-11-24，用户"提示的解释尽量用应用技巧页的技巧条目"）：
+ *  理由句尽量挂上技巧页条目引用——句尾"（📖《技巧名》）"。玩家看到提示，
+ *  就能按名字回技巧页查到这条打法为什么成立。映射表 TIP_REF 按 fact key
+ *  写死（个别按 f.n 动态选口诀条目），每个 id 必须真实存在于 tips.js，
+ *  test-tip-refs.mjs 守门；每条提示最多 3 个引用，防止一行里全是书名号。
+ */
+import { comboText, rankOf, suitOf, isJoker, orderOfRank } from '../guandan-core.js';
+import { tipTag } from './tips.js';
+
+const SEAT = { 0: '你', 1: '右手AI', 2: '对家', 3: '左手AI' };
+const TYPE_CN = {
+  single: '单张', pair: '对子', triple: '三张', trio2: '三带二', shunzi: '顺子',
+  liandui: '连对', gangban: '钢板', tonghua: '同花顺', bomb: '炸弹', saturn: '四大天王',
+};
+
+const seatCn = (s) => SEAT[s] ?? `座位${s}`;
+export const typeCn = (t) => TYPE_CN[t] ?? t;
+const RN = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 15: '2' };
+const rn = (r) => RN[r] ?? String(r);
+
+/* ── fix42：fact key → 技巧页条目 id（coach/tips.js）────────────────────
+ * 值为 id 字符串，或 (f, tr) => id 的动态选择（残局口诀按剩几张选条目）。
+ * 不在表里的事实（finish/whole/natural 这类自明的）不挂引用，别硬凑。 */
+export const TIP_REF = {
+  /* 手数账：出这手让手数怎么变 */
+  down: 'hand-count-thinking',
+  up: 'hand-count-thinking',
+  oneLeft: 'hand-count-thinking',
+  finish: 'hand-count-thinking',   // "打完只剩一手，离上游只差一次牌权"
+  flat: 'order-clear-junk',
+  whole: 'order-clear-junk',   // "现成一整组整着走"＝技巧②成型的组合尽早走掉
+  natural: 'wild-is-booster',  // "不动逢人配"＝逢人配是爆点不是补丁
+  /* 清散张 / 探路 / 领出顺序 */
+  clearLoose: 'order-clear-junk',
+  bigTrio2Clear: 'order-clear-junk',
+  earlyComboHold: 'order-clear-junk',
+  deadPairClear: 'order-clear-junk',   // fix57-E：三带二带死料小对＝清两门最难走的料
+  leadSmallest: 'order-pair-probe',
+  probe: 'order-pair-probe',
+  /* 收得回：领小单手里有王 / 领小对手里有大对（fix59-6） */
+  recapture: 'order-recapture',
+  recapturePair: 'order-recapture',
+  bombBackup: 'bomb-three-places',    // fix45-A：反制资产也算进"被压/被炸"的风险账
+  /* 拆牌原则 */
+  worthBreak: 'break-for-effect',
+  leadBreak: 'break-for-effect',
+  softRegroup: 'break-for-effect',
+  bombFakeSplit: 'break-for-effect',
+  pairBreakRisky: 'break-for-effect',
+  pairFromTrio: 'break-for-effect',   // "三张拆散不值"＝判断标准是效果不是拆没拆
+  pairFromTrioFollow: 'break-for-effect', // fix47-A：跟对拆三张同理
+  kickerFree: 'break-for-effect',     // fix47-B：同花顺占一张、散两张正好带＝白捡
+  bombRisk: 'bomb-three-places',      // fix47-N1：开炸风险账＝炸弹只花在三个地方
+  kickerBig: 'break-for-effect',      // fix44-C：带牌越小越好＝拆牌看效果
+  leadBigSame: 'order-recapture',     // fix44-B：领出先小后大＝出得收得回的牌
+  feedRisk: 'endgame-123',            // fix45-I：对手剩1张禁领小单
+  structHit: (f, tr) =>
+    (tr && tr.brk && /同花顺|炸弹/.test(tr.brk)) ? 'break-never-three' : 'break-for-effect',
+  softSplit: (f) => (f && f.wildAssist ? 'wild-is-booster' : 'break-never-three'),
+  keepTonghua: 'break-never-three',
+  keepLiandui: 'break-never-three',   // fix63-E：三连对/钢板是整组资产，别为小牌拆
+  /* 炸弹使用 */
+  bombStopBig: 'bomb-three-places',
+  winNext: 'bomb-three-places',
+  smallBombNoPower: 'bomb-small-early-big-late',  // fix65-B：小炸远端强开拿不到牌权＝小炸及时用大炸留收官
+  keepBomb: 'bomb-three-places',
+  multiBombSplit: 'bomb-three-places',
+  bombBlock: 'bomb-three-places',
+  hardLeadEarly: 'bomb-small-early-big-late',
+  bombPress: 'bomb-small-early-big-late',
+  bombCounter: 'bomb-small-early-big-late',
+  saturnSplit: 'bomb-small-early-big-late',
+  tonghuaKeepEarly: 'bomb-small-early-big-late',  // fix48-A：同花顺开局省着用＝大炸留收官
+  tonghuaHoldMid: 'bomb-small-early-big-late',    // fix62-B：中盘领同花顺没托底＝再观察一下
+  lastBombPower: 'bomb-three-places',             // fix66-A：最后一炸换的牌权只够走一手
+  /* fix73（2026-12-08）：结构不变量三条 */
+  bigBombEarly: 'bomb-small-early-big-late',      // 手上最大那门炸别在开局烧
+  assetTear: 'break-never-three',                 // 不为一手单张/对子拆真炸、同花顺
+  emptyBombEnd: 'bomb-three-places',              // 残局空炸只买一次牌权
+  /* fix76（2026-12-09）：手数真实涨幅 + 拆资产的两条 */
+  paybackBigPair: 'play-and-recapture',           // 拆结构涨手，但剩下的硬对能收回来
+  handsBlowup: 'hand-count-thinking',             // 手数实涨 ≥3 手还拆真资产＝实亏
+  kickerKeepBig: 'break-for-effect',              // fix66-B：带牌别拿大对凑数
+  kickerAltBig: 'break-for-effect',               // fix66-B：选中带小对时讲清大对为什么留着
+  levelInRun: 'order-recapture',                  // fix67-A：级牌别塞顺子
+  keepBigPair: 'break-for-effect',                // fix67-B：大对别拆成单
+  noHandsUp: 'hand-count-thinking',               // fix67-C：手数不降反升
+  keepLevelBomb: 'bomb-small-early-big-late',     // fix67-D：级牌炸别拆
+  splitSmallPair: 'order-clear-junk',             // fix67-E：有控制张时拆小对走单
+  topSingleControl: 'order-recapture',            // fix67-F：单A是最大控制张
+  /* 逢人配 / 级牌 */
+  wildSave: 'wild-is-booster',
+  lvPairKicker: 'wild-is-booster',
+  /* 残局口诀（按对手剩几张动态选） */
+  /* fix51-I：对手剩 4/5 张挂《炸五不炸四》——剩 5 张该炸就炸、剩 4 张别急炸 */
+  /* fix51-I：n=4 是"四不炸"区间挂《炸五不炸四》；n=5/6 是"五要管/六必治"挂口诀条目 */
+  oppMust: (f) => (f && f.n <= 3 ? 'endgame-123' : f.n === 4 ? 'bomb-5-not-4' : 'endgame-456'),
+  oppClose: (f) => (f && f.n <= 3 ? 'endgame-123' : f.n === 4 ? 'bomb-5-not-4' : 'endgame-456'),
+  bombNow: (f) => (f && f.n <= 3 ? 'endgame-123' : f.n === 4 ? 'bomb-5-not-4' : 'endgame-456'),
+  leadSmallRisk: (f) => {
+    const n = f && f.n;
+    if (n <= 3) return 'endgame-123';
+    if (n === 5 || n === 6) return 'endgame-5double-6triple';
+    /* fix51-I：对手剩 9/10 张挂《九张出一，十张出双》——领出选型正是这条 */
+    if (n === 9 || n === 10) return 'endgame-9-10';
+    return 'endgame-456';
+  },
+  /* 送牌 / 配合 */
+  feedPartner: 'endgame-feed-table',
+  yieldPartner: 'dont-block-partner',
+  teamDouble: 'role-lead-or-support',  // 硬牌收官帮对家拿二游＝定角色打主攻
+  guard: 'block-lower-seat',           // 牌权的意义＝下一手谁先动
+  /* 读牌算牌 */
+  readVoid: 'pass-is-intel',
+  safe: 'count-outside',
+  unsafe: 'count-outside',
+  cantHoldPair: (f) => (f && f.n >= 6 ? 'order-min-beat-pair' : 'count-outside'),
+  trio2PairBorrow: 'break-for-effect',   // fix57-F：跟小对拆三带二整组的账
+  straightOverPair: 'order-clear-junk',  // fix57-J：同收益顺子 vs 小对，顺子更稳
+  endPairRisky: 'hand-count-thinking',   // fix57-H2：收官中小对让位整组/大牌
+  soloLeadBig: 'role-lead-or-support',   // fix58-12：单主打法领大组抢权
+  partnerFeedPlan: 'endgame-feed-table', // fix58-2：对家剩2张领对子送头游
+  pairFromTrioFree: 'break-never-three', // fix58-13：拆777出对7不可理喻
+  keepBigForEnd: 'bomb-small-early-big-late', // fix58-9b：单张够压不烧炸/同花顺
+  trio2LeftBigPair: 'break-for-effect',  // fix58-4：拆准炸剩对K走得掉
+  /* fix51-I：技巧页 12 条从未被引用的技巧全部接上 */
+  thirdSeat: 'top-upper-block-lower',   // 卡上家：顶不动先过
+  probe: 'strong-play-weak',            // 探路＝探虚实定节奏
+  bombFakeSplit: (f, tr) => (tr && /同花顺/.test(tr.brk || '') ? 'break-tonghua-for-small-bomb' : 'break-bomb-weak'),
+  leadSmallest: 'double-tribute-single',// 首攻出单张
+  bombCounter: (f, tr) => (tr && tr.lastT === 'straight' ? 'order-gun-first' : 'bomb-small-early-big-late'),
+  pairBreakRisky: (f) => (f && f.rank >= 13 ? 'break-ak-defense' : 'break-for-effect'),
+  softSplit: (f) => (f && f.wildAssist && f.wildDrawn ? 'bomb-wild-heart' : 'break-never-three'),
+  keepLiandui: 'break-never-three',
+};
+
+/** 给句子挂技巧引用；cited 去重 + 每条提示最多 3 个引用 */
+function cite(s, id, cited) {
+  if (!id || !s || cited.size >= 3 || cited.has(id)) return s;
+  cited.add(id);
+  return tipTag(s, id);
+}
+
+/** trace 里的一条事实 → 一句人话；不认识的返回 null（上层会退回 why 原文） */
+function sent(f, tr) {
+  if (!f) return null;
+  switch (f.k) {
+    case 'finish':
+      return '这一手出去你就走完了，没有比它更值的一手';
+    case 'down':
+      return `出完这手，你手上的牌从 ${f.before} 手压到 ${f.after} 手——少一手就少一道坎`;
+    case 'flat':
+      return '手数没变，但先把最碍事的那几张清掉了，后面不堵';
+    case 'up':
+      return `这手会让手数从 ${f.before} 涨到 ${f.after}，等于自己拆自己的牌`;
+    case 'whole':
+      return '这是手上现成的一整组（一键理牌也是这么分的），整着走才不亏';
+    case 'natural':
+      return '不用借王、不用动逢人配，是最省的一手';
+    case 'safe':
+      return f.n > 0
+        ? `我数了已经出的牌，外面只剩 ${f.n} 张比它大的同类牌，接得住的希望不大`
+        : '我数了已经出的牌，外面没有比它更大的同类牌——这手没人接得住（就算外面接得住也不碍事：先把自己的牌走掉才是正经）';
+    case 'unsafe':
+      return f.n > 0
+        ? `外面还有 ${f.n} 张同类更大的牌没露面，这手有可能被接走——不过能少一手就值，先走自己的牌`
+        : null;
+    case 'leadSmallest':
+      return `开局先用最小的${f.t === 'pair' ? '对子' : '单张'}探路——信息比这张牌值钱，成把的和大牌都留着`;
+    case 'earlyComboHold':
+      return '开局不成把地甩牌——小单张/小对子先清，组合等有牌权时整着走更稳';
+    case 'teamDouble':
+      return '我剩下的全是硬牌、头游稳了——这手压住对手，帮对家拿二游，双上直接赢';
+    case 'clearLoose':
+      return f.all && f.n === 1
+        ? '这张是手上最散的孤张，先把它清出去（口诀"两个小单张，不打不健康"）——散牌留着不会自己变少，到残局就是一张出不掉的牌'
+        : `这手有 ${f.n} 张是散张，先把散张清掉（口诀"两个小单张，不打不健康"），剩下的牌才成结构`;
+    case 'probe':
+      return '先出这张小牌探路：外面谁接、拿什么型接，这一手换回来的信息比它本身值钱';
+    case 'softSplit':
+      /* fix63-B（2026-12-04）：癞子凑同花顺抽普通牌时，癞子必须留在组里顶替
+       * 被抽走的那张，根本没"解放出来配炸弹"——旧文案"不亏"是假账，用户
+       * 4 张截图都是这句话误导后推荐拆同花顺。改成条件句：只有抽的正是
+       * 癞子本身（抽癞子＝同花顺散、癞子到手可重组）才算解放。 */
+      return f.wildAssist
+        ? (f.wildDrawn
+          ? '这手抽的是癞子本身——同花顺散了但癞子回到手里，还能配炸弹/别的顺子，不算白拆'
+          : '这手从癞子凑的同花顺里抽了一张普通牌——癞子得留在组里顶替它，并没有解放出来配炸弹，开局这样拆不值；只有对手快走完、必须抢牌权时才考虑')
+        : /* fix39（2026-11-23，用户"'这张本来在同花顺里…只是这一手没有更好的选择'
+             * ——不要就是更好的选择！"）：过牌永远是一个选项，"没有更好的选择"
+             * 是假话。拆同花顺只在"必须抢牌权"时成立，所以这里把话说成条件句。 */
+          '这张本来在同花顺里，抽出来用有点可惜——只有非抢牌权不可的时候才值得，能过就过';
+    case 'keepTonghua':
+      return '这一手要拆同花顺才压得住——同花顺拆了就再也组不回来，跟这一手不值，先过一手更划算';
+    case 'keepLiandui':
+      return `这手要从${f.kind === 'gangban' ? '钢板' : '三连对'}里抽牌——六张一次走的整组资产，抽一张出去剩下的更难走；对手牌还深，为一手小牌拆整组不值，先过`;
+    case 'worthBreak':
+      return '拆结构是有代价的，但我把账算过了：这一步换来的是实打实的手数下降或关键牌权——值得拆';
+    case 'leadBreak':
+      return '领出的这张是从现成结构里拆的：小单张最难被接，先探路占便宜；结构整组留在手上，等有牌权时整着走';
+    case 'structHit': {
+      /* 2026-11-19（fix28，用户截图②"说了让我等一手，又建议我拆对K"）：
+       * 同一个事实在"建议不要"和"推荐打出"里必须说相反的话——推荐它时
+       * 再说"不划算，等一手更合适的"就是自相矛盾。
+       * fix36（2026-11-22，用户""账我算过了"经常算的不对"）：这手同时带着
+       * bigRisky（外面有大牌能反压、多半守不住）时，"放过去损失更大"就是
+       * 睁眼说瞎话——改口把风险讲在明处。 */
+      const risky = tr && (tr.facts || []).some(f => f.k === 'bigRisky' || f.k === 'pairBreakRisky');
+      /* fix45-F（2026-11-25，用户"'账我算过了：放过去损失更大，才选它'——
+       * 为什么具体没解释"）：账要说数——出它手数从几变几、放过去多花几手，
+       * 让玩家能对得上自己的算法。 */
+      const gap = tr && Number.isFinite(tr.handsBefore) && Number.isFinite(tr.handsAfter)
+        ? tr.handsAfter - tr.handsBefore : null;
+      return tr && tr.mode === 'play'
+        ? (risky
+          ? '这手要拆开现成结构才打得出去——先说实话：外面还有大牌能反压它，这手未必守得住，只是眼下没有更划算的走法'
+          : gap != null && gap < 0
+            ? `这手要拆开现成结构、剩下的组不回来——账是实的：出它手数 ${tr.handsBefore} 手降到 ${tr.handsAfter} 手（省 ${-gap} 手），放过去多走 ${-gap} 手还丢一次牌权，才选它`
+            : gap != null && gap === 0
+              ? '这手要拆开现成结构、剩下的组不回来——账是实的：手数不变，但它把最难走的散牌一次清掉，放过去这些散牌后面还是要单独花手走'
+              : '这手要拆开现成结构、剩下的组不回来——账我算过了：放过去损失更大，才选它')
+        : '这手会把现成结构拆开且剩下的组不回来——不划算，等一手更合适的';
+    }
+    case 'bombStopBig':
+      return '对手领大牌多半是要跑牌了——炸弹这时候管住、夺回牌权，正是口诀里"该开就开"的时机';
+    case 'bigTrio2Clear':
+      return `三个${rn(f.trio)}带对${rn(f.pair)}——2 和小对子是全场最难走的牌，这 5 张一走清掉两门死料`;
+    case 'softRegroup':
+      return '这手从结构里抽了牌，不过剩下的牌还能组回来（最佳组牌手数没变），不算真拆';
+    case 'hardLeadEarly':
+      return `对手还都有一把牌（最少的 ${f.n} 张），硬牌现在甩出去只换一次牌权——先清散牌，硬牌留到能收官或反制时再用`;
+    case 'pairFromTrio':
+      return `带对${rn(f.rank)}会把手上凑好的三张拆散——换成带现成散对，三张还能凑炸/钢板`;
+    case 'lvPairKicker':
+      return `带对${rn(f.pair)}太奢侈——级牌要留着压牌/配炸，是后面抢牌权的本钱`;
+    case 'recapture':
+      return '领小单被压也不怕——手里有王，下一手就能把牌权收回来，有打有收';
+    case 'recapturePair':
+      return '领小对被压也不怕——手里还捏着不拆结构的大对（对A/对级牌），下一手用它把牌权收回来，有打有收';
+    case 'bombBackup':
+      return `就算被压/被炸也不怕——你手里还有${f.n}能炸回来抢牌权，这一手丢了牌权丢不了节奏`;
+    case 'bombPress':
+      return '这手是从炸弹里拆出来的，但牌够大、正好压得住——拆炸夺回牌权是正着（能压住才拆炸）';
+    case 'bombFakeSplit':
+      return '这手从炸弹/准炸里抽了牌，但按最佳组牌算账：出去之后手数没变多，剩下的牌换个组法还能组回来——不算真拆';
+    case 'cantHoldPair':
+      return `外面还有 ${f.n} 门更大的同型能压它——压得住但守不住，这种可打可不打的小牌先不要，有守得住的更大的再出`;
+    case 'trio2PairBorrow':
+      return `出对${rn(f.pair)}会把三个${rn(f.trio)}带对${rn(f.pair)}整组拆开——三带二留着能一次整走 5 张，可打可不打的小对放过去更稳`;
+    case 'straightOverPair':
+      return '同样的手数收益下整组顺子更稳——对子两副牌里有 8 张、被更大的对压住的概率大，顺子 5 张连着才凑得成、被压概率小，一次还多清三张';
+    case 'endPairRisky':
+      return '收官阶段牌权就是命——中小对子出去多半马上被更大的对压住，牌权照丢；有对手接不住的整组（顺子/连对）或大牌，出那个';
+    case 'soloLeadBig':
+      return '对家已走完，这局只剩你自己——领小单张多半被压、白丢一次牌权；用三张/三连对/顺子整组抢权，冲二游';
+    case 'partnerFeedPlan':
+      return f.n === 1
+        ? '对家就剩 1 张——领单张他随便一张大牌就能接走头游，正是喂他的牌'
+        : `对家就剩 ${f.n} 张——很可能正好是一手：领对子他一把接走头游；要是他只剩 1 张，就改领单张喂他`;
+    case 'pairFromTrioFree':
+      return `出对${rn(f.rank)}要从三个${rn(f.rank)}里拆——三个${rn(f.rank)}整着走，剩下的牌更好组；拆完剩一张孤${rn(f.rank)}更难走`;
+    case 'keepBigForEnd':
+      return '桌上就是一张单牌，普通大牌就压得住——炸弹/同花顺是压过一切炸弹的终结资产，留到对手开炸或收官冲游时再用';
+    case 'trio2LeftBigPair':
+      return `拆准炸跟这手不亏——这组本来就是"三张带大对"的三带二坯子，剩下的对${rn(f.pair)}够大、自己就是一手牌走得掉`;
+    case 'pairBreakRisky':
+      return f.trio
+        ? `出这张${rn(f.rank)}把手里的三个${rn(f.rank)}拆散了，而外面还有 ${f.n} 张大牌能压它——三张是三带二/准炸的坯子，多半拿不到牌权还白拆，不如不要`
+        : `出这张${rn(f.rank)}把手里的对拆散了，而外面还有 ${f.n} 张大牌能压它——多半拿不到牌权，对子留着更值`;
+    case 'pairFromTrioFollow':
+      return f && f.tiny
+        ? `桌上是最小的对子，为它从三个${rn(f.rank)}里抽两张不值——剩一张孤${rn(f.rank)}更难走`
+        : `跟这手要从三个${rn(f.rank)}里抽两张——剩一张孤${rn(f.rank)}更难走，三张本来能整走或凑炸；对手还远，不急这一手，先不要`;
+    case 'kickerFree':
+      return `对${rn(f.rank)}是白捡的——这个点数有一张压在同花顺里，剩下的两张正好凑对带出去清掉`;
+    case 'bombRisk':
+      return `开炸前算了笔风险账：外面还可能有 ${f.n} 门更大的炸能反压——被压住就白丢一个炸，所以开炸只挑对手快走完或牌权关键的手`;
+    case 'kickerBig':
+      return `带牌越小越好——三带二压不压得住全看三头，带牌只是凑数、不会被压；带对${rn(f.pair)}一样赢，把大牌对留在手里后面更值钱`;
+    case 'leadBigSame':
+      return `同型的更小候选手数一样——领出按先小后大，出小的探路，大的留着压人`;
+    case 'feedRisk':
+      return '对手只剩 1 张——领小单等于直接送他走完；要么领最大的单张压住，要么换他一个人接不了的牌型';
+    case 'multiBombSplit':
+      return `这手要同时动 ${f.n} 个炸弹才换来${f.gain > 0 ? '少一手' : '不赚手数'}——炸弹一拆就没有了，剩下的牌更难走，怎么算都不值`;
+    case 'saturnSplit':
+      return '双王是天王炸——单领一张等于把压一切的牌打散了；普通牌先走，双王留着一起收官';
+    case 'holdTrio2':
+      return '开局不把三张和对子捆成三带二用掉——三张还能凑炸/钢板，对子能留着送对家，捆一起就少两个变化';
+    case 'deadPairClear':
+      return `三个${rn(f.trio)}带对${rn(f.pair)}——${rn(f.pair)}这种小对单独出也是一手，捆着走一次清两门全场最难走的死料`;
+    case 'guard':
+      return '牌权留在你手里，下一手还是你先动';
+    case 'oppMust':
+      return `${seatCn(f.seat)} 只剩 ${f.n} 张，一手就能走完——这手必须顶住，放过去就等于送他走`;
+    case 'oppClose':
+      return `${seatCn(f.seat)} 只剩 ${f.n} 张，能压就压，别把牌权还给他`;
+    case 'winNext':
+      return '炸完剩下的正好是一整手，下一手领出就直接上游';
+    case 'smallBombNoPower':
+      return `这个小炸现在开基本拿不到牌权——对手最少的还剩 ${f.oppN ?? '不少'} 张，外面还可能有 ${f.n} 门更大的炸反压，炸完剩的普通牌也走不掉；先过，让那手牌等别人出同型时跑掉，炸弹留到关键手再开`;
+    case 'bombCounter':
+      return '桌上是炸弹/同花顺，我用炸炸回去正好收一大把——炸弹这时候就该用（小炸及时用，大炸留收官）';
+    case 'bombNow':
+      return `${seatCn(f.seat)} 只剩 ${f.n} 张，一手就能走完——这时候开炸是救命的，不开就没了`;
+    case 'keepBomb':
+      /* fix71：把"炸完还剩几手"的账亮出来——用户要的是数字，不是"收不回来" */
+      return `炸弹这手先不开：换来的这一次牌权只够走一手，收不回来——炸完还剩 ${f.after ?? '几'} 手牌要走，这一手牌权买不回那些手。但这不是铁律：对手剩 6 张以内快走完、或炸完就剩一两手时，该开就开`;
+    /* fix73 三条不变量（2026-12-08）：不是"再扣点分"，而是直接出局——所以
+     * 文案要把"为什么连考虑都不该考虑"讲死。 */
+    case 'bigBombEarly':
+      /* 这句会挂在"XX我没有动——"后面，前缀已交代了牌型，正文压到 40 字内
+       * （620 字护栏下，长句会把账本行挤掉）。 */
+      return `现在开只换一次牌权，打完还剩 ${f.hands} 手、对手还有 ${f.oppN} 张——小炸开路、大炸留收官`;
+    case 'assetTear':
+      return `为一手${f.t === 'single' ? '单张' : f.t === 'pair' ? '对子' : '三张'}拆${f.what}不值——它本身就是一次几乎必拿的牌权，拆开只剩散牌，手数还要多走 ${f.after} 手；有别的牌能出就先出别的`;
+    case 'emptyBombEnd':
+      return `残局先空放${f.what}不划算——炸只买回一次牌权，而剩下的 ${f.rest} 张还要 ${f.after} 手才走得完：先把小牌打出去（被压也不亏），${f.what}留着压回来、或者留作最后一手收官`;
+    case 'closeOut':
+      return `打完只剩${f.name}——牌权还在你手里，下一手直接走完；这最后一手不需要牌权，对手压不压都拦不住`;
+    /* fix76（2026-12-09，用户 img1"拆三带二是可以的，剩下的对子非常大，级牌对，
+     * 还有对子刚好可以拿这个收"）：拆结构涨手 → 但剩下的硬对能自己拿回牌权，
+     * 这笔账是赚的。文案要把"剩下的对X能收"写出来，不能只说"外面压不住"。 */
+    case 'paybackBigPair':
+      return `多花的手数有地方赚回来——出完手里还留着对${rn(f.rank)}，它自己就是一手稳牌权（对子压对子、也能整组走），拿回来就能接着走`;
+    /* fix76（img2"多花 5 手还推荐啊…和手数思维严重冲突"）：真实手数涨幅 ≥3 还
+     * 拆真资产 → 直接出局，文案把"实亏"写清楚，不许再出现"仍推荐它"。 */
+    case 'handsBlowup':
+      return `手数从 ${f.before} 涨到 ${f.after}（多花 ${f.delta} 手）${f.what ? `、还要拆${f.what}` : ''}——换来的只是一次牌权，手数是实亏，这一手不出，牌权等下一轮换型再抢`;
+    case 'trio2RiskyBomb':
+      return `出三个${rn(f.trio)}带对${rn(f.pair)}要拆四张炸，而且外面 K/A 的三头都没露面——被更大的三带二压住，炸弹就白拆了。炸弹留着自己开才是稳拿牌权（📖《炸弹只花在三个地方》）`;
+    case 'tonghuaKeepEarly':
+      return `${seatCn(f.seat)} 领的单张我不拿同花顺去接——它是压过一切炸弹的终结资产（口诀"大炸留收官"）：算牌看，对手最少的还有 ${f.n} 张、对家还有 ${f.partnerN} 张，没人到危险线；先观察着打——等对手出三带二/大牌压不住时、或更大的炸弹基本耗尽时再开，那时必抢回牌权`;
+    case 'lastBombPower':
+      /* fix66-A：这一炸换来的牌权只够走一手——把"够不够走"算给用户看 */
+      return `桌上这手${f.counter ? '（对手开的炸）' : ''}只有${f.isTh ? '同花顺' : '炸'}压得过，可这是你手上最大的一手牌：出完还剩 ${f.hands} 手，${f.weak || '剩下的散牌'} 都得靠牌权才走得掉，换来的这一次牌权只够走一手${f.bigJ ? '（手上那张大王也只够压一手）' : ''}${f.restB > 0 ? `，剩下 ${f.restB} 个炸也只够再买 ${f.restB} 次` : '，剩下的小炸拿不到牌权、等于没有后手'}。对手最少的还有 ${f.n} 张、对家还有 ${f.partnerN} 张，没人到危险线：这手先让，对手炸完还得继续出普通牌，你用普通牌接得住；${f.isTh ? '同花顺' : '炸'}留到他再开炸、或你收官冲游时，那才是必抢的牌权`;
+    case 'kickerKeepBig':
+      return `带对${rn(f.pair)}是拿大对当凑数牌——带牌又不参与比大小（压不压得住全看三头），对${rn(f.pair)}留着，后面压对子、拆成单张都更大；换带对${rn(f.alt)}${f.dHands > 0 ? `只多走 ${f.dHands} 手` : '手数一样'}，稳得多`;
+    case 'kickerAltBig':
+      return `没带对${rn(f.pair)}——带牌不参与比大小，对${rn(f.pair)}留着后面压对子、拆成单张都更大；带对${rn(f.alt)}${f.dHands > 0 ? `只多走 ${f.dHands} 手` : '手数一样'}，更稳`;
+    /* fix67 系列（2026-12-06，8 条截图反馈） */
+    case 'levelInRun':
+      return `别把级牌塞进${f.t === 'shunzi' ? '顺子' : f.t === 'liandui' ? '连对' : '钢板'}——级牌比 A 还大，单张/对子出去就是一次稳牌权；当普通牌用掉，剩下的散单反而更小更难走。同样手数有一手不含级牌的，出那个`;
+    case 'keepBigPair':
+      return `对${rn(f.rank)}是现成的一整手，拆一张出去手数还没减（拆完只剩一张单${rn(f.rank)}）——对子留着能压对子、也能整组走，比单张值钱。这手先不拆`;
+    case 'noHandsUp':
+      return `这手拆完手数从 ${f.before} 涨到 ${f.after}——为凑一手三带二去拆现成顺子，多走一道坎；有手数不涨的出法，先出那个，顺子留着整组走`;
+    case 'keepLevelBomb':
+      return `四张级牌本身就是能压死全场的炸——抽出来跟一手普通牌，只剩散牌；真要拿牌权，直接出三张 A 加逢人配的准炸，一次压住`;
+    case 'splitSmallPair':
+      return `小对拆成单张打——外面最大的单牌你手里握着 ${f.n} 张，单张出去被压也能用大单收回来，两次牌权都能兑现；对子整着走反而把两次压成一次`;
+    case 'topSingleControl':
+      return `单${rn(f.rank)}是眼下最大的单牌——外面已经没有能压它的单张了，这一手出去就是稳牌权（炸弹另说），不是"清散张"那么简单`;
+    case 'wildSave':
+      /* fix60-A3：区分三种逢人配用法——「凑整组」（combo:1，img1/img7 用户要的
+       * "99+逢人配带对3""逢人配出999"）是正当组牌，不能再套"别动它"；
+       * 「级牌单张刚够压」（duty:1）是本职；只有"当普通单张/对子打掉"才是浪费。 */
+      if (f && f.combo) return '这张逢人配拿去凑整组（三张/三带二）——散牌并成一手、还容易抢到牌权，是它该用的地方；剩下的才留着配炸弹/同花顺';
+      if (f && f.duty) return '级牌单张刚够压这一手，正是它"有打有收"的本职用法';
+      return '逢人配是配炸弹、同花顺的本钱，能用普通牌解决就别动它';
+    case 'leadSmallRisk':
+      return `${seatCn(f.seat)} 只剩 ${f.n} 张，领小${f.t === 'pair' ? '对子' : '单张'}等于喂他一张就走`;
+    case 'readVoid':
+      return `前面 ${f.seats} 连更大的${f.t}都没要，这一门他是空的——出它最省，牌权还留得住`;
+    case 'feedPartner':
+      return `对家只剩 ${f.n} 张，${f.t}正好他能一手接住，等于把牌递到他手上`;
+    case 'yieldPartner':
+      return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
+    case 'oneLeft':
+      return '打完这手只剩最后一把，离上游就差一次牌权';
+    case 'endgameRule':
+      return `残局口诀管到这一手：${f.why}`;
+    case 'bombBlock':
+      return '这炸留着挡人，比现在换一次牌权有用';
+    case 'thirdSeat':
+      return `这手压不住${seatCn(f.seat)}，先过——等下换个牌型再上`;
+    case 'cheapFollow':
+      /* fix50-C：劝"不要"时点名最省的跟法+它自己的打分理由——
+       * "为什么不考虑出Q"这类疑问从这里得到回答 */
+      return f.text;
+    case 'reachBig':
+      return `跟就够到${rn(f.rank, tr?.lv)}这个档——对手快跑完了，小单压了也是白送`;
+    case 'smallPress':
+      return `对手在凑手数，跟${rn(f.rank, tr?.lv)}这种小单压了多半被反压——要么够到 Q/K 档，要么不要`;
+    case 'bombBreakSmall':
+      return `${f.trio ? "拆炸凑三带二" : "拆炸跟牌"}——对手领的是小牌、大家牌都还深，可以接受；代价是炸弹没了，后面靠大牌管场面`;
+    case 'endTonghuaLead':
+      return '残局整组同花顺先走——它压过一切普通牌，出完剩下的牌直接收官；拆它出小牌是把最硬的资产打碎';
+    case 'tonghuaHoldMid':
+      return `中盘烧同花顺没托底——出完手里就没炸了，对手最少还剩 ${f.oppN} 张、对家还有 ${f.partnerN} 张没发力；先出别的手观察一下，同花顺留到能一锤定音的时候`;
+    /* fix71 */
+    case 'leadLoneSmall':
+      return `开局牌还 ${f.hands} 张，先把这个孤张小单${rn(f.rank)}清出去——它是全手最难走的一张，越拖越走不掉；三带二/连对这些整组随时能走，不差这一轮`;
+    case 'endSmallFirst':
+      return `只剩几张了：先出小单${rn(f.rank)}钓一手——他压上来正好用封顶的压回去，最后一张跟着走完；先把封顶打掉，剩下两张小牌就再没牌权`;
+    case 'endBait':
+      return `对手只剩一两张也别怕这张小单${rn(f.rank)}——他压上来，我手里的封顶单张正好压回去，最后一张跟着走完；先把封顶打掉才是真送`;
+    case 'tinyPairKeep':
+      return `桌上这个对${rn(f.rank)}是最小的对子——压住也守不住（下家随便一对就反压），为它拆自己的组不值`;
+    default:
+      return null;
+  }
+}
+
+/** ① 局面：把两家对手和我的最少手数说清楚（对家单独说，别混在"对手"里）
+ *  v0.16 加记牌推理链：王/级牌在外面还剩几张——提示里直接把"还剩几张王"
+ *  说出来，让玩家看到 AI 是在拿记牌器推理，不是拍脑袋。 */
+function stateLine(tr, cited) {
+  const alive = (tr.opps || []).filter(o => o.left > 0 && o.seat !== 2).sort((a, b) => a.left - b.left);
+  const mine = `你手上 ${tr.myLeft} 张${tr.handsBefore > 0 ? `，最省 ${tr.handsBefore} 手能走完` : ''}`;
+  const opp = alive.length
+    ? alive.map(o => `${seatCn(o.seat)} ${o.left} 张`).join('、')
+    : '两个对手都走了';
+  const mate = tr.partnerLeft > 0 ? `；对家 ${tr.partnerLeft} 张` : '；对家已经走完';
+  const dead = tr.deadText ? `；${tr.deadText}` : '';
+  /* fix53（2026-11-29，用户截图"不理解这里不出小王"）：外面的王出完、
+   * 而我手里还攥着王时，要说明"手里这张就是全场最后一张王"——这是
+   * "小王上去稳拿牌权"的直接依据，不点破玩家看不懂为什么要压/不压。 */
+  const jk = tr.jokersOut != null
+    ? `；${tr.jokersOut > 0 ? `王外面还剩 ${tr.jokersOut} 张`
+      : (tr.mineJokers > 0 ? `王外面已经出完了——你手里这 ${tr.mineJokers} 张就是全场最后的王，压谁都稳` : '王已经出完了')}`
+    : '';
+  const lvl = tr.levelOut != null
+    ? `，级牌外面还剩 ${tr.levelOut} 张`
+    : '';
+  /* fix45-C（2026-11-25，用户"要考虑剩牌和猜各家的牌"）：①行补 A 计数和
+   * 断张猜牌——K/A/2 几乎没露面的门多半攥在对手手里，防成把/防炸。 */
+  const ace = tr.acesOut != null ? `，A 外面还剩 ${tr.acesOut} 张` : '';
+  /* fix69-D（img1/img7）：对家没打出过大王，就记下来——他手上大概率没有大王，
+   * 别指望他压对手的大牌，也别把牌权全押在"对家有大王接应"上。 */
+  const mateBig = (tr.partnerBigOut === false && tr.partnerLeft > 0)
+    ? '；记着对家到现在没出过大王——他手上多半没大王，别指望他替你压对手的大牌'
+    : '';
+  const guess = tr.guessText ? cite(`。猜牌：${tr.guessText}`, 'count-four-things', cited) : '';
+  return `我先把牌数一遍：${mine}，${opp}${mate}${dead}${jk}${lvl}${ace}${mateBig}${guess}。`;
+}
+
+/** ② 目标：这手是为了赢，还是为了挡，还是为了喂 */
+function goalLine(tr, cited = new Set()) {
+  const alive = (tr.opps || []).filter(o => o.left > 0).sort((a, b) => a.left - b.left);
+  const near = alive[0];
+  /* fix40-C（2026-11-23，用户截图"这手建议不出更大的炸弹/同花顺的原因是
+   * 不要去压对家-没有必要"+"着急上岸也不是对对家最好的配合"）：near 分支
+   * 原来把对家也当对手——"对家只剩2张，第一优先级是不让他走完"方向反了。
+   * 对家快走完时，要紧的是喂他走完，不是拦他。 */
+  if (near && near.seat === 2 && near.left <= 5) {
+    return cite(`现在最要紧的是对家只剩 ${near.left} 张——第一优先级是把牌权喂给他、让他先走完，能不压他就不压，赢自己不赢牌面都是后话。`, 'endgame-feed-table', cited);
+  }
+  /* fix45-E（2026-11-25，用户"对家AI都走完了，现在不是压左手AI的问题，是
+   * 看有没有必要压住对手AI夺取牌权，不出也可能得到牌权"）：对家已走完=
+   * 头游到手，这局只剩"自己拿二游"。对手走不走完不影响我方二游的归属，
+   * 要紧的是牌权——不出、等对手互压，牌权也可能轮回来。 */
+  if (tr.partnerLeft === 0) {
+    return cite(`对家已经走完，头游到手——这局只剩你自己能不能拿二游。压不压对手只看牌权：不出、等对手互压，牌权也可能轮回来；为一个对手拆自己的结构、烧大牌，反而可能把二游让出去。`, 'endgame-123', cited);
+  }
+  if (near && near.left <= 3) {
+    return cite(`现在最要紧的是 ${seatCn(near.seat)} 只剩 ${near.left} 张，这手的第一优先级是不让他走完，赢自己不赢牌面都是后话。`, 'endgame-123', cited);
+  }
+  /* fix63-D（2026-12-04，用户 img3/4/5"提示还是缺配合对家方面的内容"）：
+   * 对家还深（>5 张）时，原话只泛泛说"喂对家排第二位"，没有具体账——
+   * 把对家剩几张、下一手该给什么接口说清楚，配合要看得见。 */
+  const teamBit = tr.partnerLeft > 5
+    ? `对家还有 ${tr.partnerLeft} 张、没到喂牌线——先走自己牌不亏，但下一手记得用小对/小单给他留接口。`
+    : null;
+  if (tr.roleMine === 'lead') {
+    const base = cite(cite(`按牌力和剩牌算，这局该你打主攻（牌力 ${tr.power ?? '—'} 分）：判断标准只有一个——能不能让你自己更快走完，喂对家排第二位。`, 'role-lead-or-support', cited), 'power-formula', cited);
+    return teamBit ? `${base} ${teamBit}` : base;
+  }
+  if (tr.roleMine === 'support') {
+    /* fix40-C（2026-11-23，用户截图"这手建议不出更大的炸弹/同花顺的原因是
+     * 不要去压对家-没有必要"）：pass 模式下再说"先压住对手"方向反了——
+     * 这一手正是不出/不压，鼓励压对手自相矛盾。 */
+    const base = cite(tr.mode === 'pass'
+      ? `按牌力和剩牌算，这局该你打助攻（牌力 ${tr.power ?? '—'} 分）：对家在主攻——他出的硬牌不必压，等你上手后再把牌递给他，自己别硬冲。`
+      : `按牌力和剩牌算，这局该你打助攻（牌力 ${tr.power ?? '—'} 分）：先压住对手，上手后把牌递给对家，自己别硬冲。`, 'role-lead-or-support', cited);
+    return teamBit ? `${base} ${teamBit}` : base;
+  }
+  if (tr.roleMine === 'both') {
+    return `按记牌粗估双方牌力接近（这个判断只是估计，不是明牌），谁上手谁打——不用刻意让，也别为了抢牌权拆自己的牌。`;
+  }
+  return null;
+}
+
+/** ③ 选这手的理由：facts 翻译成两句以内的人话（fix42：句尾挂📖技巧引用） */
+function whyLines(tr, cited = new Set()) {
+  const facts = tr.facts || [];
+  const out = [];
+  const pick = (f) => {
+    let s = sent(f, tr);
+    if (!s) return;
+    const ref = TIP_REF[f.k];
+    const id = typeof ref === 'function' ? ref(f, tr) : ref;
+    s = cite(s, id, cited);
+    if (!out.includes(s)) out.push(s);
+  };
+  /* fix45-A（2026-11-25，用户"出了炸弹，同花顺也得算下"）：反制资产（同花顺/
+   * 炸弹能炸回来）是风险账的关键一项，优先讲——它直接回答"被压了怎么办"。
+   * fix45-B：大王兜底的"有打有收"同理优先。有它们时整段放宽到三句。 */
+  const bb = facts.find(f => f.k === 'bombBackup');
+  const rc = facts.find(f => f.k === 'recapture');
+  /* fix73（2026-12-08，img3"流两张小单牌后面怎么跑啊"）：残局硬组出完只剩 1 手时，
+   * "最后一手不需要牌权"是玩家最想确认的一句——优先渲染，别被手数账挤掉。 */
+  const co = facts.find(f => f.k === 'closeOut');
+  /* fix48-C（2026-11-26，用户"要看到精细的算牌过程"）：开炸/硬牌的算牌账
+   * （外面还有几门更大的炸+王、为什么仍要/不要开）是玩家点名要看的推理，
+   * 和反制资产一样优先渲染，不许被"手数/整组"挤掉。 */
+  const rk = facts.find(f => f.k === 'bombRisk');
+  const sb = facts.find(f => f.k === 'bombStopBig');
+  /* fix57-F（2026-12-01，用户"要分析下是出对K，还是留着三带二AAAKK好"）：
+   * 从三带二坯子里借对来跟牌的账是用户点名要看的推理，和反制资产同级优先。 */
+  const tb = facts.find(f => f.k === 'trio2PairBorrow');
+  /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
+  const kb = facts.find(f => f.k === 'kickerAltBig');
+  if (bb) pick(bb);
+  if (rc) pick(rc);
+  if (co) pick(co);
+  if (rk) pick(rk);
+  if (sb) pick(sb);
+  if (tb) pick(tb);
+  if (kb) pick(kb);
+  const cap = (bb || rc || co || rk || sb || tb || kb) ? 3 : 2;
+  for (const f of facts) {
+    pick(f);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+/** 备选/首选的"最大比较序"（官方序：2 最小、级牌 16、小王 17、大王 18）——
+ *  2026-11-17：altLine 说"我挑了牌更小的那个"之前必须真的更小（用户实测
+ *  推荐小王却说"挑了更小的"，而级牌才是小的）。跨牌型（连对 vs 三带二）
+ *  没有大小可言，不许比。 */
+const topOrdOf = (combo, lv) => Math.max(...combo.cards.map(c =>
+  isJoker(c) ? (suitOf(c) === 5 ? 18 : 17) : orderOfRank(rankOf(c), lv)));
+const sameShape = (a, b) => !!a && !!b && a.t === b.t && (a.cards?.length ?? 0) === (b.cards?.length ?? 0);
+
+/** ④ 备选为什么没选：讲两者的真实差别，而不是把备选的优点重复一遍 */
+function altLine(tr, cited = new Set()) {
+  if (!tr.runnerUp) return null;
+  const name0 = comboText(tr.runnerUp, tr.lv);
+  /* fix54-A（2026-11-30，用户截图"没解释为什么不出单牌5"）：单张备选
+   * 统一说"单X"——"另一个选择是5"这种说法读不出是一张牌还是点数。 */
+  const name = tr.runnerUp.t === 'single' ? `单${name0}` : name0;
+  /* fix40（2026-11-23，用户截图"说没有选A又推荐A自相矛盾"）：首选和备选是
+   * 同点数的重复候选（如 A♠ 与 A♦ 各生成一条"单A"）时，comboText 文本一样，
+   * "我没有选A"撞上"出A"就是自相矛盾——这种备选没有信息量，不输出。 */
+  if (tr.chosen && comboText(tr.chosen, tr.lv) === name) return null;
+  /* fix45-G（2026-11-25，用户"为什么出同花顺比出5555炸弹更稳——没有具体
+   * 解释"）：同花顺压得过一切普通炸弹——对手开炸我还能再炸回来。这个
+   * 大小的差别是硬规则，必须讲在明处。 */
+  if (tr.chosen?.t === 'tonghua' && tr.runnerUp?.t === 'bomb') {
+    return cite(`我没选${name}：同花顺压得过一切普通炸弹——就算对手开炸，我还能再炸回来接住牌权，比普通炸弹稳一整档。`, 'bomb-three-places', cited);
+  }
+  const a = tr.altAfter, c = tr.handsAfter;
+  if (Number.isFinite(a) && Number.isFinite(c) && a > c) {
+    /* fix49-B（2026-11-26，用户"'我没有选对级牌：12手 vs 9手'——而且要拆了结构"）：
+     * 备选要多花一手时，它拆不拆结构也要说在明处——手数账+结构账一起给。 */
+    return cite(`我没有选${name}：它出完你还要多花一手（${a} 手 vs 现在 ${c} 手）${tr.altBrk ? `，而且它要把手上的${tr.altBrk}拆开` : ''}。`, 'hand-count-thinking', cited);
+  }
+  /* fix28（2026-11-19）：选中这手自己也拆了结构（tr.brk 非空）时，不能再说
+   * "没选备选是因为它拆结构"——两个都拆，这条理由就是睁眼说瞎话。 */
+  if (tr.altBrk && !tr.brk) return cite(`我没有选${name}：它要把手上的${tr.altBrk}拆开，拆完这几张牌就再也组不回去了。`, 'break-for-effect', cited);
+  if (tr.altBig > 0 && tr.altBig >= (tr.bigUsed || 0) + 1) {
+    return `我没有选${name}：它要用更大的牌（王/级牌/A），这些留到后面抢牌权更值钱。`;
+  }
+  if (Number.isFinite(a) && Number.isFinite(c) && a === c) {
+    /* fix63-A（2026-12-04，img1"为什么不打555没解释啊"）：自由领出选中小单张/
+     * 小对、而三张/三带二是同手数的落选者时，"更稳/被压概率"那套对比答非所问
+     * ——玩家问的是"为什么不直接出 555 多清两张"。真正的账：开局领小探路换
+     * 信息，三张/三带二整组留到有牌权时一次走更多张（也保住带对/凑炸的变化）。 */
+    if (tr.free && tr.chosen && (tr.chosen.t === 'single' || tr.chosen.t === 'pair')
+        && (tr.runnerUp.t === 'trio' || tr.runnerUp.t === 'trio2')) {
+      const rT = rankOf(tr.runnerUp.cards[0], tr.lv);
+      const chR = rankOf(tr.chosen.cards[0], tr.lv);
+      if (orderOfRank(rT, tr.lv) <= orderOfRank(chR, tr.lv)) {
+        const keepBit = tr.runnerUp.t === 'trio2'
+          ? `三个${rn(rT)}带对${rn(tr.runnerUp.pair)}整组留着，等有牌权时一次走 5 张，比现在甩出去更划算`
+          : `三个${rn(rT)}留着能带对走三带二、也能凑炸弹，等有牌权时整组走更值`;
+        return cite(`我没先出${name}——开局先用${tr.chosen.t === 'single' ? '小单张' : '小对子'}探路，换回来的信息比多清两张牌值钱；${keepBit}。`, 'order-clear-junk', cited);
+      }
+    }
+    /* fix47-D（2026-11-26，用户"不选对6是因为要拆顺子-这个没解释"）：备选
+     * 要拆结构时必须说在明处——即使手数一样，"拆不拆"本身就是差别。 */
+    const brkNote = tr.altBrk && !tr.brk ? `——不过它要把手上的${tr.altBrk}拆开，这点不如首选` : '';
+    /* fix50-B/D（2026-11-27，用户"为什么更稳没解释-我认为是因为有打有收，
+     * 单牌6没法收而三带二有三个K收；为什么对A可以稳住这一轮呢，级牌和大王
+     * 外面还多着呢"）：更稳要说数——①外面还能压它几门（对比备选）；
+     * ②出完手里还有什么能收（有打有收）。不许再只说"更稳"。 */
+    const steadierBits = () => {
+      const nbC = tr.nbChosen, nbR = tr.nbRunnerUp;
+      const bits = [];
+      /* fix51-F（2026-11-28，用户"单4 也敢说'外面没有更大的同类'"）：
+       * "没有更大的同类"只许在候选本身是 A/级牌/王档（ord≥14）时说——
+       * 小牌永远有更大的单张/更大的对子在外面，宣称拿得稳是胡说。
+       * 单张计数按"张"说，对子按"门"说（口径不同）。 */
+      const unit = tr.chosen && tr.chosen.t === 'single' ? '张' : '门';
+      /* fix67-H（2026-12-06，用户截图桌面 7777 炸、"顺子压不过炸弹啊"）：
+       * 旧文案对顺子/连对/对子这类普通牌型说"外面没有更大的同类能压它，
+       * 这一轮拿得稳"——同类确实压不过，但炸弹/同花顺照样能压，"稳"字
+       * 是假的。只有候选本身是炸/同花顺/天王时才可说稳。 */
+      if (nbC === 0 && topOrdOf(tr.chosen, tr.lv) >= 14) {
+        const boomTier = tr.chosen && ['bomb', 'tonghua', 'saturn'].includes(tr.chosen.t);
+        bits.push(boomTier
+          ? '从我数过的牌看，外面没有更大的同类能压它，这一轮拿得稳'
+          : '从我数过的牌看，外面没有更大的同类能压它——但顺子/对子这类普通牌型压不过炸弹和同花顺，对手手里有炸就不算稳拿，只能说同类里它最大');
+      }
+      else if (nbC === 0) bits.push('从我数过的牌看，外面能组出更大同类的机会已经很小，这一轮把握不小');
+      else if (Number.isFinite(nbR) && nbC < nbR) bits.push(`能压它的外面还剩 ${nbC} ${unit}，能压${name}的有 ${nbR} ${unit}——出大的被压概率更小`);
+      else bits.push(`能压它的外面还剩 ${nbC} ${unit}——不能说十拿九稳，但比出${name}把握大`);
+      if (tr.recapAfter) {
+        /* fix62-D（2026-12-02，img6"另外有三个炸弹而不仅仅是炸弹5"）：
+         * "出完还有炸弹5能接着收"只报了一门——把手上炸弹整体盘点出来
+         * （真炸按口径数、准炸单列），账才算完整。 */
+        const qz = tr.quasiBombs ?? 0;
+        const realN = Math.max(0, (tr.bombsLeft ?? 0) - qz);
+        /* fix72-A（2026-12-07，img1"0 个炸弹怎么用炸弹收啊"）：一门炸都没有
+         * 的时候还说"被压了也炸得回来"是自相矛盾——这条账必须按手里的实物说。 */
+        if (realN === 0 && qz === 0 && !(tr.quasiDraft > 0)) {
+          bits.push(`而且它出完你手里还有${tr.recapAfter}能接着收——不过盘点下来你一门炸都没有（4张炸/同花顺都算），被压了只能靠大牌硬抢回来，别指望炸回来`);
+        } else {
+          bits.push(`而且它出完你手里还有${tr.recapAfter}能接着收——盘点一下，你手上有 ${realN} 个真炸（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门"三张+级牌癞子"准炸` : draftText(tr)}，被压了也炸得回来`);
+        }
+      }
+      return bits.join('；');
+    };
+    if (sameShape(tr.chosen, tr.runnerUp)) {
+      const mine = topOrdOf(tr.chosen, tr.lv), alt = topOrdOf(tr.runnerUp, tr.lv);
+      /* fix71-J（img8）：尾盘钓牌场景别说"大牌留着后面用"这种空话——账是
+       * "小单钓、封顶压回、最后一张走完"。 */
+      if ((tr.facts || []).some(f => f.k === 'endSmallFirst' || f.k === 'endBait') && mine < alt) {
+        return `另一个选择${name}和它手数一样（都是 ${c} 手），但先出小的更划算——小单钓上来他得用大牌压，我手里的封顶正好压回去，最后一张跟着走完${brkNote}。`;
+      }
+      if (mine < alt) return `另一个选择${name}和它手数一样（都是 ${c} 手），我挑了牌更小的那个——大牌留着后面用${brkNote}。`;
+      if (mine > alt) return `另一个选择${name}和它手数一样（都是 ${c} 手）但牌更小——我出大的：${steadierBits()}${brkNote}。`;
+    }
+    return `另一个选择是${name}，手数一样（都是 ${c} 手）——我挑了眼下更稳的那个：${steadierBits()}${brkNote}。`;
+  }
+  return `另一个选择是${name}，差别不大，我选了更稳的那个${tr.altBrk && !tr.brk ? `——它要把手上的${tr.altBrk}拆开` : ''}。`;
+}
+
+/** ④b 反事实账本（fix68，技术实现报告 §8.2）：报告指出用户反复要的"精细算牌
+ *  过程"缺的不是更多形容词，而是把**落选路线也用同一套口径算一遍**。
+ *  brain.js 已经把两条路线的打分、手数、控制张、喂对家事实传过来，这里只做
+ *  忠实呈现：数字全部来自实际 scored，不编任何"差在哪"的因果。
+ *  只在手数不占明显优势时补（手数账 altLine 已讲，不重复铺账）。 */
+function ledgerLine(tr, cited = new Set()) {
+  const L = tr.ledger, A = tr.altLedger;
+  if (!L || !A || !tr.runnerUp || !tr.chosen || tr.mode !== 'play') return null;
+  /* fix73：备选换成顺子/三带二这类"没有同型反压门数"的牌型时，nb 是 undefined——
+   * 旧判定直接整行丢掉，账本凭空消失（probe-v68 C1）。只有分数/手数必须有值，
+   * 压不压得住那一项拿不到就省掉。 */
+  if (![L.s, A.s, L.after, A.after].every(Number.isFinite)) return null;
+  if (A.after < L.after) return null;
+  const nm = (c) => c.t === 'single' ? `单${rn(rankOf(c.cards[0]), tr.lv)}` : comboText(c, tr.lv);
+  /* 长度优先：提示护栏 620 字，这条是增量信息——压到 ~35 字，绝不挤掉核心理由。
+   * 控制张为 0 时不占位（大多数手都是 0），非 0 才显式报出来。 */
+  const seg = (n, l, a, nb, team, c) =>
+    `${n} ${l}手${a ? `/${a}控制` : ''}${Number.isFinite(nb) ? `/压${nb}${c.t === 'single' ? '张' : '门'}` : ''}${team ? '/喂' : ''}`;
+  const gap = Math.round(L.s - A.s);
+  return cite(`账本：${seg(nm(tr.chosen), L.after, L.ctrl, tr.nbChosen, L.team, tr.chosen)}；`
+    + `${seg(nm(tr.runnerUp), A.after, A.ctrl, tr.nbRunnerUp, A.team, tr.runnerUp)}；差 ${gap} 分。`, 'hand-count-thinking', cited);
+}
+
+/* fix70（2026-12-06，用户"这是两个炸弹和一个准炸弹啊"）：准炸坯子（三张+配）
+ * 在配被同花顺占住时 bombsQuasi 不计，玩家数出 3 门、提示只说 2 门。单列坯子
+ * 并交代"配只有一张"——文案必须和手里的实物对得上。 */
+function draftText(tr) {
+  const qd = tr.quasiDraft ?? 0;
+  if (!qd) return '';
+  const rs = (tr.quasiDraftRanks || []).slice(0, 2).map(r => rn(r, tr.lv)).join('、');
+  return `，另有 ${qd} 门准炸坯子（${rs} 三张+配，配只一张、跟同花顺二选一，别当普通三张拆）`;
+}
+
+/** ⑤ 下一步：按手里的真实剩余给一条可执行的动作 */
+function nextLine(tr, cited = new Set()) {
+  if (tr.mode !== 'play' || !tr.chosen) return null;
+  const after = tr.handsAfter;
+  if (after === 0) return '这手打完你就上岸了，剩下的交给对家。';
+  if (after === 1) return '打完之后你只剩一把牌，下一手无论谁领出，抢到牌权就直接走。';
+  if (tr.bombsLeft > 0) {
+    /* fix50-A（2026-11-27，用户"哪里有4个炸弹啊"）：炸弹数要交代口径——
+     * 三张+级牌（癞子）凑的准炸和真炸（4 张同点）不是一回事，混在一起报
+     * 总数玩家对不上账。准炸单列。 */
+    const qz = tr.quasiBombs ?? 0;
+    const realN = tr.bombsLeft - qz;
+    /* fix59-1（img11）：同花顺也是炸弹，文案点明口径，别让玩家对着两手
+     * 同花顺数出"0 个炸弹"。 */
+    return cite(`你手上还有 ${realN} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门"三张+级牌癞子"能凑准炸（按炸防，但没凑成前别当真炸用）` : draftText(tr)}——留着是常规打法；对手快走完或抢关键牌权时该开就开。`, 'bomb-small-early-big-late', cited);
+  }
+  if (tr.partnerLeft > 0 && tr.partnerLeft <= 5) return cite(`下一手上手后记得送对家（他只剩 ${tr.partnerLeft} 张），别自己抢着走。`, 'endgame-feed-table', cited);
+  return null;
+}
+
+/**
+ * @param {object} tr 决策轨迹（见 brain.js 里 trace 的构造）
+ * @returns {{ lines: string[], headline: string, why: string }}
+ */
+export function explainDecision(tr) {
+  const lines = [];
+  let ledgerKeep = null;   // fix68：超 620 时优先撤账本行（增量信息，不能挤掉核心理由）
+  const head = tr.mode === 'pass' ? tr.passHeadline : tr.headline;
+  const upFact = (tr.facts || []).find(f => f.k === 'up');
+  const cited = new Set();   // fix42：📖 引用去重 + 上限 3 个
+  if (tr.mode === 'play' && tr.chosen) {
+    const g = stateLine(tr, cited);
+    if (g) lines.push(g);
+    const goal = goalLine(tr, cited);
+    if (goal) lines.push(goal);
+    const name = comboText(tr.chosen, tr.lv);
+    if (upFact) {
+      const smallest = (tr.facts || []).some(f => f.k === 'leadSmallest');
+      // 亏手的出法一定是"被逼的"——先把亏说清楚，再说为什么不得不这么打。
+      // 例外（2026-11-17）：开局领最小的单张/对子是主动的探路，不是亏手。
+      let line = `这一手我出 ${name}。${smallest
+        ? `手数上会多走一手（${tr.handsBefore}→${tr.handsAfter}），但开局领最小的牌探路是第一原则——先看清外面谁接、拿什么接，再决定后面的打法`
+        : tr.free
+          ? `${sent(upFact)}——说实话这一手是亏的。手上已经没有更省的打法了，先把这张清出去，比攥着不动强`
+          /* fix47-E（2026-11-26，用户"根本拿不到牌权手数又增加不少-不要才是
+           * 合理选择"）：亏手+拆结构时不再硬说"只能这么压"——被压+拆+亏
+           * 三样占全了，实话就是"这种手以后多半该不要"。 */
+          : tr.brk && tr.handsAfter > tr.handsBefore
+            ? (() => {
+              /* fix50-B（2026-11-27，用户截图"怎么算的没给出来，需要具体怎么
+               * 解释怎么就损失更大了"）：仍推荐亏手拆结构时，账必须摆数字——
+               * 手数涨几手、外面能压它的同型还剩几门、对手最少的还剩几张。
+               * 三样都有来源：up/unsafe fact 与 opps。 */
+              const uF = (tr.facts || []).find(f => f.k === 'unsafe');
+              const nU = uF ? uF.n : 0;
+              const oppMin = Math.min(...(tr.opps || [])
+                .filter(o => o.seat !== 2).map(o => o.left).filter(Number.isFinite), 27);
+              /* fix76（2026-12-09，用户 img2"多花 5 手还推荐啊…和手数思维严重
+               * 冲突啊"）：旧文案自己写着"多花 5 手…这手仍推荐它"，理由却是
+               * "外面没有更大的同类能压"——拿一次牌权去抵 5 手实亏，账是反的。
+               * 现在：有"剩下的硬对能收回来"才允许讲推荐，并把这笔账摆在明处；
+               * 没有回本凭据就不许出现"仍推荐"这三个字。 */
+              const pb = (tr.facts || []).find(f => f.k === 'paybackBigPair');
+              if (pb) {
+                return `账摆在这：要拆${tr.brk}、手数从 ${tr.handsBefore} 涨到 ${tr.handsAfter}（多花 ${tr.handsAfter - tr.handsBefore} 手）；但这几手有地方赚回来——出完手里还留着对${rn(pb.rank)}，它自己就是一手稳牌权（对子压对子、也能整组走），拿回来就能连着走`;
+              }
+              const press = nU > 0
+                ? `外面能压它的同类还剩 ${nU} 张（已出的牌里数的）`
+                : topOrdOf(tr.chosen, tr.lv) >= 14
+                  ? '外面没有更大的同类能压它'
+                  : '外面对它同型的反压机会已经不多';
+              return `要拆${tr.brk}、手数从 ${tr.handsBefore} 涨到 ${tr.handsAfter}（多花 ${tr.handsAfter - tr.handsBefore} 手）——这是实亏，只是${press}、对手（最少的还剩 ${oppMin} 张）这轮不走完，两害相权才这么打；有手数不涨的同型出法，下一手就换`;
+            })()
+            : `${sent(upFact)}——说实话这一手是亏的。但桌上这手放过去，牌权就回不来了，两害相权只能这么压`}。`;
+      // fix42：手数上涨的账对应技巧页"手数思维"条目，挂上引用
+      line = cite(line, 'hand-count-thinking', cited);
+      lines.push(line);
+    } else {
+      lines.push(`所以这一手我出 ${name}。${whyLines(tr, cited).join('；')}。`);
+    }
+    const alt = altLine(tr, cited);
+    if (alt) lines.push(alt);
+    /* fix72-B（2026-12-07，img1"还有一个选择是单牌9，为什么不出单牌9没解释"
+     * / img2"不理解为什么不出K"）：备选只回答了一条，玩家心里想到的第二张
+     * 单牌必须也有账——手数省没省 + 外面几张压得住，两样都给数字。 */
+    const aq = tr.altAsk;
+    if (aq) {
+      const cmp = aq.trio
+        ? `拆完还是 ${aq.after} 手（三个${rn(aq.rank)} 变对${rn(aq.rank)}，照样占一手）`
+        : (Number.isFinite(aq.after) && Number.isFinite(tr.handsAfter) && aq.after > tr.handsAfter)
+          ? `它要多花一手（${aq.after} 手 vs ${tr.handsAfter} 手）`
+          : `手数一点没省（都是 ${tr.handsAfter} 手）`;
+      const brk = aq.brk ? `，还要把${aq.brk}拆开` : '';
+      const tail = aq.rankOrd >= 13
+        ? (aq.recapName
+          ? `被压了你还能用${aq.recapName}收回来，可收回来还得再出一手，账没省`
+          : `外面还有 ${aq.nb} 张压得住它，这一手出去多半拿不回牌权`)
+        : `外面还有 ${aq.nb} 张比它大，出去基本是白送一次牌权`;
+      lines.push(cite(`还一个选择是${aq.split ? '拆一张' : '单'}${rn(aq.rank)}——${cmp}${brk}，${tail}。`,
+        aq.rankOrd >= 13 ? 'play-and-recapture' : 'order-clear-junk', cited));
+    }
+    const ledger = ledgerLine(tr, cited);
+    if (ledger) { lines.push(ledger); ledgerKeep = ledger; }
+    /* fix45-B（2026-11-25，用户"没解释为什么没出单牌5，单5有打有收-大王"）：
+     * 领出对子/整组时，手里"大王兜底的小单张"是正当备选路线——单X被压了
+     * 下一手大王收回，有打有收。要把它讲出来，不能只字不提。 */
+    const altS = tr.altSingle;
+    if (altS && tr.chosen.t !== 'single') {
+      const cmp = Number.isFinite(altS.after) && Number.isFinite(tr.handsAfter) && altS.after > tr.handsAfter
+        ? `不过它要多花一手（${altS.after} 手 vs ${tr.handsAfter} 手）`
+        : '两者手数一样';
+      lines.push(cite(cite(`单${rn(altS.rank)}其实也能走——领出去就算被压，下一手大王把牌权收回来，有打有收；我先出${name}是先把现成的一整组清掉，${cmp}。`, 'play-and-recapture', cited), 'order-joker-rack', cited));
+    }
+    /* fix45-D（2026-11-25，用户"没解释为什么没出9999炸弹"）：手上有炸弹但
+     * 没开时，把"为什么留"讲出来——用炸弹候选自己的打分理由（已经算过账），
+     * 没有具体理由就讲手数账。 */
+    if (tr.altBomb && (tr.bombsLeft ?? 0) > 0) {
+      /* fix49-C（2026-11-27，S2 实测"4张炸·3我没有动——出完这手你手上的牌
+       * 从 10 手压到 9 手"是张冠李戴）：只认炸弹自己的账（风险/留炸/反制），
+       * down/up/flat 这些手数账是选中候选的，渲染在"没有动"上会误导。 */
+      /* fix73：手上最大那门炸被"大炸留收官"按住时，优先讲这条——
+       * 玩家问的就是"为什么不用最大的那个炸弹"（img4）。 */
+      const BOMB_FACTS = ['bigBombEarly', 'bombRisk', 'keepBomb', 'bombBackup', 'unsafe', 'hardLeadEarly'];
+      const bFacts = (tr.altBomb.facts || []).filter(f => BOMB_FACTS.includes(f.k))
+        .sort((a, b) => BOMB_FACTS.indexOf(a.k) - BOMB_FACTS.indexOf(b.k))   // 按优先级，不按打分时的插入顺序
+        .map(f => sent(f, tr)).filter(Boolean);
+      const abWhy = bFacts[0]
+        || (Number.isFinite(tr.altBomb.after) && Number.isFinite(tr.handsAfter)
+          ? `开炸后手数不比普通出法少（${tr.altBomb.after} 手 vs ${tr.handsAfter} 手）——普通出法一样走得动，炸弹留到对手要跑牌的关键手再炸`
+          : '普通出法一样走得动，炸弹留到对手要跑牌的关键手再炸');
+      lines.push(cite(`${tr.altBomb.name}我没有动——${abWhy}。`, 'bomb-three-places', cited));
+    }
+    /* fix48-B（2026-11-26，用户"刚开局就用最大的同花顺拿一手牌权…似乎没必要"）：
+     * 同花顺被"开局省弹药"规则（fix48-A）按住没出时，无论最终选中的是炸弹
+     * 还是"不要"，都要把这个决定交代出来——最贵的资产为什么按兵不动，
+     * 玩家必须看得见。算牌数字（各家剩牌）从候选自己的事实里带出来。 */
+    if (tr.altKeepTonghua) {
+      /* fix49-C：兜底只认 tonghuaKeepEarly 自己的事实——候选的其它 fact
+       *（如 down/clearLoose）渲染出来会张冠李戴（S3 实测出现"同花顺没有动
+       * ——出完这手手数从 9 压到 8"这种错位文案）。 */
+      const th = (tr.facts || []).find(f => f.k === 'tonghuaKeepEarly')
+        || (tr.altKeepTonghua.facts || []).find(f => f.k === 'tonghuaKeepEarly');
+      const thWhy = th ? sent(th, tr) : '刚开局拿它接单张只换一次牌权，不值；留到对手开炸反压或收官冲游时再出，那时必抢回牌权';
+      lines.push(cite(`${tr.altKeepTonghua.name}我没有动——${thWhy}。`, 'bomb-small-early-big-late', cited));
+    }
+    /* fix52-B（2026-11-29，用户截图"这里3留给333好像更合适"）：领出选中真散张、
+     * 而更小的结构牌（三个3 的 3）被留在整组里时，把这个决定讲出来——
+     * 玩家要看得见"3 为什么不当探路料"。 */
+    if (tr.structKeep) {
+      const sk = tr.structKeep;
+      const skWhy = sk.kind === 'triple'
+        ? `它是手上三个${rn(sk.rank)}的一份子，三个${rn(sk.rank)}留成整组（还能带对/凑炸），拆一张当探路料就废了`
+        : '它在最佳组牌里有位置（顺子/三带二要用它），拆出去等于拆自己的路';
+      lines.push(cite(`单${rn(sk.rank)}我没有让你先走——${skWhy}；真散张才先走。`, 'order-clear-junk', cited));
+    }
+    const nx = nextLine(tr, cited);
+    if (nx) lines.push(nx);
+  } else {
+    const g = stateLine(tr, cited);
+    if (g) lines.push(g);
+    const goal = goalLine(tr, cited);
+    if (goal) lines.push(goal);
+    /* fix48-B：pass 时也要交代"同花顺为什么按着不动" */
+    if (tr.altKeepTonghua) {
+      /* fix49-C：兜底只认 tonghuaKeepEarly 自己的事实——候选的其它 fact
+       *（如 down/clearLoose）渲染出来会张冠李戴（S3 实测出现"同花顺没有动
+       * ——出完这手手数从 9 压到 8"这种错位文案）。 */
+      const th = (tr.facts || []).find(f => f.k === 'tonghuaKeepEarly')
+        || (tr.altKeepTonghua.facts || []).find(f => f.k === 'tonghuaKeepEarly');
+      const thWhy = th ? sent(th, tr) : '刚开局拿它接单张只换一次牌权，不值；留到对手开炸反压或收官冲游时再出，那时必抢回牌权';
+      lines.push(cite(`${tr.altKeepTonghua.name}我没有动——${thWhy}。`, 'bomb-small-early-big-late', cited));
+    }
+    const s = whyLines(tr, cited);
+    lines.push(`所以这一手我建议不要。${s.length ? s.join('；') + '。' : ''}`);
+    /* fix60-C（img4）：手上明明有更大的对子/三张能压却没出，把这条讲清楚——
+     * 对子小牌多、这一轮不够大、留到后面抢牌权更合适。 */
+    if (tr.altPairKeep) {
+      const ap = tr.altPairKeep;
+      const brk = (ap.facts || []).some(f => f.k === 'keepTonghua' || f.k === 'structHit');
+      lines.push(cite(brk
+        ? `${ap.name}能压，但它要拆手上的同花顺/顺子（终结资产），换一次小牌权不值——留着整组走更划算。`
+        : `${ap.name}确实能压这一手，但手上对小牌多、这一轮它还不算大——压上去容易被更大的对子反压；先留着，等它够大或需要抢牌权的关键手再出更合适。`,
+        'order-recapture', cited));
+    }
+    const near = (tr.opps || []).filter(o => o.seat !== 2 && o.left > 0).sort((a, b) => a.left - b.left)[0];
+    const nx = tr.passNext
+      || (near && near.left <= 5 ? `过完之后盯住 ${seatCn(near.seat)}：他只剩 ${near.left} 张，下一次他一出牌就得顶住。` : null);
+    if (nx) lines.push(nx);
+  }
+  // 最多 4 句（fix45-B：带"单X有打有收"备选时放宽到 5 句——用户要更详细的推理）
+  /* fix68：反事实账本作为独立一行，句数上限相应 +1（长度护栏另有 620 把关） */
+  /* fix73：账本行 / 第二张单牌的账都算"增量"，句数上限必须把它们算进去——
+   * 否则账本行排在第 6 位被 cap=5 直接截掉（probe-v68 C1 凭空消失）。 */
+  const cap = (tr.altSingle || tr.altBomb || tr.altKeepTonghua || tr.structKeep
+    || tr.altPairKeep || tr.ledger || tr.altAsk) ? 7 : 5;
+  let out = lines.filter(Boolean).slice(0, cap);
+  /* fix68：620 是硬护栏。先撤反事实账本（增量信息），仍超则从尾部撤增量行
+   * ——叙事顺序是"数牌→角色→出牌理由→备选→增量"，前 3 句核心账任何情况下
+   * 都不删。旧版靠抽样随机避开这几行长提示，固定种子后暴露出来，这里根治。 */
+  if (ledgerKeep && out.includes(ledgerKeep) && out.join('').length > 620) {
+    out = out.filter(x => x !== ledgerKeep);
+    ledgerKeep = null;
+  }
+  while (out.length > 3 && out.join('').length > 620) out.pop();
+  return { lines: out, headline: head || '', why: lines.slice(0, 3).join(' ') };
+}
+
+/** 一句话结论（提示条第一行 / 回放"AI 判断"用）：只讲最硬的那条理由 */
+export function headlineOf(tr) {
+  if (tr.mode === 'pass') return tr.passHeadline || '这手先不要';
+  if (!tr.chosen) return '';
+  const name = comboText(tr.chosen, tr.lv);
+  const f = (tr.facts || [])[0];
+  const bits = [];
+  if (f?.k === 'finish') bits.push('这一手出完就上岸');
+  else if (f?.k === 'up') {
+    bits.push((tr.facts || []).some(x => x.k === 'leadSmallest')
+      ? '开局先出最小的牌探路'
+      : `只能这么压（手数会到 ${f.after}）`);
+  }
+  else if (f?.k === 'down') bits.push(`手数 ${f.before}→${f.after}`);
+  else if (f?.k === 'clearLoose') bits.push(f.all && f.n === 1 ? '先清最散的一张小牌' : `清掉 ${f.n} 张散牌`);
+  else if (f?.k === 'feedPartner') bits.push(`送对家一手（他剩 ${f.n} 张）`);
+  else if (f?.k === 'oppMust') bits.push(`${seatCn(f.seat)} 只剩 ${f.n} 张，必须顶`);
+  /* fix40-B（2026-11-23，用户截图"推荐对Q 却没有任何拆结构提示"）：选中这手
+   * 会拆掉理牌组（顺子/连对/同花顺…）时，标题必须直接说出来——用户一眼
+   * 要能看到"这手动了结构"，不能只埋在③的明细里。 */
+  if (tr.brk) bits.push(`要拆${tr.brk}`);
+  /* v0.16 修"外面压不住"：这话只有普通牌型才敢说（从已出的牌看）。
+   * 炸弹/同花顺说"外面压不住"是拍脑袋——外面完全可能还有更大的炸（用户实测抓到）。
+   * 记牌器只能证明"已出的牌里没有"，不能证明"没出的牌里没有"。
+   * 2026-11-17 再收紧（用户截图"顺子宣称外面接不住、三连对宣称接不住"）：
+   * ① 自由出牌时 beaterCount 根本没算（强制 0），据此说"接不住"是凭空捏造；
+   * ② 顺子/连对/三带二/钢板只会被"更大的同型或炸弹"接住，单张比较序在这里
+   *    说了不算——"能压/接不住"的数字只对单张/对子有效。 */
+  const hard = tr.chosen && ['bomb', 'tonghua', 'saturn'].includes(tr.chosen.t);
+  /* 只有打分时真的记了 safe/unsafe 事实的（单张/对子跟牌）才允许下断言——
+   * 数字必须来自真实的算牌，不许凭空说。 */
+  const safeFact = (tr.facts || []).find(f => f.k === 'safe');
+  const unsafeFact = (tr.facts || []).find(f => f.k === 'unsafe');
+  if (!tr.free && safeFact) {
+    bits.push(hard ? '先抢一手牌权' : '从已出的牌看，外面接不住');
+  } else if (!tr.free && unsafeFact && unsafeFact.n > 0) {
+    bits.push(`外面还有 ${unsafeFact.n} 张能压`);
+  } else if (hard) {
+    bits.push('先抢一手牌权');
+  }
+  if (!bits.length) bits.push('这是眼下最省的一手');
+  return `出${name} —— ${bits.join('，')}`;
+}
+
+export const __test = { sent, stateLine, goalLine, headlineOf, TIP_REF, cite };
+export default { explainDecision, headlineOf, typeCn };

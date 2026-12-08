@@ -1,0 +1,18 @@
+import { makeDeck, mkCard } from '../guandan-core.js';
+import { minHands, solveEndgame, endgameAdvice, createKnowledge } from '../guandan-teach.js';
+import { comboText } from '../guandan-core.js';
+let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++;console.log(c?'✅':'❌',n)};
+const L=2;
+const h=[mkCard(3,0,0),mkCard(3,1,0),mkCard(3,2,0),mkCard(4,0,0),mkCard(4,1,0),mkCard(5,0,0),mkCard(6,0,0),mkCard(7,0,0),mkCard(2,1,0)];
+ok('手数=3（炸+对+顺）', minHands(h,L)===3);
+ok('出完剩2手', minHands(h.filter(c=>c!==mkCard(2,1,0)),L)===2);
+const dk=mkCard(15,5,0), ak=mkCard(14,0,0), ak2=mkCard(14,1,0);
+const pos={me:0,hands:[[dk,ak,ak2],[mkCard(3,0,0)],[],[mkCard(4,0,0)]],turn:0,last:null,dead:new Set()};
+ok('残局可走完', solveEndgame(pos,L).canWin);
+const pos2={me:0,hands:[[ak,ak2,dk],[mkCard(13,0,0)],[],[]],turn:0,last:null,dead:new Set()};
+const a=endgameAdvice(pos2,L,8);
+console.log('推荐:', a.combo?comboText(a.combo,L):'过', '|', a.text);
+ok('残局推荐对A一手走完', a.combo && a.combo.t==='pair' && a.combo.rank===14);
+const k=createKnowledge(); k.update('x',true);k.update('x',true);k.update('x',true);
+ok('掌握度上升', k.get('x')>0.4);
+console.log(pass+' passed, '+fail+' failed');

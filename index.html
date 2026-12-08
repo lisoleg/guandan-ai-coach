@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>掼蛋 · AI 陪练</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eee;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0b1220}
+/* ── 顶栏（本局打 X 徽章 + 牌账 + 双方等级） ── */
+header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid rgba(255,213,79,.2);z-index:2;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#3a2c0e,#241a06);border:1px solid #b8860b;border-radius:6px;padding:3px 10px;color:#ffd54f;font-weight:800;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap}
+.badge small{font-weight:600;color:#c9a44a;font-size:11px}
+#memline{color:#9fc4e8;font-size:11px;flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(10,25,45,.55);border-radius:14px;padding:3px 10px}
+.lv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;box-shadow:0 0 5px currentColor}
+/* ── 牌桌（深夜蓝 + 圆桌金环 + 水印） ── */
+#table{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse 68% 62% at 50% 40%,#2c4d78 0%,#1e3c62 42%,#0b1220 78%);box-shadow:inset 0 0 80px rgba(0,0,0,.5)}
+#table::before{content:'';position:absolute;left:50%;top:42%;width:82%;height:74%;transform:translate(-50%,-50%);border:3px solid rgba(212,175,55,.28);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 0 30px rgba(0,0,0,.4)}
+#table::after{content:'掼';position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:130px;font-weight:900;color:rgba(255,255,255,.05);pointer-events:none}
+.zone{position:absolute;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:3}
+.zone.p2{top:14px;left:50%;transform:translateX(-50%)}
+.zone.p3{top:40%;left:14px;transform:translateY(-50%);flex-direction:column-reverse}
+.zone.p1{top:40%;right:14px;transform:translateY(-50%);flex-direction:column-reverse}
+.zone.p0{bottom:6px;left:0;right:0;align-items:center}
+/* ── 玩家座（圆头像 + 名字 + 剩牌） ── */
+.player{display:flex;align-items:center;gap:8px;background:rgba(8,18,34,.55);border:1px solid rgba(212,175,55,.25);border-radius:24px;padding:4px 12px 4px 5px;transition:box-shadow .3s}
+.zone.p3 .player,.zone.p1 .player{flex-direction:row-reverse;padding:4px 5px 4px 12px}
+.avatar{width:46px;height:46px;border-radius:50%;position:relative;background:linear-gradient(145deg,#3c74a8,#1e3c62);border:2px solid #d4af37;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;color:#ffe082;box-shadow:0 2px 6px rgba(0,0,0,.5),inset 0 1px 3px rgba(255,255,255,.25)}
+.zone.active .avatar{border-color:#ffd54f;animation:glow 1.3s infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 0 3px rgba(255,213,79,.35),0 0 16px 4px rgba(255,213,79,.5)}50%{box-shadow:0 0 0 4px rgba(255,213,79,.55),0 0 26px 8px rgba(255,213,79,.8)}}
+.zone.active .avatar::after{content:'';position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(#ffd54f var(--cd,100%),transparent 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));animation:cd 15s linear forwards}
+@keyframes cd{from{--cd:100%}to{--cd:0%}}
+@property --cd{syntax:'<percentage>';initial-value:100%;inherits:false}
+.pinfo{text-align:center}
+.nm{font-size:12px;font-weight:700;color:#dfe9f5;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.ct{font-size:15px;font-weight:800;color:#ffd54f;line-height:1.15;background:rgba(0,0,0,.35);border-radius:10px;padding:0 8px;margin-top:2px}
+.ct small{font-size:10px;font-weight:600;color:#c9a44a}
+.ct.danger{color:#ff8a80;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.55}}
+/* ── 出牌区 ── */
+.played{min-height:62px;display:flex;align-items:center;min-width:120px;justify-content:center;flex-wrap:wrap;max-width:340px}
+.played .card{animation:playIn .22s ease-out}
+@keyframes playIn{from{transform:translateY(-16px) scale(.72);opacity:0}to{transform:none;opacity:1}}
+.pass-bubble{background:rgba(180,30,30,.85);border:1px solid rgba(255,205,210,.6);color:#fff;font-size:13px;font-weight:700;padding:6px 18px;border-radius:16px;letter-spacing:3px;animation:playIn .2s ease-out}
+.win-flag{font-size:24px;filter:drop-shadow(0 0 8px #ffd54f)}
+/* ── 中央牌型标签 ── */
+#center{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;z-index:1;pointer-events:none}
+#lastCombo{display:inline-block;font-size:16px;font-weight:800;color:#ffe082;background:rgba(6,16,30,.6);border:1px solid rgba(212,175,55,.35);padding:5px 18px;border-radius:18px;min-height:32px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#lastBy{font-size:12px;color:#a9c6e4;text-shadow:0 1px 4px rgba(0,0,0,.8);margin-top:4px}
+/* ── 提示条（本手建议 + 配合对家，可分多行） ── */
+#tip{background:rgba(5,12,24,.9);color:#ffe082;font-size:13px;padding:6px 14px;min-height:29px;max-height:138px;overflow:auto;border-top:1px solid rgba(212,175,55,.15);line-height:1.45}
+#tip .tip-main{font-weight:700;margin-bottom:3px}
+#tip .think{display:flex;flex-direction:column;gap:3px;margin:3px 0 4px}
+#tip .think .step{display:flex;gap:7px;font-size:12px;color:#a8d8ff;line-height:1.5}
+#tip .think .step i{flex:0 0 auto;width:15px;height:15px;border-radius:50%;background:rgba(63,157,255,.22);border:1px solid rgba(63,157,255,.45);color:#8fd6ff;font-style:normal;font-size:10px;text-align:center;line-height:14px;margin-top:2px}
+#tip .coop{color:#8fd6ff;font-size:12px;display:block}
+#tip .coop::before{content:'配合 · ';color:#4c9be0;font-weight:800}
+/* ── 理牌建议条（点一下就选中那一手） ── */
+#arrTips{display:none;gap:6px;flex-wrap:wrap;padding:4px 10px 0;justify-content:center}
+#arrTips.on{display:flex}
+.sug{background:linear-gradient(180deg,#1b3c5e,#12283f);border:1px solid #3d6f9e;color:#cfe8ff;font-size:11.5px;font-weight:700;border-radius:12px;padding:3px 10px;cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug:hover{border-color:#ffd54f;color:#ffe082}
+.sug.wild{border-color:#b8860b;background:linear-gradient(180deg,#3a2c0e,#241a06);color:#ffd54f}
+/* ── 手牌（大牌直线排列，边锋式） ── */
+#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:62px 6px 4px;border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
+#hand{display:flex;justify-content:center;align-items:flex-end;min-height:112px}
+.card{width:64px;height:88px;border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:-24px;cursor:pointer;transition:transform .13s}
+#hand .card:first-child{margin-left:0}
+.card .rk{position:absolute;top:3px;left:6px;font-size:25px;line-height:1;font-family:Georgia,'Times New Roman',serif}
+.card .st{position:absolute;top:10px;left:34px;font-size:16px;line-height:1}
+.card .mid{position:absolute;bottom:12px;right:9px;font-size:27px;opacity:.85}
+.card.red{color:#d5312c}
+.card.jk .jk-t{writing-mode:vertical-lr;position:absolute;top:4px;left:5px;font-size:10px;font-weight:900;letter-spacing:2px;line-height:1}
+.card.jk.big .jk-t{color:#c0392b}
+.card.jk.small .jk-t{color:#1f3550}
+.card.jk .jk-b{position:absolute;right:8px;bottom:6px;font-size:24px;font-weight:900}
+.card.jk.big .jk-b{color:#d5312c}
+.card.jk.big{background:linear-gradient(160deg,#fff,#f6e7e7)}
+.card.lv{border-color:#d4a017;background:linear-gradient(160deg,#fffdf0,#ffedb0)}
+.card.wild{border-color:#d4a017;background:linear-gradient(160deg,#fffbe2,#ffe784);box-shadow:0 0 10px rgba(255,213,79,.9)}
+.card.wild::after{content:'★ 逢人配';position:absolute;bottom:2px;left:0;width:100%;text-align:center;font-size:9px;font-weight:800;color:#a87808}
+.card.sel{transform:translateY(-22px);border-color:#ffd54f;box-shadow:0 8px 14px rgba(0,0,0,.55),0 0 12px rgba(255,213,79,.7);z-index:5}
+/* fix57-K：还贡建议牌高亮（金框上浮，不与选中态冲突） */
+.card.sug{transform:translateY(-14px);border-color:#ffd54f;box-shadow:0 0 10px rgba(255,213,79,.75);z-index:4}
+.card.sug::before{content:'建议';position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#ffd54f;white-space:nowrap}
+.card.gap{margin-left:16px}
+/* 中尺寸（出牌区用） */
+.card.sm{width:44px;height:62px;margin-left:-25px;border-radius:5px;cursor:default}
+.card.sm:first-child{margin-left:0}
+.card.sm .rk{top:2px;left:4px;font-size:16px}
+.card.sm .st{top:6px;left:22px;font-size:11px}
+.card.sm .mid{font-size:16px;bottom:6px;right:5px}
+.card.sm .jk-t{font-size:7px}
+.card.sm .jk-b{font-size:14px}
+.card.sm.wild::after{font-size:6px}
+/* ── 操作按钮（悬浮手牌上方中央，边锋式大按钮） ── */
+#bar{position:absolute;top:5px;left:0;right:0;display:flex;gap:22px;justify-content:center;z-index:6}
+#bar button{min-width:130px;padding:11px 26px;border:0;border-radius:14px;font-size:19px;font-weight:800;cursor:pointer;letter-spacing:2px;transition:filter .15s}
+#bar button:not(:disabled):hover{filter:brightness(1.08)}
+#btnPlay{background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c,0 6px 14px rgba(0,0,0,.45)}
+#btnPlay:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
+#btnHint{background:linear-gradient(180deg,#3f9dff,#1668dc);color:#fff;border:1px solid #0f57c0;box-shadow:0 4px 0 #0d49a0,0 6px 14px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(0,0,0,.3)}
+#btnHint:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #0d49a0}
+#btnPass{min-width:96px;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c}
+#btnPass:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
+#bar button:disabled{opacity:.3;cursor:default;box-shadow:none;transform:none}
+/* ── 理牌工具行（花色排序 + ⚡一键理牌） ── */
+#suitbar{display:flex;align-items:center;justify-content:space-between;padding:3px 14px 2px}
+#suitL{display:flex;gap:8px}
+.suitbtn{width:30px;height:30px;border-radius:50%;border:1px solid #3d5a80;background:linear-gradient(180deg,#1c3355,#12233d);color:#e8eef5;font-size:16px;font-weight:800;cursor:pointer;line-height:1;padding:0}
+.suitbtn.red{color:#ff7b74}
+.suitbtn:hover{border-color:#d4af37}
+.suitbtn.on{border-color:#ffd54f;box-shadow:0 0 8px rgba(255,213,79,.5)}
+#btnSort{padding:6px 16px;border:0;border-radius:18px;font-size:14px;font-weight:800;cursor:pointer;background:linear-gradient(180deg,#43c978,#2b9d58);color:#fff;box-shadow:0 3px 0 #1d6a3c;letter-spacing:1px}
+#btnSort:active{transform:translateY(2px);box-shadow:0 1px 0 #1d6a3c}
+#btnSort.lock{background:linear-gradient(180deg,#f2b52c,#c98f0a);box-shadow:0 3px 0 #8a6508}
+#tribBar{display:none;background:linear-gradient(180deg,rgba(190,30,30,.94),rgba(150,20,20,.94));color:#fff;font-size:14px;font-weight:700;text-align:center;padding:8px 12px;border-top:2px solid #ffcdd2;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* ── 开局设置 ── */
+#setup{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 28%,#1c3a5f,#0b1220);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;z-index:9}
+#setup h1{color:#ffd54f;text-align:center;font-size:28px;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+#setup h1+p{text-align:center;color:#9fc4e8;font-size:12px}
+#setup label{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.07);padding:13px 16px;border-radius:12px;border:1px solid rgba(212,175,55,.22)}
+#setup select,#setup input{background:#12233d;border:1px solid #3d5a80;color:#ffd54f;padding:6px 12px;border-radius:8px;font-size:14px;width:130px}
+#setup button{padding:14px;border:0;border-radius:14px;font-size:18px;font-weight:800;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;cursor:pointer;letter-spacing:6px;box-shadow:0 4px 0 #7d8e9c}
+#setup button:active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
+#setup p{font-size:12px;color:#9fc4e8}
+/* ── 复盘页 ── */#review{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:10;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
+#review .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:22px;max-width:520px;margin:0 auto;width:100%}
+#review h3{color:#ffd54f;margin-bottom:8px}
+#review .dim{font-size:12px;color:#9fc4e8;margin-top:8px}
+#review button{margin-top:12px;padding:12px;border:1px solid #8fa0ae;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;cursor:pointer;width:100%;box-shadow:0 3px 0 #7d8e9c}
+#review button:active{transform:translateY(2px);box-shadow:0 1px 0 #7d8e9c}
+#review button.ghost{background:#33465c;border-color:#26374a;box-shadow:0 3px 0 #22303f;color:#dfe9f5}
+/* 复盘页右上角关闭（回到桌面看各家剩牌） */
+#review h3{position:relative}
+.rv-x{position:absolute;right:0;top:-4px;min-width:0;width:34px;padding:6px!important;border-radius:10px;font-size:14px;margin:0!important;box-shadow:none!important;background:#33465c!important;border:1px solid #26374a!important;color:#dfe9f5!important}
+/* ── 牌局结束页（桌面上）：各家剩牌条 + 结算面板 ── */
+.seatleft{display:none;align-items:center;flex-wrap:wrap;max-width:320px;min-height:32px;background:rgba(6,14,26,.66);border:1px solid rgba(212,175,55,.35);border-radius:9px;padding:3px 8px;gap:0}
+.seatleft.on{display:flex}
+.seatleft .lbl{color:#ffd54f;font-size:11px;font-weight:700;margin-right:7px;flex-shrink:0}
+.seatleft .none{color:#7de2a0;font-size:12px;font-weight:700}
+#overPanel{display:none;position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:6;flex-direction:column;align-items:center;gap:8px;background:rgba(5,12,24,.94);border:1px solid rgba(212,175,55,.55);border-radius:16px;padding:16px 26px 14px;box-shadow:0 10px 34px rgba(0,0,0,.65)}
+#overPanel.on{display:flex}
+#overTitle{color:#ffd54f;font-weight:900;font-size:20px;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+#overSub{color:#cfe8ff;font-size:12.5px;text-align:center;line-height:1.55;max-width:420px}
+#overSub b{color:#ffe082}
+#overBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+#overBtns button{padding:10px 18px;border:1px solid #8fa0ae;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;box-shadow:0 3px 0 #7d8e9c}
+#overBtns button.main{background:linear-gradient(180deg,#3f9dff,#1668dc);border-color:#0f57c0;color:#fff;box-shadow:0 3px 0 #0d49a0}
+#overBtns button.ghost{background:#33465c;border-color:#26374a;box-shadow:0 3px 0 #22303f;color:#dfe9f5}
+#overBtns button:active{transform:translateY(2px);box-shadow:0 1px 0 #7d8e9c}
+.rp-score{border-top:1px solid #2c4a70;margin-top:10px;padding-top:8px}
+.rp-score__num{font-size:36px;font-weight:800;color:#ffd54f;margin-right:10px}
+.rp-score__word{font-weight:700}
+.rp-score__line{color:#9fc4e8;font-size:12px}
+.rp-score__parts{list-style:none;padding:0;margin:8px 0}
+.rp-part{display:flex;align-items:center;gap:6px;font-size:12px;margin:4px 0}
+.rp-part__label{width:56px;color:#a9c6e4}
+.rp-part__bar{flex:1;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+.rp-part__bar i{display:block;height:100%;background:#4c9be0}
+.rp-part__val{width:28px;text-align:right;color:#ffd54f}
+.rp-part__hint{color:#6f92b5;font-size:11px;width:100%;padding-left:62px}
+.rp-part--none .rp-part__val{color:#6f92b5;font-size:11px;width:auto;white-space:nowrap}
+.rk-badge{display:inline-block;background:linear-gradient(180deg,#f2b52c,#c98f0a);color:#3a2b00;font-size:12px;font-weight:800;border-radius:10px;padding:1px 8px;margin-right:6px}
+/* ── 音效开关 ── */
+#sfxBtn{background:rgba(10,25,45,.8);border:1px solid #3d5a80;color:#cfe8ff;border-radius:10px;font-size:14px;padding:2px 8px;cursor:pointer}
+#sfxBtn.off{opacity:.45}
+#btnTips,#trkBtn,#aiBtn{background:rgba(10,25,45,.8);border:1px solid #3d5a80;color:#cfe8ff;border-radius:10px;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer;white-space:nowrap}
+#btnTips:hover,#trkBtn:hover,#aiBtn:hover{border-color:#d4af37}
+#aiBtn.on{border-color:#43c978;color:#a5f0be;background:rgba(67,201,120,.18)}
+/* ── 记牌器（训练） ── */
+#trackerBox{position:fixed;top:42px;right:8px;z-index:7;width:252px;background:rgba(5,12,24,.94);border:1px solid rgba(212,175,55,.5);border-radius:12px;padding:8px 10px;display:none;box-shadow:0 6px 22px rgba(0,0,0,.55)}
+#trackerBox.on{display:block}
+#trkHead{display:flex;justify-content:space-between;align-items:center;color:#ffd54f;font-weight:800;font-size:13px;margin-bottom:4px;cursor:move;user-select:none;touch-action:none}
+#trkHead button{background:#33465c;border:1px solid #26374a;color:#dfe9f5;border-radius:8px;font-size:11px;padding:2px 8px;cursor:pointer;margin-left:4px}
+#trkBody div{margin:3px 0;line-height:1.5;font-size:11.5px;color:#cfe8ff}
+#trkBody .dim{color:#6f92b5}
+#trkFoot{font-size:10px;color:#6f92b5;margin-top:5px;line-height:1.45}
+/* ── 作弊模式（本地练习）：各家剩牌按最佳组牌展示 ── */
+#cheatBox{position:fixed;top:42px;right:270px;z-index:7;width:330px;max-height:70vh;overflow:auto;background:rgba(5,12,24,.94);border:1px solid rgba(120,220,120,.45);border-radius:12px;padding:8px 10px;display:none;box-shadow:0 6px 22px rgba(0,0,0,.55)}
+#cheatBox.on{display:block}
+#cheatHead{display:flex;justify-content:space-between;align-items:center;color:#9be29b;font-weight:800;font-size:13px;margin-bottom:4px}
+#cheatHead button{background:#2e4d33;border:1px solid #26502c;color:#dfe9f5;border-radius:8px;font-size:11px;padding:2px 8px;cursor:pointer}
+.cheat-seat{margin:6px 0;font-size:11.5px;color:#cfe8ff;line-height:1.6}
+.cheat-seat b{color:#9be29b}
+.cheat-block{display:inline-block;background:rgba(255,255,255,.06);border-radius:6px;padding:1px 6px;margin:2px 3px 2px 0;white-space:nowrap}
+.rp-gap{display:inline-block;width:9px}
+/* ── 复盘：我的水平 / 配合对家 两块 ── */
+.rv-block{margin-top:12px;border-top:1px solid #2c4a70;padding-top:10px}
+.rv-block h4{color:#8fd6ff;font-size:14px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline}
+.rv-block h4 b{font-size:24px;color:#ffd54f}
+.rv-block h4 i{font-style:normal;font-size:11px;color:#6f92b5;font-weight:600}
+.rv-line{font-size:12px;color:#a9c6e4;margin:3px 0;padding-left:2px}
+.rv-line b{color:#ffe082}
+.rv-line.bad b{color:#ff8a80}
+.rv-line.good b{color:#7de2a0}
+.rv-tags{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
+.rv-tag{font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;background:#1b3c5e;color:#cfe8ff;border:1px solid #3d6f9e}
+.rv-tag.ok{background:#123a27;border-color:#2b9d58;color:#7de2a0}
+.rv-tag.bad{background:#3a1616;border-color:#c0392b;color:#ff8a80}
+.rv-tag.warn{background:#3a2c0e;border-color:#b8860b;color:#ffd54f}
+.rv-final{background:linear-gradient(180deg,#232b12,#141a08);border:1px solid #b8860b;border-radius:12px;padding:10px;text-align:center;color:#ffd54f;font-weight:800;margin-top:10px}
+
+/* ── 进贡/还贡公示条（规则要求贡牌明示，所有人都看得见） ── */
+#giftline{display:none;background:linear-gradient(90deg,rgba(120,80,10,.92),rgba(60,40,10,.9));border-bottom:1px solid #b8860b;color:#ffe082;font-size:11.5px;padding:4px 10px;text-align:center;line-height:1.4}
+#giftline.on{display:block}
+#giftline b{color:#fff;font-weight:800}
+#giftline .g-in{color:#ffd54f}
+#giftline .g-out{color:#8fd6ff}
+
+/* ── 复盘：错步清单 ── */
+.rv-mistake{display:flex;gap:8px;align-items:flex-start;background:rgba(190,30,30,.12);border-left:3px solid #c0392b;border-radius:6px;padding:6px 8px;margin:5px 0;cursor:pointer}
+.rv-mistake:hover{background:rgba(190,30,30,.22)}
+.rv-mistake .m-no{flex-shrink:0;font-size:11px;font-weight:800;color:#ff8a80;background:rgba(0,0,0,.35);border-radius:8px;padding:1px 7px}
+.rv-mistake .m-body{font-size:12px;color:#e8c8c8;line-height:1.45}
+.rv-mistake .m-body b{color:#ffe082}
+.rv-mistake.warn{background:rgba(180,140,10,.12);border-left-color:#b8860b}
+.rv-mistake.warn .m-no{color:#ffd54f}
+.rv-mistake.warn .m-body{color:#e8dcc0}
+.rv-mistake.ok{background:rgba(30,140,80,.1);border-left-color:#2b9d58}
+.rv-mistake.ok .m-no{color:#7de2a0}
+.rv-mistake.ok .m-body{color:#c8e8d4}
+
+/* ── 回放覆盖层（上帝视角：四家手牌全部亮出） ── */
+#replay{position:fixed;inset:0;background:linear-gradient(180deg,#0a1526,#050a12);z-index:20;display:none;flex-direction:column}
+#replay.on{display:flex}
+#rpHead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid rgba(212,175,55,.25);gap:10px}
+#rpHead .t{color:#ffd54f;font-weight:800;font-size:14px}
+#rpHead .s{color:#8fd6ff;font-size:11.5px}
+#rpClose{background:#33465c;border:1px solid #26374a;color:#dfe9f5;border-radius:9px;padding:5px 12px;font-size:13px;cursor:pointer}
+/* 四家横排（手机上牌才够大）：对家在最上，你在最下 */
+#rpBoard{flex:1;display:flex;flex-direction:column;gap:5px;padding:6px;overflow-y:auto;overflow-x:hidden}
+.rp-seat{display:flex;align-items:center;gap:6px;border:1px solid rgba(212,175,55,.18);border-radius:10px;padding:4px 6px;background:rgba(10,22,40,.6);transition:box-shadow .2s,border-color .2s;min-width:0}
+.rp-seat.active{border-color:#ffd54f;box-shadow:0 0 12px rgba(255,213,79,.5);background:rgba(40,32,8,.55)}
+.rp-seat.done{opacity:.5}
+.rp-seat .who{flex:0 0 56px;display:flex;flex-direction:column;align-items:flex-start;font-size:11px;font-weight:800;color:#dfe9f5;gap:2px}
+.rp-seat .who .n{color:#ffd54f;font-size:12px}
+.rp-seat .who .tag{font-size:10px;font-weight:700;color:#7de2a0}
+.rp-hands{display:flex;flex:1;overflow-x:auto;overflow-y:hidden;padding-bottom:3px;min-height:76px;align-items:center}
+/* 回放里的牌（2026-11-11 再放大 38→52 宽，用户反馈太小看不清），J/Q/K 和大小王都有图案 */
+.card.xs{width:52px;height:74px;margin-left:-30px;border-radius:5px;cursor:default;box-shadow:0 1px 3px rgba(0,0,0,.55)}
+.card.xs:first-child{margin-left:0}
+.card.xs .rk{top:3px;left:4px;font-size:20px;font-family:Georgia,serif}
+.card.xs .st{display:none}
+.card.xs .mid{font-size:18px;bottom:2px;right:4px;opacity:.9}
+.card.xs .face{font-size:18px;left:3px;bottom:3px}
+.card.xs.wild::after{display:none}
+.card.xs.jk .jk-t{font-size:11px;left:3px;top:4px;letter-spacing:1px}
+.card.xs.jk .jk-b{font-size:20px;right:4px;bottom:2px}
+.card.xs.jk .jk-ico{display:none}
+/* 中央动作区（独立于四家手牌，永远可见） */
+#rpMid{border-top:1px solid rgba(212,175,55,.25);padding:6px 10px;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:96px;background:rgba(6,14,26,.75)}
+.rp-act{font-size:13px;font-weight:800;color:#ffe082;line-height:1.4;text-align:center}
+.rp-act .who{color:#8fd6ff}
+.rp-cards{display:flex;justify-content:center;min-height:56px;align-items:center;max-width:100%;overflow-x:auto}
+/* 回放中央动作区的出牌（sm）也随 2026-11-11 放大一起调 */
+#rpMid .card.sm{width:54px;height:76px;margin-left:-28px;border-radius:5px}
+#rpMid .card.sm:first-child{margin-left:0}   /* 只出一张时不能被叠牌负边距裁掉半张 */
+#rpMid .card.sm .rk{font-size:20px}
+#rpMid .card.sm .st{font-size:14px;top:8px;left:28px}
+#rpMid .card.sm .mid{font-size:20px}
+#rpMid .card.sm .jk-b{font-size:18px}
+.rp-note{font-size:11.5px;color:#c9d8e8;line-height:1.45;max-width:100%;text-align:left;width:100%}
+.rp-note b{font-size:12px}
+.rp-note.good b{color:#7de2a0}
+.rp-note.warn b{color:#ffd54f}
+.rp-note.bad b{color:#ff8a80}
+.rp-note .ln{display:block;padding-left:2px}
+.rp-note .ln.good{color:#9be8b8}
+.rp-note .ln.warn{color:#ffe082}
+.rp-note .ln.bad{color:#ff9a90}
+.rp-note .ln.hint{color:#8fb8e8;margin-top:2px;padding-top:2px;border-top:1px dashed #33465c}
+#rpBar{border-top:1px solid rgba(212,175,55,.25);padding:6px 12px 10px;display:flex;flex-direction:column;gap:5px}
+#rpProg{width:100%;height:5px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+#rpProg i{display:block;height:100%;background:linear-gradient(90deg,#4c9be0,#ffd54f);width:0%}
+#rpBtns{display:flex;justify-content:center;gap:8px;align-items:center}
+#rpBtns button{background:linear-gradient(180deg,#1c3355,#12233d);border:1px solid #3d5a80;color:#dfe9f5;border-radius:10px;min-width:44px;padding:8px 10px;font-size:15px;font-weight:800;cursor:pointer}
+#rpBtns button.main{background:linear-gradient(180deg,#3f9dff,#1668dc);border-color:#0f57c0;min-width:80px}
+#rpBtns button.speed{min-width:52px;font-size:12px;padding:6px 6px;background:linear-gradient(180deg,#3a2c0e,#241a06);border-color:#b8860b;color:#ffd54f}
+#rpBtns button:disabled{opacity:.35}
+#rpFoot{font-size:11px;color:#9fc4e8;text-align:center}
+
+
+/* ── 牌面配色：小王冷蓝 / 大王红晕 ── */
+.card.jk.small{background:linear-gradient(160deg,#f5f8fc,#dbe4f0);border-color:#41556b}
+.card.jk.big{background:linear-gradient(160deg,#fff2ee,#ffd6cf);border-color:#c0392b;box-shadow:0 2px 6px rgba(0,0,0,.5),0 0 0 2px rgba(192,57,43,.28)}
+/* ── 标准扑克牌面：双角标（左上+右下倒置）、中央花色/人像框 ── */
+.card .cor{position:absolute;top:3px;left:5px;text-align:center;line-height:1;pointer-events:none}
+.card .cor .r{display:block;font-size:16px;font-family:Georgia,'Times New Roman',serif}
+.card .cor .s{display:block;font-size:11px;margin-top:-1px}
+.card .cor.b{top:auto;left:auto;bottom:3px;right:5px;transform:rotate(180deg)}
+.card .pip{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);font-size:27px;opacity:.9}
+/* J/Q/K 双头人像：外框 + SVG（继承红/黑着色） */
+.card .court{position:absolute;left:8px;right:8px;top:21px;bottom:21px;border:1.5px solid currentColor;border-radius:4px;display:flex;align-items:center;justify-content:center;opacity:.95}
+.card .csvg{width:34px;height:38px;display:block}
+.card .csvg .fg *{fill:currentColor}
+.card .csvg .fg text{fill:currentColor;font-family:Georgia,serif}
+.card .csvg .skin{fill:#fdfdfd;stroke:currentColor;stroke-width:1.1}
+.card .csvg .ln{fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round}
+.card.sm .cor .r{font-size:12px}.card.sm .cor .s{font-size:9px}
+.card.sm .pip{font-size:16px}
+.card.sm .court{left:5px;right:5px;top:13px;bottom:13px;border-width:1px}
+.card.sm .csvg{width:24px;height:27px}
+.card.xs .cor .r{font-size:11px}.card.xs .cor .s{font-size:8px}
+.card.xs .pip{font-size:13px}
+.card.xs .court{left:4px;right:4px;top:10px;bottom:10px;border-width:1px}
+.card.xs .csvg{width:19px;height:22px}
+.card.xs .cor.b{display:none}
+/* 大小王：左缘竖排 JOKER（红=大王 黑蓝=小王）+ 中央小丑 */
+.card.jk .jkt{writing-mode:vertical-lr;position:absolute;top:4px;left:4px;font-size:9px;font-weight:900;letter-spacing:1.5px;line-height:1;font-family:Georgia,'Times New Roman',serif}
+.card.jk.big .jkt{color:#c0392b}
+.card.jk.small .jkt{color:#1f3550}
+.card.jk .csvg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:36px;height:40px}
+.card.jk .jk-b{position:absolute;right:6px;bottom:3px;font-size:13px;font-weight:900;line-height:1}
+.card.jk.big .jk-b{color:#d5312c}
+.card.jk.small .jk-b{color:#1f3550}
+.card.sm .jkt{font-size:6.5px;top:2px;left:2px;letter-spacing:1px}
+.card.sm.jk .csvg{width:26px;height:29px}
+.card.sm .jk-b{font-size:9px;right:3px;bottom:1px}
+.card.xs .jkt{font-size:6px;top:2px;left:2px;letter-spacing:.5px}
+.card.xs.jk .csvg{width:20px;height:22px}
+.card.xs .jk-b{font-size:8px;right:2px;bottom:1px}
+/* ── 炸弹/同花顺/天王 全屏特效 ── */
+#fx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;opacity:0;overflow:hidden}
+#fx .fx-t{font-size:110px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
+#fx.on{animation:fxPop 1s ease-out}
+#fx.bomb .fx-t{animation:fxBoom .9s ease-out}
+#fx.saturn .fx-t{animation:fxCrown 1.25s ease-out}
+@keyframes fxPop{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
+@keyframes fxBoom{0%{transform:scale(.3)}45%{transform:scale(1.25)}100%{transform:scale(1.6)}}
+@keyframes fxCrown{0%{transform:scale(.4) rotate(-18deg)}50%{transform:scale(1.2) rotate(8deg)}100%{transform:scale(1.5) rotate(0deg)}}
+#fx .fx-sweep{position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.32) 45%,rgba(255,213,79,.5) 50%,rgba(255,255,255,.32) 55%,transparent 70%);transform:translateX(-100%)}
+#fx.tonghua.on{animation:fxPop 1.15s ease-out}
+#fx.tonghua.on .fx-sweep{animation:fxSweep 1s ease-out}
+@keyframes fxSweep{to{transform:translateX(100%)}}
+#table.shake{animation:tblShake .5s}
+@keyframes tblShake{0%,100%{transform:none}15%{transform:translate(-7px,3px)}30%{transform:translate(6px,-4px)}45%{transform:translate(-5px,2px)}60%{transform:translate(4px,-2px)}75%{transform:translate(-2px,1px)}}
+/* ── 我头游后：对家手牌亮出 ── */
+#peek2{position:absolute;top:80px;left:50%;transform:translateX(-50%);z-index:4;padding:4px 10px;background:rgba(6,16,30,.78);border:1px solid rgba(212,175,55,.45);border-radius:10px;visibility:hidden;max-width:94vw;overflow-x:auto;display:flex;align-items:center}
+/* ── 技巧页 ── */
+#tipsBox{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:12;flex-direction:column;padding:20px;overflow:auto}
+#tipsBox.on{display:flex}
+#tipsBox .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:20px;max-width:560px;margin:0 auto;width:100%}
+#tipsBox h3{color:#ffd54f;margin-bottom:6px}
+#tipsBox .dim{font-size:12px;color:#9fc4e8;line-height:1.5}
+.tip-cat{color:#8fd6ff;font-size:14px;font-weight:800;margin:14px 0 6px;border-left:3px solid #b8860b;padding-left:8px}
+.tip-item{background:rgba(10,25,45,.6);border:1px solid rgba(61,111,158,.5);border-radius:10px;padding:8px 12px;margin:6px 0}
+.tip-item b{color:#ffe082;display:block;margin-bottom:3px;font-size:13px}
+.tip-item p{font-size:12px;color:#c9d8e8;line-height:1.55}
+#tipsBox button{margin-top:14px;padding:12px;border:1px solid #8fa0ae;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;cursor:pointer;width:100%;box-shadow:0 3px 0 #7d8e9c}
+/* ── 复盘：各家剩牌 ── */
+.rv-left{display:flex;flex-direction:column;gap:4px}
+.rv-left .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rv-left .row .who{flex:0 0 58px;font-size:12px;color:#dfe9f5;font-weight:700}
+.rv-left .row .cards{display:flex;min-height:46px;align-items:center}
+.fixline{color:#7de2a0}
+/* ── 设置页：三家 AI 水平 ── */
+.skillrow{display:flex;gap:8px}
+.skillrow label{flex:1;min-width:0;flex-direction:column;gap:6px;font-size:12px;padding:10px 8px;align-items:stretch;text-align:center}
+#setup .skillrow select{width:100%;min-width:0;font-size:13px;padding:5px 4px}
+.skillrow{max-width:100%}
+/* ── 清空选择 ── */
+#btnClear{padding:6px 12px;border-radius:14px;border:1px solid #26374a;background:linear-gradient(180deg,#3a4d63,#2a3a4c);color:#dfe9f5;font-size:12px;font-weight:700;cursor:pointer}
+#btnClear:active{transform:translateY(1px)}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>🀄 掼蛋 · AI 陪练</h1>
+  <p>不教你怎么赢，教你怎么和搭档一起赢</p>
+  <div class="skillrow">
+    <label>对家（搭档）<select id="skill2"><option value="easy">新手</option><option value="normal">普通</option><option value="hard">熟练</option><option value="master" selected>高手（缺省）</option></select></label>
+    <label>右手 AI<select id="skill1"><option value="easy">新手</option><option value="normal">普通</option><option value="hard">熟练</option><option value="master" selected>高手（缺省）</option></select></label>
+    <label>左手 AI<select id="skill3"><option value="easy">新手</option><option value="normal">普通</option><option value="hard">熟练</option><option value="master" selected>高手（缺省）</option></select></label>
+  </div>
+  <label>开局级牌
+    <select id="level"><option value="0" selected>打 2</option><option value="1">打 3</option><option value="2">打 4</option><option value="3">打 5</option><option value="4">打 6</option><option value="5">打 7</option><option value="6">打 8</option><option value="7">打 9</option><option value="8">打 10</option><option value="9">打 J</option><option value="10">打 Q</option><option value="11">打 K</option><option value="12">打 A</option></select>
+  </label>
+  <button onclick="start()">开 始 对 局</button>
+  <p style="text-align:center">教学：提示不只给结论——下面会按 ①数牌 ②定位 ③为什么这手 ④为什么不用另一手 逐句讲推理过程，说的都是引擎真算过的数。红桃级牌为逢人配（★）。<br>选牌和边锋一致：<b>单击</b>选中/取消这一张，<b>双击</b>选中全部同点数（已理牌时优先选组牌里它所在的整组——比如三个8带对的双击 8 选三个 8；对子/三张/炸弹，同点数只有一张时选它所在的整组），<b>按住拖动</b>可连着选一串；"提示"再点一次可收回；"⚡一键理牌"优先把同花顺理出来，并列出逢人配配法。右上角"📖 技巧"是本 AI 实际在用的全部掼蛋技巧详解。<br><b>首局抽签决定谁先出</b>；之后进贡者先出（抗贡则由上游先出），赢方按 1/2/3 级升级，打 A 需双上才算过 A；头游的对家接风。<b>你出完牌而对家还没出完，就能看到对家的牌</b>；一局打完，<b>桌面上会亮出名次和各家剩牌</b>，点"本局复盘"看逐手点评。</p>
+</div>
+
+<header>
+  <span class="badge">本局打 <b id="hLevel">2</b></span>
+  <span class="badge"><small>逢人配</small> <b id="hWild">0</b>★</span>
+  <span id="memline">—</span>
+  <span class="badge"><span class="lv-dot" style="color:#43c978;background:#43c978"></span>我方 <b id="hRank0">0</b></span>
+  <span class="badge"><span class="lv-dot" style="color:#e57373;background:#e57373"></span>对方 <b id="hRank1">0</b></span>
+  <button id="btnTips" onclick="openTips()" title="掼蛋技巧大全">📖 技巧</button>
+  <button id="trkBtn" onclick="toggleTracker()" title="记牌器（训练）">🧮 记牌</button>
+  <button id="cheatBtn" onclick="toggleCheat()" title="作弊模式：看各家剩牌（按最佳组牌排的，本地练习用）">🫣 作弊</button>
+  <button id="aiBtn" onclick="toggleAiTakeover()" title="AI接管：轮到你时自动替打（含进贡/还贡），再点一次切回手动">🤖 接管</button>
+  <button id="sfxBtn" onclick="toggleSfx()" title="音效开关">🔊</button>
+</header>
+
+<div id="giftline"></div>
+<!-- 记牌器（训练）：王/级牌/大牌/断张/炸弹估算；🙈自测模式藏起数字自己心算 -->
+<div id="trackerBox">
+  <div id="trkHead"><span>🧮 记牌器</span><span>
+    <button id="trkTrain" onclick="toggleTrain()">🙈 自测</button>
+    <button onclick="toggleTracker()">✕</button>
+  </span></div>
+  <div id="trkBody"></div>
+  <div id="trkFoot">每出一手自动更新 · 点"🙈 自测"把数字藏起来自己心算，再点"👁 对答案"核对</div>
+</div>
+<!-- 作弊模式（本地练习）：三家剩牌按最佳组牌方式展示 -->
+<div id="cheatBox">
+  <div id="cheatHead"><span>🫣 作弊模式 · 各家剩牌</span><span><button onclick="toggleCheat()">✕</button></span></div>
+  <div id="cheatBody"></div>
+</div>
+<div id="table">
+  <div class="zone p2" id="zone2">
+    <div class="player"><div class="avatar">友</div><div class="pinfo"><div class="nm">对家 · 搭档</div><div class="ct" id="ct2">27<small>张</small></div></div></div>
+    <div class="played" id="played2"></div>
+    <div class="seatleft" id="left2"></div>
+  </div>
+  <div class="zone p3" id="zone3">
+    <div class="player"><div class="avatar">左</div><div class="pinfo"><div class="nm">左手</div><div class="ct" id="ct3">27<small>张</small></div></div></div>
+    <div class="played" id="played3"></div>
+    <div class="seatleft" id="left3"></div>
+  </div>
+  <div class="zone p1" id="zone1">
+    <div class="player"><div class="avatar">右</div><div class="pinfo"><div class="nm">右手</div><div class="ct" id="ct1">27<small>张</small></div></div></div>
+    <div class="played" id="played1"></div>
+    <div class="seatleft" id="left1"></div>
+  </div>
+  <div class="zone p0" id="zone0">
+    <div class="played" id="played0"></div>
+    <div class="player"><div class="avatar">你</div><div class="pinfo"><div class="nm">你</div><div class="ct" id="ct0">27<small>张</small></div></div></div>
+  </div>
+  <div id="center">
+    <div id="lastCombo">— 自由出牌 —</div>
+    <div id="lastBy"></div>
+  </div>
+  <!-- 牌局结束页：名次 + 各家剩牌直接亮在桌面上 -->
+  <div id="overPanel">
+    <div id="overTitle">🏁 本局结束</div>
+    <div id="overSub"></div>
+    <div id="overBtns">
+      <button class="main" onclick="openReview()">📋 本局复盘</button>
+      <button onclick="openReplay(0)">🎬 回放</button>
+      <button id="btnNext" onclick="nextRound()">下一局</button>
+      <button class="ghost" onclick="backToSetup()">重新设置</button>
+    </div>
+  </div>
+  <div id="peek2"></div>
+  <div id="fx"></div>
+</div>
+
+<div id="tip">点牌选中后出牌；没牌压就点"不要"。</div>
+<div id="tribBar" style="display:none"></div>
+<div id="handwrap">
+  <div id="bar">
+    <button id="btnPass" onclick="doPass()">不要</button>
+    <button id="btnHint" onclick="doHint()">提 示</button>
+    <button id="btnPlay" onclick="doPlay()">出 牌</button>
+  </div>
+  <div id="arrTips"></div>
+  <div id="hand"></div>
+  <div id="suitbar">
+    <div id="suitL">
+      <button class="suitbtn" data-suit="0" onclick="sortBySuit(0)">♠</button>
+      <button class="suitbtn red" data-suit="1" onclick="sortBySuit(1)">♥</button>
+      <button class="suitbtn" data-suit="2" onclick="sortBySuit(2)">♣</button>
+      <button class="suitbtn red" data-suit="3" onclick="sortBySuit(3)">♦</button>
+    </div>
+    <button id="btnSort" onclick="doSort()">⚡ 一键理牌</button>
+    <button id="btnClear" onclick="clearSel()">清空</button>
+  </div>
+</div>
+<div id="review"></div>
+
+<!-- 技巧页：所有引用的掼蛋技巧详细说明 -->
+<div id="tipsBox">
+  <div class="panel">
+    <h3>📖 掼蛋技巧大全</h3>
+    <p class="dim">以下技巧来自多方一致的实战总结（腾讯掼蛋研究院、头条/易有料多篇实战文交叉核对）。它们不只是文档——<b>本 AI 出牌、提示和复盘点评用的就是这套规则</b>：领出先小后大、小炸及时用大炸留收官、残局口诀表、送牌表都已在引擎里生效。提示的解释里带 <b>（📖《技巧名》）</b>标记的句子，出处就是下面对应的条目。</p>
+    <div id="tipsBody"></div>
+    <button onclick="closeTips()">关 闭</button>
+  </div>
+</div>
+
+<!-- 回放覆盖层：上帝视角，四家手牌全亮 -->
+<div id="replay">
+  <div id="rpHead">
+    <div><div class="t">🎬 本局回放</div><div class="s" id="rpStep">第 0 / 0 步</div></div>
+    <button id="rpClose" onclick="closeReplay()">关闭</button>
+  </div>
+  <div id="rpBoard">
+    <div class="rp-seat" id="rpSeat2"></div>
+    <div class="rp-seat" id="rpSeat1"></div>
+    <div class="rp-seat" id="rpSeat3"></div>
+    <div class="rp-seat" id="rpSeat0"></div>
+  </div>
+  <div id="rpMid">
+    <div class="rp-act" id="rpAct">—</div>
+    <div class="rp-cards" id="rpCards"></div>
+    <div class="rp-note" id="rpNote"></div>
+  </div>
+  <div id="rpBar">
+    <div id="rpProg"><i id="rpProgIn"></i></div>
+    <div id="rpBtns">
+      <button onclick="rpGo(-9999)" title="回到开局">⏮</button>
+      <button onclick="rpGo(-1)" id="rpPrev">◀</button>
+      <button class="main" id="rpPlay" onclick="rpToggle()">▶ 播放</button>
+      <button onclick="rpGo(1)" id="rpNext">▶</button>
+      <button onclick="rpGo(9999)" title="跳到结尾">⏭</button>
+      <button class="speed" id="rpSpeed" onclick="rpCycleSpeed()">1×</button>
+    </div>
+    <div id="rpFoot">红字 = 你这步有问题，绿字 = 这步合理；也可以点复盘里的逐手点评跳到这里</div>
+  </div>
+</div>
+
+<script>
+// ES Module 在 file:// 下会被浏览器静默拦截 → 所有按钮"没反应"。1.2s 后还没就绪就明说。
+window.__modulesReady = false;
+setTimeout(() => {
+  if (!window.__modulesReady) {
+    const p = document.querySelector('#setup p:last-of-type');
+    if (p) { p.style.color = '#ff8a80';
+      p.textContent = '⚠️ 脚本没加载出来：本页是 ES Module，不能直接双击打开。请在项目目录运行 node server.mjs，然后浏览器访问 http://localhost:8848'; }
+  }
+}, 1200);
+</script>
+<script type="module">
+import { GuandanGame } from './guandan-game.js';
+import { comboText, suitOf, rankOf, isJoker, isWildCard, orderOfCard, levelName, legalPlays } from './guandan-core.js';
+import { arrangeHand, wildSuggestions, cardsName, cardName, groupAt } from './coach/arrange.js';
+import { playSfx, setSfx, sfxOn, initSfx } from './js/sfx.js';
+import { readPartner } from './guandan-partner.js';
+import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
+import { trackerLines } from './coach/tracker.js';
+import { tipsByCat } from './coach/tips.js';
+window.__modulesReady = true;
+
+let game, selected = new Set(), busy = false;
+let expandCard = null;   // 点击展开成整组的那张牌（再点一次同张即取消选择）
+const finishedShown = new Set();   // 已走完座位：其最后一次出牌保留在桌面（新局清空）
+let sortMode = 'rank';        // rank=按大小 | suit=按花色(suitSel 优先) | struct=结构化理牌
+let suitSel = -1;
+let arranged = null;          // 一键理牌结果 { groups, tips }
+let hintCards = null;         // 上一次提示选中的牌（再点提示可收回）
+let giftLog = [];             // 本局进贡/还贡记录（公开展示）
+let retAdviceCard = null;     // fix57-K：还贡建议高亮的那张牌（id）
+let lastSettle = null;        // 最近一次结算事件（回放关闭后回到复盘用）
+let myPowerCache = null;      // 开局牌力（回放首步显示，避免反复重算）
+let lastTracker = null;       // 记牌器数据（'mem' 事件带来）
+let trkOpen = false;          // 记牌器面板开合
+let trkMask = false;          // 自测模式：藏起数字
+let trkReveal = false;        // 自测模式：是否已对答案
+const $ = id => document.getElementById(id);
+window.$ = $;   // 复盘页按钮的内联 onclick 需要全局可访问
+const SUIT_C = ['♠','♥','♦','♣'];
+const NAMES = ['你','右手AI','对家AI','左手AI'];
+const RK_NAME = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 15: '2' };
+const RANK_BADGE = ['🥇 头游','🥈 二游','🥉 三游','末游'];
+
+/* 三家 AI 的水平（缺省都是普通），开局设置里各自可选 */
+function readSkills() {
+  const v = (id) => ($(id)?.value) || 'normal';
+  return { 1: v('skill1'), 2: v('skill2'), 3: v('skill3') };
+}
+window.start = () => {
+  $('setup').style.display = 'none';
+  initSfx(); playSfx('click');
+  game = new GuandanGame({ levelIdx: +$('level').value || 0, skills: readSkills(), onEvent: onEvent });
+  applyTakeover();    // AI 接管状态跨局保留（2026-11-16）
+  $('hLevel').textContent = levelName(game.levelIdx);
+  /* fix49-F（2026-11-27，用户"缺省的改为一键理牌打开，记牌器不打开"）：
+   * 每局开局自动进入结构理牌模式（🔒已理牌），记牌器面板默认收起。 */
+  sortMode = 'struct'; suitSel = -1; arranged = null; hintCards = null;
+  trkOpen = false; trkMask = false; trkReveal = false; lastTracker = null;
+  clearPlayed();
+  playSfx('deal');
+  render();
+  announceTurn();     // 开局明确告诉你谁先出（首局抽签决定）
+};
+
+/* ── 记牌器（训练）：王/级牌/大牌/断张/炸弹估算；自测模式藏数字 ── */
+function renderTracker() {
+  const box = $('trackerBox');
+  if (!trkOpen || !game) { box.classList.remove('on'); return; }
+  box.classList.add('on');
+  const body = $('trkBody');
+  if (!lastTracker) { body.innerHTML = '<div class="dim">发牌中…</div>'; return; }
+  if (trkMask && !trkReveal) {
+    body.innerHTML = trackerLines(lastTracker, game.level).map(l => `<div>${l.replace(/[0-9]+/g, '？')}</div>`).join('');
+    $('trkTrain').textContent = '👁 对答案';
+  } else {
+    body.innerHTML = trackerLines(lastTracker, game.level).map(l => `<div>${l}</div>`).join('');
+    $('trkTrain').textContent = '🙈 自测';
+  }
+}
+window.toggleTracker = () => { trkOpen = !trkOpen; renderTracker(); };
+
+/* ── 作弊模式（2026-11-26 用户需求）：看各家剩牌，按最佳组牌方式排 ── */
+let cheatOn = localStorage.getItem('gdCheat') === '1';
+const CHEAT_SUIT = ['♠', '♥', '♣', '♦'];
+const cheatRank = (r) => r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : r === 14 ? 'A' : r === 15 ? '2' : String(r);
+function cheatCardTxt(c) {
+  if (isJoker(c)) return suitOf(c) === 5 ? '大王' : '小王';
+  return CHEAT_SUIT[suitOf(c)] + cheatRank(rankOf(c));
+}
+function renderCheat() {
+  const box = $('cheatBox');
+  if (!cheatOn || !game) { box.classList.remove('on'); return; }
+  box.classList.add('on');
+  const body = $('cheatBody');
+  if (game.phase !== '出牌') { body.innerHTML = '<div class="dim">发牌中…</div>'; return; }
+  body.innerHTML = [1, 3, 2].map(s => {
+    const hand = game.hands[s] || [];
+    if (!hand.length) return `<div class="cheat-seat"><b>${NAMES[s]}</b>：✓ 已走完</div>`;
+    let blocks = null;
+    try {
+      const a = arrangeHand([...hand], game.level);
+      blocks = a.groups.map(g => g.cards);
+      if (a.left && a.left.length) blocks.push(a.left);
+    } catch { /* arrange 失败退化为排序展示 */ }
+    if (!blocks || !blocks.length) blocks = [[...hand].sort((x, y) => orderOfCard(y, game.level) - orderOfCard(x, game.level))];
+    const label = s === 2 ? `${NAMES[2]}（搭档）` : NAMES[s];
+    /* fix49-F：作弊面板补牌力数值（handPower 百分制 + 最省手数 + 炸弹数） */
+    let pw = '';
+    try {
+      const p = handPower([...hand], game.level);
+      pw = `｜牌力 ${p.score} 分 · ${p.hands} 手${p.bombs ? ` · ${p.bombs} 炸` : ''}`;
+    } catch { /* 牌力算不动就不显示 */ }
+    return `<div class="cheat-seat"><b>${label}（${hand.length} 张）${pw}</b><div>` +
+      blocks.map(b => `<span class="cheat-block">${b.map(cheatCardTxt).join(' ')}</span>`).join('') +
+      `</div></div>`;
+  }).join('');
+}
+window.toggleCheat = () => { cheatOn = !cheatOn; localStorage.setItem('gdCheat', cheatOn ? '1' : '0'); renderCheat(); };
+/* 拖选收尾：不论在哪里松开鼠标，都结束拖动状态 */
+window.addEventListener('mouseup', () => { dragSel = null; });
+/* 记牌器可拖拽：按住标题栏拖走，位置存 localStorage（2026-11-11：默认位置会盖住右手AI的出牌区） */
+(() => {
+  const box = $('trackerBox');
+  const saved = JSON.parse(localStorage.getItem('trkPos') || 'null');
+  if (saved) { box.style.left = saved.x + 'px'; box.style.top = saved.y + 'px'; box.style.right = 'auto'; }
+  const head = $('trkHead');
+  let sx = 0, sy = 0, ox = 0, oy = 0, on = false;
+  head.addEventListener('pointerdown', (ev) => {
+    if (ev.target.tagName === 'BUTTON') return;    // 按钮照常点击
+    const r = box.getBoundingClientRect();
+    sx = ev.clientX; sy = ev.clientY; ox = r.left; oy = r.top;
+    box.style.left = r.left + 'px'; box.style.top = r.top + 'px'; box.style.right = 'auto';
+    on = true; head.setPointerCapture(ev.pointerId);
+  });
+  head.addEventListener('pointermove', (ev) => {
+    if (!on) return;
+    const x = Math.max(0, Math.min(window.innerWidth - 80, ox + ev.clientX - sx));
+    const y = Math.max(0, Math.min(window.innerHeight - 60, oy + ev.clientY - sy));
+    box.style.left = x + 'px'; box.style.top = y + 'px';
+  });
+  head.addEventListener('pointerup', () => {
+    if (!on) return; on = false;
+    const r = box.getBoundingClientRect();
+    localStorage.setItem('trkPos', JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }));
+  });
+})();
+window.toggleTrain = () => {
+  if (!trkMask) {
+    trkMask = true; trkReveal = false;
+    setTip('自测模式：先自己心算——还剩几个王？几张级牌？哪些点数断了？外面可能还有几个炸弹？然后点"对答案"核对');
+  } else if (!trkReveal) { trkReveal = true; playSfx('hint'); }
+  else { trkMask = false; trkReveal = false; }
+  renderTracker();
+};
+window.toggleSfx = () => {
+  setSfx(!sfxOn());
+  $('sfxBtn').textContent = sfxOn() ? '🔊' : '🔇';
+  $('sfxBtn').classList.toggle('off', !sfxOn());
+  if (sfxOn()) playSfx('click');
+};
+
+/* ── AI 接管（2026-11-16 用户需求）：自己一方随时可交给 AI 替打，随时切回 ── */
+let aiTakeover = false;
+window.toggleAiTakeover = () => {
+  aiTakeover = !aiTakeover;
+  const b = $('aiBtn');
+  b.textContent = aiTakeover ? '🤖 已接管' : '🤖 接管';
+  b.classList.toggle('on', aiTakeover);
+  if (game && game.setAuto) game.setAuto(aiTakeover);
+  setTip(aiTakeover
+    ? 'AI 已接管你的出牌（含进贡/还贡），正在替你打——再点一次"接管"切回手动'
+    : '已切回手动：轮到你时自己出牌');
+  if (aiTakeover) playSfx('click');
+};
+function applyTakeover() { if (aiTakeover && game && game.setAuto) game.setAuto(true); }
+
+function onEvent(e) {
+  if (!game) return;   // 构造期（newGame）就会 emit，此时 game 还没赋值，不能碰
+  switch (e.type) {
+    case 'deal':
+      $('hWild').textContent = e.wild ?? game.hands[0].filter(c => isWildCard(c, game.level)).length;
+      selected.clear(); expandCard = null; hintCards = null; arranged = null; clearPlayed();
+      finishedShown.clear();
+      hideSeatLefts(); $('overPanel').classList.remove('on');   // 新局：收起结束页
+      giftLog = []; renderGiftLine();     // 每局重置贡牌公示
+      myPowerCache = null;                // 新局重新算牌力
+      playSfx('deal');
+      break;
+    case 'gift':                         // 进贡/还贡亮牌：所有人都看得见
+      giftLog.push(e);
+      renderGiftLine();
+      setTip(`${NAMES[e.from]} ${e.kind === 'tribute' ? '进贡' : '还贡'} ${cardName(e.card, game.level)} 给 ${NAMES[e.to]}`);
+      playSfx('tribute');
+      break;
+    case 'play': {
+      showPlayed(e.seat, e.cards);
+      if (e.seat !== 0 && e.combo) setCenter(comboText(e.combo, game.level), NAMES[e.seat] + ' 出牌');
+      const t = e.combo?.t;
+      playSfx(t === 'saturn' ? 'saturn' : (t === 'bomb' || t === 'tonghua') ? (t === 'tonghua' ? 'tonghua' : 'bomb') : 'play');
+      if (t === 'bomb' || t === 'tonghua' || t === 'saturn') playFx(t);
+      arranged = null;
+      break;
+    }
+    case 'pass': showPass(e.seat); playSfx('pass'); break;
+    case 'renew': {
+      // 走完玩家的最后一手牌保留在桌面上（2026-11-11：用户反馈"走完最后一次出牌总是看不到"）
+      for (let s = 0; s < 4; s++) {
+        if (finishedShown.has(s)) continue;
+        const el = $('played' + s); if (el) el.innerHTML = '';
+      }
+      setCenter('— 自由出牌 —', '新一轮');
+      break;
+    }
+    case 'finish': {
+      finishedShown.add(e.seat);
+      const z = $('zone' + e.seat);
+      const pz = z && z.querySelector('.played');
+      if (pz) {                       // 不再抹掉最后一手牌——把名次徽章追加在牌后面
+        const flag = document.createElement('span');
+        flag.className = 'win-flag';
+        flag.style.marginLeft = '8px';
+        flag.style.fontSize = '15px';
+        flag.style.color = '#ffd54f';
+        // 几游显示（2026-11-16）：头游/二游/三游/末游 直接亮在桌面上
+        flag.textContent = e.rankText || RANK_BADGE[e.rank - 1] || '🏁';
+        pz.appendChild(flag);
+      }
+      setCenter(`— ${NAMES[e.seat]} ${e.rankText || '走完'} —`, '名次');
+      break;
+    }
+    case 'teach': setTip(e.text); break;
+    case 'mem': $('memline').textContent = e.line || ''; lastTracker = e.tracker || lastTracker; renderTracker(); renderCheat(); break;
+    case 'turn': {
+      // 关键修复：此前轮次变化不重绘，轮到玩家时按钮全是禁用态 → 看起来"卡死"
+      if (game.phase === '出牌') $('tribBar').style.display = 'none';
+      if (e.seat === 0 && game.phase === '出牌') playSfx('turn');
+      render();
+      announceTurn();
+      break;
+    }
+    case 'tribute': {
+      // 还贡交互：轮到玩家还贡时亮红条，点一张手牌即还
+      const mine = (game.pendingReturn || []).find(p => p.to === 0);
+      if (mine) {
+        playSfx('tribute');
+        $('tribBar').style.display = 'block';
+        /* fix57-K（2026-12-01，用户"还贡给那张牌也给出建议吧"）：建议直接写进
+         * 红条本体，并把推荐的牌在手上高亮（金框"建议"角标）——以前建议只
+         * 出现在顶部提示条，牌一多根本注意不到。 */
+        $('tribBar').textContent = `【还贡】进贡给你的牌要还一张回去（不大于${{14:'A',13:'K',12:'Q',11:'J',10:'10'}[game.rules.returnMax] ?? game.rules.returnMax}，级牌不能还）— 点手牌选一张`;
+        let retTip = '点手牌选一张还贡（级牌、逢人配不能还）';
+        retAdviceCard = null;
+        try {
+          const pool = game.returnOptions ? game.returnOptions() : game._returnPool(0);
+          const ra = returnAdvice(game.hands[0], game.level, pool);
+          if (ra) {
+            retTip = `点手牌选一张还贡。${ra.text}（级牌、逢人配不能还）`;
+            retAdviceCard = ra.card;
+            $('tribBar').textContent = `【还贡】${ra.text}（不大于${{14:'A',13:'K',12:'Q',11:'J',10:'10'}[game.rules.returnMax] ?? game.rules.returnMax}，级牌不能还）— 点手牌选一张，金框那张是建议`;
+          }
+        } catch (err) { /* 建议失败不影响还贡流程 */ }
+        setTip(retTip);
+      } else { $('tribBar').style.display = 'none'; retAdviceCard = null; }
+      render();
+      break;
+    }
+    case 'settle':
+      $('hRank0').textContent = e.ranks[0]; $('hRank1').textContent = e.ranks[1];
+      lastSettle = e;                       // 回放关闭后要能回到同一份复盘
+      playSfx(e.winTeam === 0 ? 'win' : 'lose');
+      setTimeout(() => showOver(e), 300);   // 结束页：桌面上亮名次 + 各家剩牌
+      // 测试钩子：?replay=N 打完自动打开回放到第 N 步
+      if (typeof qs !== 'undefined' && qs.get('replay')) {
+        setTimeout(() => { try { openReplay(+qs.get('replay') || 0); } catch (err) { document.title = 'RP FAIL: ' + err.message; } }, 700);
+      }
+      // 测试钩子：?next=1 结算后自动进下一局（验证进贡公示条）
+      if (typeof qs !== 'undefined' && qs.get('next')) {
+        setTimeout(() => { try { nextRound(); } catch (err) { document.title = 'NEXT FAIL: ' + err.message; } }, 1500);
+      }
+      break;
+  }
+}
+
+/* ── 出牌区渲染 ── */
+function clearPlayed() { for (let s = 0; s < 4; s++) { const el = $('played' + s); if (el) el.innerHTML = ''; } }
+
+/* ── 进贡/还贡公示：规则要求贡牌明示，四家都能看见谁给了谁什么牌 ── */
+function renderGiftLine() {
+  const el = $('giftline');
+  if (!giftLog.length) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  el.innerHTML = giftLog.map(g => (g.kind === 'tribute'
+    ? `<span class="g-in">进贡</span> ${NAMES[g.from]} → ${NAMES[g.to]} <b>${cardName(g.card, game.level)}</b>`
+    : `<span class="g-out">还贡</span> ${NAMES[g.from]} → ${NAMES[g.to]} <b>${cardName(g.card, game.level)}</b>`)).join('　｜　');
+  el.classList.add('on');
+}
+function showPlayed(seat, cards) {
+  const el = $('played' + seat); if (!el) return;
+  el.innerHTML = '';
+  const sorted = [...cards].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level));
+  for (const c of sorted) el.appendChild(cardEl(c, { sm: true }));
+}
+function showPass(seat) {
+  const el = $('played' + seat); if (el) el.innerHTML = '<span class="pass-bubble">不要</span>';
+}
+function setCenter(combo, by) { $('lastCombo').textContent = combo; $('lastBy').textContent = by || ''; }
+
+/* ── 炸弹/同花顺/天王全屏特效：💥爆炸+震桌 / ✨扫光 / 👑皇冠 ── */
+function playFx(t) {
+  const fx = $('fx'), table = $('table');
+  if (!fx || !table) return;
+  fx.className = '';
+  fx.innerHTML = `<span class="fx-t">${t === 'bomb' ? '💥' : t === 'saturn' ? '👑' : '✨'}</span>`
+    + (t === 'tonghua' ? '<span class="fx-sweep"></span>' : '');
+  void fx.offsetWidth;                       // 强制重排，保证动画每次都重放
+  fx.classList.add('on', t);
+  if (t === 'bomb' || t === 'saturn') {
+    table.classList.remove('shake'); void table.offsetWidth; table.classList.add('shake');
+    setTimeout(() => table.classList.remove('shake'), 560);
+  }
+  setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, t === 'saturn' ? 1350 : 1200);
+}
+
+/* ── 技巧页 ── */
+window.openTips = () => {
+  if (!$('tipsBody').dataset.filled) {
+    $('tipsBody').innerHTML = tipsByCat().map(g =>
+      `<div class="tip-cat">${g.cat}</div>`
+      + g.items.map(t => `<div class="tip-item"><b>${t.title}</b><p>${t.text}</p></div>`).join('')
+    ).join('');
+    $('tipsBody').dataset.filled = '1';
+  }
+  $('tipsBox').classList.add('on');
+};
+window.closeTips = () => $('tipsBox').classList.remove('on');
+
+/* ── 牌面（标准扑克：双角标 + 中央花色；J/Q/K 双头人像 SVG；大小王 JOKER 竖排 + 小丑） ── */
+/* 人像画在 0~22 的上半带里（头贴近外缘），旋转 180° 复制 → 标准扑克"对折双头人像"；正中一枚花色 */
+function courtSVG(r, su) {
+  const fig = r === 13
+    ? '<path d="M11.5 6 L14.5 1 L17 4.5 L20 0.5 L23 4.5 L25.5 1 L28.5 6 Z"/>'                  // 王冠
+      + '<rect x="12.5" y="6" width="15" height="1.6" rx="0.8"/>'
+      + '<circle cx="20" cy="12.5" r="5" class="skin"/>'
+      + '<circle cx="17.7" cy="11.5" r="1.1"/><circle cx="22.3" cy="11.5" r="1.1"/>'
+      + '<path d="M15.8 16 Q20 20.4 24.2 16 Q23.7 19.6 20 20.6 Q16.3 19.6 15.8 16"/>'           // 胡须
+    : r === 12
+    ? '<path d="M13.5 5.5 L16 1.5 L18.5 4.5 L20 1 L21.5 4.5 L24 1.5 L26.5 5.5 Z"/>'            // 宝冠
+      + '<circle cx="20" cy="3.4" r="1.1"/>'
+      + '<circle cx="20" cy="12.5" r="5" class="skin"/>'
+      + '<circle cx="17.7" cy="11.5" r="1.1"/><circle cx="22.3" cy="11.5" r="1.1"/>'
+      + '<path d="M14.6 9.4 Q11.8 15.5 13.8 20.2 M25.4 9.4 Q28.2 15.5 26.2 20.2" class="ln"/>'  // 长发
+      + '<path d="M17.8 15.4 Q20 16.8 22.2 15.4" class="ln"/>'
+    : '<path d="M13 7 Q20 0.5 27 7 L25.5 9.8 L14.5 9.8 Z"/>'                                    // 软帽
+      + '<path d="M26.8 5.5 Q30.8 3 31.8 0.5" class="ln"/>'                                     // 羽毛
+      + '<circle cx="20" cy="13" r="4.8" class="skin"/>'
+      + '<circle cx="17.9" cy="12.1" r="1.1"/><circle cx="22.1" cy="12.1" r="1.1"/>'
+      + '<path d="M14.2 18.2 Q20 21.4 25.8 18.2" class="ln"/>';                                 // 领口
+  const pip = su ? `<text x="20" y="25" font-size="9" text-anchor="middle" dominant-baseline="middle">${su}</text>` : '';
+  return `<svg class="csvg" viewBox="0 0 40 44"><g class="fg">${fig}</g>`
+    + `<g class="fg" transform="rotate(180 20 22)">${fig}</g>${pip}</svg>`;
+}
+/* 大小王：小丑（三尖帽带铃铛 + 皱领），单幅居中（标准 JOKER 牌） */
+function jokerSVG() {
+  const fig = '<path d="M10 14 L14.5 3 L18.5 9 L20 2.5 L21.5 9 L25.5 3 L30 14 Q25 11 20 11.5 Q15 11 10 14 Z"/>'
+    + '<circle cx="14.5" cy="3" r="1.6"/><circle cx="20" cy="2.5" r="1.6"/><circle cx="25.5" cy="3" r="1.6"/>'
+    + '<circle cx="20" cy="20" r="6.4" class="skin"/>'
+    + '<circle cx="17.6" cy="18.6" r="1.15"/><circle cx="22.4" cy="18.6" r="1.15"/>'
+    + '<path d="M17 22.6 q3 2.8 6 0" class="ln"/>'
+    + '<path d="M11 29.5 q9 5.5 18 0 q-2.5 6.5 -9 6.5 q-6.5 0 -9 -6.5 Z"/>';
+  return `<svg class="csvg" viewBox="0 0 40 44"><g class="fg">${fig}</g></svg>`;
+}
+function cardEl(c, opts = {}) {
+  const r = rankOf(c), s = suitOf(c);
+  const el = document.createElement('div');
+  el.className = 'card' + (opts.sm ? ' sm' : '') + (opts.xs ? ' xs' : '');
+  if (isJoker(c)) {
+    el.classList.add('jk');
+    el.classList.add(s === 5 ? 'big' : 'small');   // 大王=红，小王=黑蓝（标准 JOKER 配色）
+    el.innerHTML = `<span class="jkt">JOKER</span>` + jokerSVG()
+      + `<span class="jk-b">${s === 5 ? '大' : '小'}</span>`;
+  } else {
+    if (s === 1 || s === 2) el.classList.add('red');
+    if (r === game.level && !isWildCard(c, game.level)) el.classList.add('lv');
+    if (isWildCard(c, game.level)) el.classList.add('wild');
+    const rn = RK_NAME[r] ?? r, su = SUIT_C[s] ?? '';
+    // 标准扑克布局：左上/右下倒置双角标 + 中央（数字=大花色点；J/Q/K=双头人像）
+    const cor = `<span class="cor"><span class="r">${rn}</span><span class="s">${su}</span></span>`
+      + `<span class="cor b"><span class="r">${rn}</span><span class="s">${su}</span></span>`;
+    const mid = (r >= 11 && r <= 13)
+      ? `<span class="court">${courtSVG(r, su)}</span>`
+      : `<span class="pip">${su}</span>`;
+    el.innerHTML = cor + mid;
+  }
+  if (opts.onClick) el.onclick = opts.onClick;
+  return el;
+}
+
+/**
+ * 点一张牌 → 把"同一组的牌"一起带出来（对子/三张/炸弹/顺子/连对/钢板/三带二/同花顺）。
+ * 实现放在 coach/arrange.js（可单测）；这里把当前手牌的理牌分组传进去——
+ * 不管有没有按"⚡一键理牌"，点牌都优先按手上现成的组来选（散单张只选自己）。
+ */
+let arrCache = null;          // 理牌缓存：手牌一变（张数/内容）就自动重算
+function currentArrangement() {
+  if (!game) return null;
+  const hand = game.hands[0];
+  const key = hand.length + '|' + [...hand].sort((a, b) => a - b).join(',');
+  if (!arrCache || arrCache.key !== key) arrCache = { key, res: arrangeHand(hand, game.level) };
+  return arrCache.res;
+}
+function groupOfCard(card, hand, level) {
+  const a = currentArrangement();
+  return groupAt(hand, card, level, a ? a.groups : null);
+}
+
+/* ── 手牌排列 ── */
+// 一键理牌：交给 coach/arrange.js 做"真能打出去"的结构分组（含同花顺/连对/钢板/顺子）
+// 同一组内按点数大→小；组间留隙，和边锋的"⚡一键理牌"观感一致
+function handLayout() {
+  if (sortMode === 'struct') {
+    const a = currentArrangement();
+    arranged = a;
+    /* v0.16 修"2 的摆放太特殊"：逢人配（红桃级牌）以前单独挂在最后，
+     * 看起来像一张特殊牌。用户说得对——它不就是级牌吗：按官方序
+     * （大王>小王>级牌>A>…）把它插回排序位，不再单独成块。 */
+    const blocks = a.groups.map(g => ({ cards: g.cards, gap: true, kind: g.kind }));
+    const wildBlocks = blocks.filter(b => b.kind === 'wild');
+    if (wildBlocks.length) {
+      const rest = blocks.filter(b => b.kind !== 'wild');
+      for (const wb of wildBlocks) {
+        const wo = orderOfCard(wb.cards[0], game.level);
+        let idx = rest.findIndex(b => orderOfCard(b.cards[0], game.level) < wo);
+        if (idx < 0) idx = rest.length;
+        rest.splice(idx, 0, wb);
+      }
+      return rest.map(b => ({ cards: b.cards, gap: b.gap }));
+    }
+    return blocks;
+  }
+  if (sortMode === 'suit' && suitSel >= 0) {
+    const s0 = suitSel;
+    const sorted = [...game.hands[0]].sort((a, b) => {
+      const sa = suitOf(a), sb = suitOf(b);
+      const pa = sa === s0 ? -1 : sa, pb = sb === s0 ? -1 : sb;
+      return pa - pb || orderOfCard(b, game.level) - orderOfCard(a, game.level);
+    });
+    return [{ cards: sorted, gap: false }];
+  }
+  const sorted = [...game.hands[0]].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level) || suitOf(a) - suitOf(b));
+  return [{ cards: sorted, gap: false }];
+}
+
+/* ── 选牌（对齐边锋掼蛋的鼠标习惯，2026-11-11）
+ *   单击  = 选中/取消这一张（只这一张）
+ *   双击  = 选中全部同点数的牌（对子/三张/炸弹）；同点数只有一张时改选"它所在的整组结构"
+ *   按住拖 = 从起点拖到终点，连续区间一起选（框选）
+ * 之前"再点同一张展开整组"不是边锋的行为，已删除。 */
+let handOrder = [];          // 本次渲染的牌在界面上的顺序（拖选用）
+let dragSel = null;          // { from:card, base:Set<card> } 拖动中
+function applySelToDom() {
+  const box = $('hand');
+  if (!box) return;
+  for (const el of box.children) {
+    const c = +el.dataset.c;
+    el.classList.toggle('sel', selected.has(c));
+  }
+}
+function selTip(c) {
+  const n = selected.size;
+  if (!n) { setTip('已清空选择'); return; }
+  if (n === 1) { setTip(`已选 1 张：${cardName(c ?? [...selected][0], game.level)}（双击选同点数全部，按住可拖动连选）`); return; }
+  const combo = game._findCombo([...selected], (game.last && game.lastPlayer !== 0) ? game.last : null);
+  setTip(combo ? `已选 ${n} 张：${comboText(combo, game.level)}，点"出牌"打出` : `已选 ${n} 张——这套还凑不成合法牌型`);
+}
+/* 双击：同点数全部（含大小王按"王"归为一类）；只有一张时选它所在的整组 */
+function selectSameRank(c) {
+  const hand = game.hands[0];
+  /* 2026-11-12（用户反馈"点红桃8出来的不是一键组牌推荐的三带二而是炸弹"）：
+   * 已理牌（struct）模式下，双击优先选"一键组牌里它所在的整组"——
+   * 比如组牌把 888+44 组成三带二，双击 8 选的是三个 8，而不是 4 张 8 全当炸弹。
+   * 想全选炸弹可以切回"单张排序"再双击。 */
+  if (sortMode === 'struct') {
+    const a = currentArrangement();
+    const grp = (a?.groups || []).find(g => g.cards.includes(c) && g.kind !== 'single' && g.kind !== 'wild');
+    if (grp) { selected = new Set(grp.cards); expandCard = null; return; }
+  }
+  const same = isJoker(c)
+    ? hand.filter(x => isJoker(x))
+    : hand.filter(x => !isJoker(x) && rankOf(x) === rankOf(c));
+  if (same.length > 1) { selected = new Set(same); expandCard = null; return; }
+  selected = new Set(groupOfCard(c, hand, game.level));
+  expandCard = null;
+}
+/* 拖动：从 from 到 to 之间的所有牌并入 base（点过的牌按"选中"处理） */
+function selectRange(from, to, base) {
+  const a = handOrder.indexOf(from), b = handOrder.indexOf(to);
+  if (a < 0 || b < 0) return;
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const next = new Set(base);
+  for (let i = lo; i <= hi; i++) next.add(handOrder[i]);
+  selected = next;
+  applySelToDom();
+  selTip(to);
+}
+
+function render() {
+  if (!game) return;
+  // 座位
+  [0, 1, 2, 3].forEach(s => {
+    const ct = $('ct' + s);
+    const n = game.handCountOf(s);
+    ct.innerHTML = (s === 0 ? n : (n || '走完')) + (n ? '<small>张</small>' : '');
+    ct.classList.toggle('danger', n > 0 && n <= 5);
+    $('zone' + s).classList.toggle('active', game.turn === s && game.phase === '出牌');
+  });
+  // 中央
+  if (game.last) setCenter(comboText(game.last, game.level), (NAMES[game.lastPlayer] || '') + ' 的牌');
+  else setCenter('— 自由出牌 —', '');
+  // 花色按钮高亮
+  document.querySelectorAll('.suitbtn').forEach(b => b.classList.toggle('on', sortMode === 'suit' && +b.dataset.suit === suitSel));
+  $('btnSort').classList.toggle('lock', sortMode === 'struct');
+  $('btnSort').textContent = sortMode === 'struct' ? '🔒 已理牌（点此还原）' : '⚡ 一键理牌';
+  // 手牌
+  const tribPend = game.phase === '进贡' && (game.pendingReturn || []).some(p => p.to === 0);
+  const hand = $('hand'); hand.innerHTML = '';
+  const groups = handLayout();
+  const n = groups.reduce((t, g) => t + g.cards.length, 0);
+  const gapCount = sortMode === 'struct' ? Math.max(0, groups.length - 1) : 0;
+  const CW = 64;   // 牌宽
+  // 动态重叠：牌多时自动收紧间距，保证整手牌不出屏（露出 12~40px）
+  const avail = Math.min(hand.clientWidth || 880, 900) - 16;
+  let reveal = n > 1 ? Math.max(12, Math.min(40, (avail - 64 - gapCount * 12) / (n - 1))) : 0;
+  let gapW = 12;
+  if (n > 1 && 64 + (n - 1) * reveal + gapCount * gapW > avail) {
+    gapW = Math.max(2, (avail - 64 - (n - 1) * reveal) / gapCount);   // 空间不够时压缩组间间隙
+  }
+  const mlIn = (reveal - CW).toFixed(1) + 'px';                       // 组内重叠
+  const mlGap = (reveal - CW + gapW).toFixed(1) + 'px';               // 组首：比组内多让出 gapW 空隙
+  let firstGroup = true;
+  handOrder = [];
+  for (const g of groups) {
+    g.cards.forEach((c, i) => {
+      handOrder.push(c);
+      const el = cardEl(c, { onClick: (ev) => {
+        if (busy) return;
+        if (tribPend) {               // 还贡模式：点一张直接还
+          selected.clear();
+          const r = game.chooseReturn(c);
+          if (!r.ok) setTip('还贡失败，再点一次');
+          retAdviceCard = null;
+          if (!(game.pendingReturn || []).some(p => p.to === 0)) $('tribBar').style.display = 'none';
+          render();
+          return;
+        }
+        if (game.turn !== 0) return;
+        if (ev && ev.detail > 1) return;          // 双击交给 ondblclick，避免连触发两次切换
+        if (selected.has(c)) selected.delete(c);  // 单击：选中 / 取消（只这一张）
+        else selected.add(c);
+        expandCard = null;
+        hintCards = null;
+        playSfx('select');
+        selTip(c);
+        render();
+      }});
+      el.dataset.c = String(c);
+      /* fix57-K：还贡建议牌高亮 */
+      if (tribPend && retAdviceCard === c) el.classList.add('sug');
+      // 双击 = 同点数全部（边锋习惯）
+      el.ondblclick = (ev) => {
+        if (busy || tribPend || game.turn !== 0) return;
+        ev.preventDefault();
+        selectSameRank(c);
+        hintCards = null;
+        playSfx('select');
+        selTip(c);
+        render();
+      };
+      // 按住拖动 = 连续区间选
+      el.onmousedown = (ev) => {
+        if (busy || tribPend || game.turn !== 0 || ev.button !== 0) return;
+        dragSel = { from: c, base: new Set(selected.has(c) ? selected : [...selected, c]) };
+      };
+      el.onmouseenter = (ev) => {
+        if (!dragSel || !(ev.buttons & 1)) return;
+        if (dragSel.from === c) return;
+        selectRange(dragSel.from, c, dragSel.base);
+        hintCards = null;
+      };
+      if (firstGroup && i === 0) el.style.marginLeft = '0px';
+      else if (i === 0) el.style.marginLeft = g.gap ? mlGap : mlIn;   // 组首留隙
+      else el.style.marginLeft = mlIn;                                 // 组内重叠
+      if (selected.has(c)) el.classList.add('sel');
+      hand.appendChild(el);
+    });
+    firstGroup = false;
+  }
+  // 我头游后：对家手牌亮出（跟着对家出牌实时更新）
+  const peek = $('peek2');
+  if (game.revealPartner && game.hands && game.hands[2].length) {
+    peek.style.visibility = 'visible';
+    peek.innerHTML = '<span style="color:#ffd54f;font-size:11px;margin-right:6px;flex-shrink:0">👁 对家的牌</span>';
+    for (const c of [...game.hands[2]].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level))) peek.appendChild(cardEl(c, { xs: true }));
+  } else if (peek) peek.style.visibility = 'hidden';
+  // 理牌建议条：一键理牌后把"能打的牌型 + 逢人配配法"列出来，点一下就选中那一手
+  renderArrTips();
+  // 按钮
+  const myTurn = game.turn === 0 && game.phase === '出牌';
+  const canPass = myTurn && game.last && game.lastPlayer !== 0;
+  $('btnPlay').disabled = !myTurn || busy || tribPend;
+  $('btnPass').disabled = !canPass || busy || tribPend;
+  $('btnHint').disabled = !myTurn || busy || tribPend;
+  $('btnHint').textContent = hintCards && hintCards.length ? '收 回' : '提 示';
+}
+
+/* 理牌建议条：每条建议 = 一次点选（含逢人配时给出配牌方案） */
+function renderArrTips() {
+  const box = $('arrTips');
+  const a = sortMode === 'struct' ? currentArrangement() : null;
+  if (!a || game.phase !== '出牌') { box.classList.remove('on'); box.innerHTML = ''; return; }
+  /* 残局感知（2026-11-11）：领出且对手快走完时，按残局表过滤建议——
+   * 对手剩 2 张时还建议"对5"，他一张更大的对子接住牌权就直接走了 */
+  const isFree = !game.last || game.lastPlayer === 0;
+  const oppLefts = [1, 3].map(s => game.hands[s]?.length ?? 27).filter(x => x > 0);
+  const oppMin = oppLefts.length ? Math.min(...oppLefts) : 99;
+  const egRule = isFree && oppMin <= 10 ? endgameRule(oppMin) : null;
+  const tipType = (t) =>
+    t.includes('四大天王') ? 'saturn' : t.includes('同花顺') ? 'tonghua' : t.includes('炸') ? 'bomb'
+    : t.includes('钢板') ? 'gangban' : t.includes('连对') ? 'liandui' : t.includes('顺子') ? 'shunzi'
+    : t.includes('三带') ? 'trio2' : t.includes('三个') ? 'triple'
+    : t.includes('对') ? 'pair' : t.includes('单张') ? 'single' : null;
+  const isCapped = (t) => t.includes('级') || t.includes('王');   // 封顶牌对手压不住，不受残局表限制
+  const items = [];
+  if (egRule) items.push({ text: `⚠ 对手只剩 ${oppMin} 张：${egRule.why}`, cards: null, warn: true });
+  for (const t of a.tips) {
+    const txt = t.replace(/^可出：/, '');
+    const ty = tipType(txt);
+    if (egRule && ty && egRule.avoid.includes(ty) && !isCapped(txt)) continue;   // 残局表禁的型不再建议
+    items.push({ text: txt, cards: null });
+  }
+  // 逢人配具体配法（带牌，点了直接选中）
+  const ws = wildSuggestions(game.hands[0], game.level);
+  const hand = game.hands[0];
+  for (const w of ws) {
+    if (w.kind === 'hold') { items.push({ text: w.text, cards: null, wild: true }); continue; }
+    const ok = w.cards.every(c => hand.includes(c));
+    if (ok) items.push({ text: w.text, cards: w.cards, wild: true });
+  }
+  if (!items.length) { box.classList.remove('on'); return; }
+  box.classList.add('on');
+  box.innerHTML = '';
+  for (const it of items.slice(0, 8)) {
+    const el = document.createElement('div');
+    el.className = 'sug' + (it.wild ? ' wild' : '') + (it.warn ? ' warnchip' : '');
+    if (it.warn) el.style.borderColor = '#c8a33b';
+    el.textContent = it.text;
+    el.title = it.text;
+    if (it.cards) el.onclick = () => {
+      selected = new Set(it.cards);
+      expandCard = null;
+      hintCards = [...it.cards];
+      setTip(`已选中：${cardsName(it.cards, game.level)}，点"出牌"打出`);
+      playSfx('hint');
+      render();
+    };
+    box.appendChild(el);
+  }
+}
+
+/* ── 操作 ── */
+window.doPlay = () => {
+  if (!selected.size) { playSfx('error'); return setTip('先点牌选中要出的牌'); }
+  const r = game.playHuman([...selected]);
+  if (!r.ok) { playSfx('error'); return setTip(r.reason); }
+  selected.clear(); expandCard = null; hintCards = null; arranged = null;
+  render();
+};
+window.doPass = () => {
+  const r = game.passHuman();
+  if (!r.ok) { playSfx('error'); return setTip(r.reason); }
+  /* fix44（2026-11-24，用户"如果不要了，提示的牌要收回来"）：提示会把建议的
+   * 牌点亮并放进 selected——点"不要"后必须一并清掉，否则亮着的牌残留，
+   * 像是"不要了还出牌"。 */
+  selected.clear(); expandCard = null; hintCards = null; arranged = null;
+  setTip('你不要');
+  render();
+};
+/* 提示：第一次点亮建议并选中牌；再点一次把选中的牌收回去（不重复提示） */
+window.doHint = () => {
+  const t = game.teach();
+  if (t.combo) {
+    const same = hintCards && selected.size === hintCards.length && hintCards.every(c => selected.has(c));
+    if (same) {
+      selected.clear(); expandCard = null; hintCards = null;
+      setTip('提示已收回——这手自己判断，出错了复盘会说清楚');
+      playSfx('click'); render(); return;
+    }
+    selected = new Set(t.combo.cards);
+    expandCard = null;
+    hintCards = [...t.combo.cards];
+    playSfx('hint');
+  } else hintCards = null;
+  setTip(t.text, t.coop, t.story);
+  render();
+};
+/* 一键理牌：按"真能打出去"的结构分组（同花顺/炸弹/连对/钢板/顺子/三带对…），再点一次还原 */
+window.doSort = () => {
+  sortMode = sortMode === 'struct' ? 'rank' : 'struct';
+  arranged = null;
+  playSfx('click');
+  render();
+};
+window.clearSel = () => {
+  selected.clear(); hintCards = null;
+  setTip('已清空选择');
+  playSfx('click');
+  render();
+};
+// 按花色理牌：点某个花色把它排最前（同花色内大→小）；再点同一个还原按大小排
+window.sortBySuit = (s) => {
+  if (sortMode === 'suit' && suitSel === s) { sortMode = 'rank'; suitSel = -1; }
+  else { sortMode = 'suit'; suitSel = s; }
+  render();
+};
+window.nextRound = () => {
+  $('review').style.display = 'none';
+  $('overPanel').classList.remove('on');
+  hideSeatLefts();
+  selected.clear(); expandCard = null; hintCards = null; arranged = null; arrCache = null;
+  game.nextGame();          // 连局：级牌按升级结果推进（打 A 双上才算过 A）
+  $('hLevel').textContent = levelName(game.levelIdx);
+  clearPlayed();
+  render();
+  // 进贡阶段：render 里已按 pendingReturn 亮红条；否则播报谁先出
+  if (game.phase === '进贡') {
+    const mine = (game.pendingReturn || []).find(p => p.to === 0);
+    setTip(mine ? '点手牌选一张还贡' : '进贡结算中…');
+  } else announceTurn();
+};
+window.backToSetup = () => {
+  $('review').style.display = 'none';
+  $('setup').style.display = 'flex';
+};
+
+function setTip(s, coop, story) {
+  const el = $('tip');
+  el.innerHTML = '';
+  const main = document.createElement('div');
+  main.className = 'tip-main';
+  main.textContent = s;
+  el.appendChild(main);
+  // 推理过程（v0.13）：一句一行，带序号，读起来像人想事情，不是贴标签
+  if (story && story.length) {
+    const box = document.createElement('div');
+    box.className = 'think';
+    story.forEach((line, i) => {
+      const d = document.createElement('div');
+      d.className = 'step';
+      const badge = document.createElement('i');
+      badge.textContent = String(i + 1);
+      const sp = document.createElement('span');
+      sp.textContent = line;
+      d.append(badge, sp);
+      box.appendChild(d);
+    });
+    el.appendChild(box);
+  }
+  for (const line of (coop || []).slice(0, 1)) {
+    const d = document.createElement('span');
+    d.className = 'coop';
+    d.textContent = line;
+    el.appendChild(d);
+  }
+}
+
+/** 播报当前轮到谁、是不是先出（开局/连局/每次轮次变化都走这里） */
+function announceTurn() {
+  if (!game || game.phase !== '出牌') return;
+  if (game.turn === 0) {
+    // 轮到自己就把"这手怎么出 + 怎么配合对家"一次讲清楚（少让用户点提示）
+    const t = game.teach();
+    const onTable = game.last && game.lastPlayer !== 0;
+    let head;
+    if (!onTable) {
+      head = '轮到你先出（自由出牌，牌权在你手上）——' + t.text;
+    } else {
+      const who = NAMES[game.lastPlayer];
+      const name = comboText(game.last, game.level);
+      if (t.combo) head = `桌上这手是 ${who} 的（${name}）：` + t.text;
+      else if (game.lastPlayer === 2) head = `桌上是对家的牌（${name}）——${t.text}`;
+      else head = `桌上这手是 ${who} 的（${name}）——${t.text}`;
+      // 对手快走完时永远把紧迫度顶到最前面（2026-11-11：剩牌数是硬约束）
+      // v0.16 修座位归属：oppMin 是两个对手的最小值，不能安在 lastPlayer 头上——
+      // 用户实测：右手AI已头游（0张）、左手AI出牌，提示却说"左手AI只剩 0 张"。
+      const nearOpp = [1, 3].map(s => ({ s, n: game.hands[s].length })).filter(o => o.n > 0).sort((a, b) => a.n - b.n)[0];
+      if (nearOpp && nearOpp.n <= 2 && game.lastPlayer !== 2) {
+        head = `⚠ ${NAMES[nearOpp.s]}只剩 ${nearOpp.n} 张，这手很可能不能放：` + head;
+      }
+    }
+    setTip(head, t.coop, t.story);
+  } else {
+    const first = game.roundNo === 1 && !game.lastRank ? `首局抽签：${NAMES[game.turn]}先出。` : '';
+    setTip(`${first}轮到 ${NAMES[game.turn]}…（手牌已排好，等他就行）`);
+  }
+}
+
+/* ── 复盘页：① 我的水平  ② 配合对家的水平  分两块评，各自给可执行的改法 ── */
+const SHAPE_CN = { single:'单张', pair:'对子', triple:'三张', trio2:'三带二', shunzi:'顺子', liandui:'连对', gangban:'钢板', tonghua:'同花顺', bomb:'炸弹', saturn:'四大天王' };
+
+/** 我的水平：名次 / 出牌效率 / 结构保护 / 收尾。四项加权 */
+function reviewSelf(e) {
+  const plays = game.matchLog.myPlays(0);
+  const n = plays.length;
+  const totalCards = plays.reduce((t, p) => t + p.cards.length, 0);
+  const avg = n ? totalCards / n : 0;
+  const breaks = plays.filter(p => p.breaks).length;
+  /* fix55-G（2026-11-30，用户"拆结构未必就是扣分，有时应该是加分的，拆的好的话"）：
+   * 拆结构分两种——整组大走的拆（拆 888 出对88抢牌权、拆同花顺整走 5 张清牌）
+   * 是主动取舍，不扣分；把结构拆成小牌一点点送（拆炸弹出单张）才是"拆完
+   * 就再也回不去"的败笔。按 combo 型与张数区分。
+   * fix57-B（2026-12-01，用户截图"我的水平说拆了5手不值得、逐手点评又说
+   * 全是合理——矛盾啊"）：两处必须用同一把尺。改为以逐手点评的复判为准：
+   * 复审判 warn/bad 的拆才算"不值得"，判 good（拆得值/不算真拆/整组大走）
+   * 的一律不扣。这样"结构 30 分"和"逐手 8/10 合理"不会再各说各话。 */
+  let worthBreaks = 0, badBreaks = 0;
+  try {
+    const notes = game.myPlayNotes();
+    for (let i = 0; i < plays.length; i++) {
+      if (!plays[i].breaks) continue;
+      const n = notes[i];
+      const breakCriticized = n && (n.grade === 'warn' || n.grade === 'bad')
+        && (n.lines || []).some(l => /拆|结构/.test(l.t));
+      if (breakCriticized) badBreaks++;
+      else worthBreaks++;
+    }
+  } catch { /* 复判失败退回形状口径 */ }
+  if (!worthBreaks && !badBreaks) {
+    worthBreaks = plays.filter(p => p.breaks && p.combo
+      && ['shunzi', 'liandui', 'gangban', 'trio2'].includes(p.combo.t) && p.cards.length >= 4).length;
+    badBreaks = breaks - worthBreaks;
+  }
+  const rank = e.myRank && e.myRank >= 1 ? e.myRank : 4;
+  // 牌力弱补偿（2026-11-11）：起手牌力太弱时名次差多半是牌的问题不是水平问题，
+  // 名次分按牌力最高补 20 分。门槛用 v0.14 新刻度：38 分以下才算弱牌（约后 1/3）
+  const pw = game.initialHands ? handPower(game.initialHands[0], game.level) : null;
+  /* fix61-C2（2026-12-02，img14"牌力太弱时水平打分目前过低…适当提高牌力不足时的水平分"）：
+   * 弱牌门槛 38 → 45（39 分的牌末游照样很难翻身，旧门槛刚好把它排除在补偿外），
+   * 补偿系数 20/38 → 24/45（最高补 24 分）——弱牌打不到好名次，名次分的账要认。 */
+  /* fix69-C（2026-12-06，img6"计算我的水平是要把牌力考虑进去，牌力不高名次很难高的，
+   * 名次比重要和牌力对应起来"）：截图牌力 48 分、8 手走完、未游，旧门槛 45 刚好把它
+   * 排除在补偿外——48 分本就是中下牌，末游是牌力使然不是水平崩盘。门槛 45→55，
+   * 让 48 分也能拿到约 3 分补偿；更关键的是名次分本身随牌力浮动：牌力越低，
+   * "没拿到好名次"里的水平成分越少，名次分向中间收（不会把末游全算成水平差）。 */
+  const weakAdj = pw && pw.score < 55 ? Math.round((55 - pw.score) * 24 / 55) : 0;
+  /* 名次权重随牌力缩放：牌力 55 分以上满权重；低于 55 时按 (0.55 + 0.45*score/55)
+   * 把"名次差"扣分打折——牌力越弱，名次 blamed 到水平的部分越小。 */
+  const rankBlame = pw ? Math.min(1, 0.55 + 0.45 * Math.min(55, pw.score) / 55) : 1;
+  const rankRaw = ([0, 96, 82, 60, 40][rank] ?? 40);
+  const rankScore = Math.min(100, Math.round(100 - (100 - rankRaw) * rankBlame) + weakAdj);
+  /* fix62-C2（2026-12-02，img4"平均每手几张也是我的牌力决定的啊，不完全是我的水平问题"）：
+   * 效率分按牌力校准——弱牌本来就要一张张跑小牌（大牌攥不住场面），
+   * avg 偏低不全是水平问题；按弱牌补偿同源口径，最高 +18。 */
+  const effWeak = pw && pw.score < 45 ? Math.round((45 - pw.score) * 18 / 45) : 0;
+  const effScore = Math.max(20, Math.min(100, Math.round(50 + (avg - 1.7) * 26) + effWeak));
+  const structScore = Math.max(25, 100 - badBreaks * 14);
+  const finishScore = e.finished.includes(0) ? (e.finished.indexOf(0) === 0 ? 100 : 88) : 50;
+  /* fix69-C：名次权重随牌力浮动——牌力 55+ 维持 40%，弱牌降到 32%，
+   * 省下的权重给可控项（效率/结构），这样"牌力不高名次难高"不会把总分整体拖垮。 */
+  const rankW = pw ? 0.32 + 0.08 * Math.min(1, pw.score / 55) : 0.4;
+  const otherW = (1 - rankW) / 0.6;   // 保持效率:结构:收尾 = 25:20:15 的比例
+  const total = Math.round(rankScore * rankW
+    + (effScore * 0.25 + structScore * 0.2 + finishScore * 0.15) * otherW);
+
+  const lines = [];
+  if (pw) {
+    lines.push(`开局定位：牌力 <b>${pw.score}</b> 分、<b>${pw.hands}</b> 手能走完${pw.bombs ? `、${pw.bombs} 个炸弹` : ''} → <b>${pw.role === 'lead' ? '这局该你主攻' : pw.role === 'support' ? '这局该你助攻' : '中牌，谁上手谁打'}</b>`);
+  }
+  if (weakAdj > 0) lines.push(`牌力偏弱（${pw.score} 分），名次分已按牌力补偿 <b>+${weakAdj}</b>——弱牌打不到好名次，不全是你水平的问题`);
+  lines.push(`名次：<b>${RANK_BADGE[rank - 1]}</b>${e.doubleDown && e.winTeam === 0 ? '（你和对家一二游，牌局当场结束）' : ''}`);
+  lines.push(`出牌效率：一共 ${n} 手、平均每手 <b>${avg.toFixed(1)}</b> 张${avg < 2.2 ? '——偏碎，连张该凑顺子/连对，别一张张走' : '——厚度不错'}${effWeak > 0 ? `（牌力 ${pw.score} 分偏弱，跑小单是牌力使然，效率分已按牌力校准 +${effWeak}）` : ''}`);
+  lines.push(breaks === 0
+    ? '结构保护：<b>一次没拆</b>，对子/顺子/炸弹都保持完整'
+    : worthBreaks === breaks
+      ? `结构保护：拆过 <b>${breaks}</b> 手，但都是<b>值得的拆</b>（整组清牌/抢牌权的主动取舍），不扣分`
+      : `结构保护：拆了 <b>${badBreaks}</b> 手不值得的（对子/顺子/炸弹被拆成小牌，拆完就再也回不去了）${worthBreaks ? `；另有 <b>${worthBreaks}</b> 手是整组清牌的值得拆，不扣` : ''}`);
+  lines.push(e.finished.includes(0)
+    ? `收尾：<b>${e.finished.indexOf(0) === 0 ? '头游走完' : '牌走完了'}</b>`
+    : `收尾：还剩 <b>${game.hands[0].length}</b> 张没走完——末游多半是残局手里留了散张`);
+  if (avg >= 2.8) lines.push('亮点：<b>每手都在成组走牌</b>，没有把牌打散，这是能升级的关键');
+  if (e.myRank === 1) lines.push('亮点：<b>拿了头游</b>，牌权和节奏这一局都在你手上');
+  /* fix61-D2（2026-12-02，img21"复盘时要检查掼蛋技巧本局都用了哪些，用了几条，
+   * 每条用了几次"）：从逐手点评的 📖《技巧》引用里统计本局技巧运用。 */
+  try {
+    const notes2 = game.myPlayNotes();
+    const tipCnt = new Map();
+    for (const nt of notes2 || []) {
+      const txt = [nt?.headline, nt?.text, ...(nt?.lines || []).map(l => l.t)].filter(Boolean).join(' ');
+      for (const m of txt.matchAll(/《([^》]{1,16})》/g)) tipCnt.set(m[1], (tipCnt.get(m[1]) || 0) + 1);
+    }
+    if (tipCnt.size) {
+      const items = [...tipCnt.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join('、');
+      lines.push(`技巧运用：本局提示共引用 <b>${tipCnt.size}</b> 条技巧——${items}；完整技巧库见 📖 技巧页，对照复盘可逐条检查运用情况`);
+    } else {
+      lines.push('技巧运用：本局提示没有挂技巧条目——可在 📖 技巧页按条目对照复盘，看哪些打法用上了');
+    }
+  } catch { /* 复盘统计失败不阻塞面板 */ }
+  return { total, lines, parts: { rank: rankScore, eff: effScore, struct: structScore, finish: finishScore } };
+}
+
+/** 配合对家的水平：喂牌 / 让牌 / 抢头游 / 上手 + 具体改法 */
+function reviewCoop(e) {
+  const f = e.feelV2 || {};
+  const p = f.parts || {};
+  const stats = (e.feel || {}).stats || {};
+  const partner = readPartner(game.mem, game.matchLog, 2);
+  const shape = SHAPE_CN[partner.strongShape] || '牌型';
+  const lines = [];
+
+  lines.push(`对家名次：<b>${(e.finished.indexOf(2) + 1) ? RANK_BADGE[e.finished.indexOf(2)] : '没走完'}</b>　他本局惯用：<b>${shape}</b>`);
+  const pw2 = game.initialHands ? handPower(game.initialHands[0], game.level) : null;
+  if (pw2) {
+    lines.push(`本局定位：<b>${pw2.role === 'lead' ? '你主攻' : pw2.role === 'support' ? '你助攻' : '中牌互补'}</b>${pw2.role === 'lead'
+      ? '——所以下面"让牌"分不是越高越好：该抢的牌权要抢，一味让牌反而把自己拖慢'
+      : pw2.role === 'support' ? '——牌力不够就别硬争头游，压对手、给对家送牌才是你的活' : ''}`);
+  }
+  if (e.doubleDown && e.winTeam === 0) lines.push('这局你和他是<b>一二游（双下）</b>——配合的最高形态，对手直接被按住');
+  if (e.doubleDown && e.winTeam === 1) lines.push('对手一二游双下：你们这局被“双下”了，问题基本出在<b>牌权丢得太快</b>');
+
+  if (p.feed == null) lines.push('喂牌：这局<b>没有出现过</b>喂牌机会——不是你没喂，是没打出窗口。下次上手先出小' + shape + '给他接');
+  else if (p.feed < 70) lines.push(`喂牌只有 <b>${p.feed}</b> 分：你递的牌他接不住。他吃${shape}，你先看他的型再喂，别按自己的牌型硬塞`);
+  else lines.push(`喂牌 <b>${p.feed}</b> 分：递的牌他基本都接住了`);
+
+  if (p.yield == null) lines.push('让牌：本局没出现“能压搭档”的判断点，样本不足');
+  else if (p.yield < 70) lines.push(`让牌 <b>${p.yield}</b> 分：搭档的牌你能压时先停半秒——牌权在他手里，比你自己多走一手值钱`);
+  else lines.push(`让牌 <b>${p.yield}</b> 分：该交回去的都交了`);
+
+  if (stats.steals > 0) lines.push(`抢头游：<b>${stats.steals} 次</b>把他快走完的牌压了——他剩 1~2 张时，你能压也别压`);
+  if (stats.missed > 0) lines.push(`该让没让：<b>${stats.missed} 次</b>，压完牌权回到你手里，他被迫干等`);
+  if (p.assist != null) lines.push(`上手：帮他拿到牌权 <b>${stats.powerCount || 0}</b> 次`);
+  else lines.push('上手：这局没记到“你压对手→他上手”的完整链条，先压对手再递牌才算配合');
+
+  return { total: f.total ?? 70, grade: f.grade || {}, lines, parts: p };
+}
+
+function showReview(e) {
+  const names = e.finished.map(s => `<span class="rk-badge">${RANK_BADGE[e.finished.indexOf(s)] ?? ''}</span>${NAMES[s]}`).join('　');
+  const self = reviewSelf(e);
+  const coop = reviewCoop(e);
+  const feel = e.feel || {};
+  const lvFrom = levelName(e.levelIdx ?? 0), lvTo = levelName(e.nextLevelIdx ?? 0);
+  const upLine = e.matchOver
+    ? `🏆 ${e.winTeam === 0 ? '我方' : '对方'}在打 ${lvFrom} 时双上过 A——整场结束`
+    : e.fallback
+      ? `⚠ 打 A 连续三局没双上，退回打 2`
+      : `本局打 <b>${lvFrom}</b> → 下局打 <b>${lvTo}</b>（${e.winTeam === 0 ? '我方' : '对方'}升 ${e.up} 级${e.doubleDown ? '，双下' : ''}${e.atA ? `；打 A 第 ${e.aMiss} 局，需双上才过 A` : ''}）`;
+  const box = $('review');
+  box.innerHTML = `<div class="panel"><h3>本局复盘 <button class="rv-x" onclick="closeReview()">✕</button></h3>
+    <p>${names}</p>
+    <p class="dim" style="color:#ffd54f">${upLine}</p>
+
+    <section class="rv-block">
+      <h4><span>我的水平</span><b>${self.total}</b><i>名次 40% · 效率 25% · 结构 20% · 收尾 15%</i></h4>
+      ${self.lines.map(l => `<p class="rv-line">${l}</p>`).join('')}
+      <div class="rv-tags">
+        <span class="rv-tag ${self.parts.rank >= 82 ? 'ok' : self.parts.rank < 60 ? 'bad' : 'warn'}">名次 ${self.parts.rank}</span>
+        <span class="rv-tag ${self.parts.eff >= 75 ? 'ok' : self.parts.eff < 55 ? 'bad' : 'warn'}">效率 ${self.parts.eff}</span>
+        <span class="rv-tag ${self.parts.struct >= 80 ? 'ok' : self.parts.struct < 60 ? 'bad' : 'warn'}">结构 ${self.parts.struct}</span>
+        <span class="rv-tag ${self.parts.finish >= 88 ? 'ok' : 'warn'}">收尾 ${self.parts.finish}</span>
+      </div>
+    </section>
+
+    <section class="rv-block">
+      <h4><span>配合对家的水平</span><b>${coop.total}</b><i>${(coop.grade || {}).word || ''}</i></h4>
+      ${coop.lines.map(l => `<p class="rv-line">${l}</p>`).join('')}
+      <div class="rv-tags">
+        <span class="rv-tag ${coop.parts.feed == null ? '' : coop.parts.feed >= 70 ? 'ok' : 'bad'}">喂牌 ${coop.parts.feed ?? '未出现'}</span>
+        <span class="rv-tag ${coop.parts.yield == null ? '' : coop.parts.yield >= 70 ? 'ok' : 'bad'}">让牌 ${coop.parts.yield ?? '未出现'}</span>
+        <span class="rv-tag ${coop.parts.steal == null ? '' : coop.parts.steal >= 100 ? 'ok' : 'bad'}">抢头游 ${coop.parts.steal ?? '无'}</span>
+        <span class="rv-tag ${coop.parts.assist == null ? '' : 'ok'}">上手 ${coop.parts.assist ?? '未出现'}</span>
+      </div>
+      ${((e.feel || {}).deductions || []).map(d => `<p class="rv-line bad">⚠ ${d.text}<br>改法：<b>${d.fix}</b></p>`).join('')}
+      ${((e.feel || {}).highlights || []).map(h => `<p class="rv-line good">✨ ${h}</p>`).join('')}
+    </section>
+
+    <p class="dim">牌账：${game._memLine || ''}</p>
+    ${notesHtml()}
+    <p class="dim">口诀复习：四不炸、五要管、六必治；情况不明对子先行（接不回来就别先行）；有打要有收。</p>
+    ${e.matchOver ? `<div class="rv-final">🏆 整场结束：${e.winTeam === 0 ? '我方' : '对方'}过 A</div>` : ''}
+    <button onclick="openReplay(0)">🎬 回放本局（看四家手牌怎么出的）</button>
+    <button onclick="nextRound()">${e.matchOver ? '再来一场（回到打 2）' : `下一局（下局打 ${lvTo}）`}</button>
+    <button class="ghost" onclick="closeReview()">关闭，看桌面各家剩牌</button></div>`;
+  box.style.display = 'flex';
+}
+
+/* 记牌对答案块已按用户要求从复盘页移除（2026-11-11）——记牌自测保留在右上角 🧮 面板 */
+
+/* ── 牌局结束页：名次 + 各家剩牌直接亮在桌面上（不塞进复盘框） ── */
+function showOver(e) {
+  const ranks = e.finished.map(s => `${RANK_BADGE[e.finished.indexOf(s)]}${NAMES[s]}`).join('　');
+  const lvFrom = levelName(e.levelIdx ?? 0), lvTo = levelName(e.nextLevelIdx ?? 0);
+  const upLine = e.matchOver
+    ? `🏆 ${e.winTeam === 0 ? '我方' : '对方'}在打 ${lvFrom} 时双上过 A——整场结束`
+    : e.fallback ? `⚠ 打 A 连续三局没双上，退回打 2`
+    : `本局打 <b>${lvFrom}</b> → 下局打 <b>${lvTo}</b>（${e.winTeam === 0 ? '我方' : '对方'}升 ${e.up} 级${e.doubleDown ? '，双下' : ''}）`;
+  setCenter('🏁 本局结束', ranks);
+  for (const s of [1, 2, 3]) fillSeatLeft(s);   // 自己的剩牌就摊在手牌区，不用重复亮
+  $('peek2').style.visibility = 'hidden';       // 收起"对家的牌"浮条（剩牌已在座位旁亮出）
+  /* 2026-11-18（fix27，用户需求）：结束框里直接亮出"我的水平"和"配合对家的水平"
+   * 两项总分——不用点开复盘页才知道自己打得怎么样。 */
+  let rateLine = '';
+  try {
+    const self = reviewSelf(e), coop = reviewCoop(e);
+    const gw = (v) => v >= 90 ? '优秀' : v >= 75 ? '良好' : v >= 60 ? '中等' : '待提高';
+    rateLine = `<br><span style="color:#ffd54f">你的水平 <b>${self.total}</b>（${gw(self.total)}）　·　配合对家 <b>${coop.total}</b>（${gw(coop.total)}）——点"本局复盘"看逐项点评</span>`;
+  } catch (err) { /* 评级失败不影响结束页 */ }
+  $('overSub').innerHTML = `${ranks}<br>${upLine}${rateLine}`;
+  $('btnNext').textContent = e.matchOver ? '再来一场' : `下一局（打 ${lvTo}）`;
+  $('overPanel').classList.add('on');
+}
+function fillSeatLeft(s) {
+  const el = $('left' + s);
+  if (!el) return;
+  el.classList.add('on');
+  const hand = [...(game.hands[s] || [])].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level));
+  el.innerHTML = `<span class="lbl">${NAMES[s]}${hand.length ? ` 剩 ${hand.length} 张` : ''}</span>`;
+  if (!hand.length) { el.innerHTML += '<span class="none">✓ 走完</span>'; return; }
+  for (const c of hand) el.appendChild(cardEl(c, { xs: true }));
+}
+function hideSeatLefts() {
+  for (const s of [1, 2, 3]) {
+    const el = $('left' + s);
+    if (el) { el.classList.remove('on'); el.innerHTML = ''; }
+  }
+}
+window.openReview = () => { $('overPanel').classList.remove('on'); showReview(lastSettle); };
+window.closeReview = () => {
+  $('review').style.display = 'none';
+  if (lastSettle) showOver(lastSettle);       // 回到结束页：桌面上亮各家剩牌
+};
+
+/** 复盘：逐手点评（我每一手合不合理 + 配合对家的情况，点一条跳到回放那一步） */
+const GRADE = {
+  good: { cn: '合理', icon: '✅' },
+  ok: { cn: '一般', icon: '➖' },
+  warn: { cn: '偏早/偏软', icon: '⚠️' },
+  bad: { cn: '不合理', icon: '✖' },
+};
+function notesHtml() {
+  const list = game.myPlayNotes();
+  if (!list.length) return '';
+  const cnt = { good: 0, ok: 0, warn: 0, bad: 0 };
+  for (const x of list) cnt[x.grade] = (cnt[x.grade] || 0) + 1;
+  const rows = list.map(x => {
+    const G = GRADE[x.grade] || GRADE.ok;
+    const cls = x.grade === 'bad' ? '' : x.grade === 'warn' ? 'warn' : 'ok';
+    const detail = x.lines.map(l => l.t).join('；');
+    return `<div class="rv-mistake ${cls}" onclick="openReplay(${x.step})">
+      <span class="m-no">第${x.handNo}手</span>
+      <span class="m-body">${G.icon} <b>${comboText(x.combo, game.level)}</b><br>${detail}${x.fix ? `<br><span class="fixline">✔ ${x.fix}</span>` : ''}</span>
+    </div>`;
+  }).join('');
+  return `<section class="rv-block">
+    <h4><span>我的手 · 逐手点评</span><b>${cnt.good}/${list.length}</b><i>点一条直接跳到回放那一步</i></h4>
+    <p class="rv-line">合理 <b>${cnt.good}</b>　一般 ${cnt.ok}　偏早/偏软 <b>${cnt.warn}</b>　不合理 <b>${cnt.bad}</b>　（配合对家的情况写在每条里）</p>
+    <p class="rv-line dim">口径说明：<b>合理</b> = 这手有明确收益（把牌走薄 / 压住关键牌 / 直接走完）；<b>一般</b> = 不亏不赚的过渡手，牌换了个型但没赚到账；<b>偏早/偏软</b> = 有更划算的走法没走；<b>不合理</b> = 手数上涨或拆了回不去的结构。</p>
+    ${rows}</section>`;
+}
+
+/* ══════════════ 回放系统（上帝视角：四家手牌全亮，逐步看怎么出的） ══════════════ */
+const rp = { i: 0, timer: null, tl: [], miss: [], speed: 0 };
+const RP_SPEEDS = [1800, 3200, 900];          // 1× / 0.5×（更慢）/ 2×
+const RP_SPEED_LABEL = ['1×', '0.5×', '2×'];
+
+window.openReplay = (startStep) => {
+  if (!game) return;
+  rpStop();
+  rp.from = $('review').style.display === 'flex' ? 'review' : 'over';   // 关闭时回到打开前的页面
+  rp.tl = game.buildTimeline();
+  rp.miss = game.mistakes();
+  rp.i = Math.max(0, Math.min(rp.tl.length - 1, startStep ?? 0));
+  $('replay').classList.add('on');
+  $('review').style.display = 'none';
+  const sp = $('rpSpeed'); if (sp) sp.textContent = RP_SPEED_LABEL[rp.speed];
+  rpRender();
+};
+window.closeReplay = () => {
+  rpStop();
+  $('replay').classList.remove('on');
+  if (rp.from === 'review' && lastSettle) {
+    $('review').style.display = 'flex';
+    showReview(lastSettle);        // 从复盘进的回放：回到复盘（分数/逐手点评不丢）
+  } else if (lastSettle) showOver(lastSettle);   // 从结束页进的回放：回到结束页（桌面亮各家剩牌）
+};
+window.rpGo = (d) => {
+  rpStop();
+  const n = rp.tl.length;
+  rp.i = d === -9999 ? (rp.tl.findIndex(s => s.kind !== 'deal') > 0 ? rp.tl.findIndex(s => s.kind !== 'deal') : 0)
+    : d === 9999 ? n - 1
+    : Math.max(0, Math.min(n - 1, rp.i + d));
+  rpRender();
+};
+window.rpToggle = () => { rp.timer ? rpStop() : rpPlay(); };
+window.rpCycleSpeed = () => {
+  rp.speed = (rp.speed + 1) % RP_SPEEDS.length;
+  $('rpSpeed').textContent = RP_SPEED_LABEL[rp.speed];
+  if (rp.timer) { rpStop(); rpPlay(); }     // 播放中切速度立刻生效
+};
+function rpPlay() {
+  if (rp.i >= rp.tl.length - 1) rp.i = 0;
+  $('rpPlay').textContent = '⏸ 暂停';
+  clearInterval(rp.timer);
+  rp.timer = setInterval(() => {
+    if (rp.i >= rp.tl.length - 1) { rpStop(); return; }
+    rp.i++; rpRender();
+  }, RP_SPEEDS[rp.speed]);
+}
+function rpStop() {
+  if (rp.timer) clearInterval(rp.timer);
+  rp.timer = null;
+  const b = $('rpPlay'); if (b) b.textContent = '▶ 播放';
+}
+
+function rpRender() {
+  const step = rp.tl[rp.i];
+  if (!step) return;
+  const N = rp.tl.length - 1;
+  const notes = game.stepNotes ? game.stepNotes() : new Map();
+  const myNote = notes.get(rp.i);
+  const tail = myNote ? `　·　你这手 ${GRADE[myNote.grade].cn}` : '';
+  $('rpStep').textContent = `第 ${rp.i} / ${N} 步　·　${NAMES[step.seat] ?? ''}${step.kind === 'deal' ? '' : ' 行动'}${tail}`;
+  $('rpProgIn').style.width = (N > 0 ? (rp.i / N * 100) : 0) + '%';
+  $('rpPrev').disabled = rp.i === 0;
+  $('rpNext').disabled = rp.i >= N;
+
+  // 四家手牌：全亮（上帝视角）
+  for (const s of [0, 1, 2, 3]) {
+    const box = $('rpSeat' + s);
+    const hand = step.hands[s] || [];
+    const done = hand.length === 0;
+    box.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'who';
+    head.innerHTML = `<span>${NAMES[s]}${s === 2 ? '<br><span class="tag">搭档</span>' : ''}</span>`
+      + `<span class="n">${done ? '✓ 走完' : hand.length + ' 张'}</span>`;
+    box.appendChild(head);
+    const wrap = document.createElement('div');
+    wrap.className = 'rp-hands';
+    /* fix47-N1（2026-11-26，用户"复盘过程各家牌也按其最佳组牌方式展示"）：
+     * 复盘上帝视角不再是"按大小排平铺"——按一键理牌同款的最佳组牌分块
+     * 展示，块间留隙；理牌失败（异常手牌）退回旧排序。 */
+    let rpBlocks = null;
+    try {
+      const ra = arrangeHand([...hand], game.level);
+      rpBlocks = ra.groups.map(g => g.cards);
+      if (ra.left && ra.left.length) rpBlocks.push(ra.left);
+    } catch { /* 退回排序 */ }
+    if (rpBlocks && rpBlocks.length) {
+      rpBlocks.forEach((b, bi) => {
+        if (bi) { const sp = document.createElement('span'); sp.className = 'rp-gap'; wrap.appendChild(sp); }
+        for (const c of b) wrap.appendChild(cardEl(c, { xs: true }));
+      });
+    } else {
+      const sorted = [...hand].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level));
+      for (const c of sorted) wrap.appendChild(cardEl(c, { xs: true }));
+    }
+    box.appendChild(wrap);
+    const acted = ['play', 'pass', 'tribute', 'return'].includes(step.kind) && step.seat === s;
+    box.classList.toggle('active', acted);
+    box.classList.toggle('done', done);
+  }
+
+  // 中央：这一步发生了什么
+  const act = $('rpAct'), cardsBox = $('rpCards'), note = $('rpNote');
+  cardsBox.innerHTML = ''; note.className = 'rp-note'; note.textContent = '';
+  const who = `<span class="who">${NAMES[step.seat] ?? ''}</span>`;
+  if (step.kind === 'deal') {
+    act.innerHTML = `开局发牌　本局打 <span class="who">${levelName(game.levelIdx)}</span>`;
+    note.textContent = `你的起手 ${step.rest[0]} 张，牌力 ${myPowerText()}`;
+  } else if (step.kind === 'tribute') {
+    act.innerHTML = `${who} 进贡 <span class="who">${cardName(step.cards[0], game.level)}</span> 给 ${NAMES[step.to]}`;
+  } else if (step.kind === 'return') {
+    act.innerHTML = `${who} 还贡 <span class="who">${cardName(step.cards[0], game.level)}</span> 给 ${NAMES[step.to]}`;
+  } else if (step.kind === 'play') {
+    act.innerHTML = `${who} 出 <span class="who">${comboText(step.combo, game.level)}</span>`;
+    // 2026-11-11 修复"明明出了五张只显示4张"：回放 step.cards 与手牌快照可能不一致
+    // （如癞子参与的组合，旧数据/异常数据会漏牌）。出牌 = 上一步快照手牌 − 本步快照手牌，
+    // 这个差集永远完整（含癞子），与 step.cards 对不上时以差集为准自愈。
+    let showCards = [...(step.cards || [])];
+    const prevStep = rp.i > 0 ? rp.tl[rp.i - 1] : null;
+    if (prevStep?.hands && step.hands && prevStep.hands[step.seat] && step.hands[step.seat]) {
+      const cnt = new Map();
+      for (const c of prevStep.hands[step.seat]) cnt.set(c, (cnt.get(c) || 0) + 1);
+      for (const c of step.hands[step.seat]) cnt.set(c, (cnt.get(c) || 0) - 1);
+      const diff = [];
+      for (const [c, n] of cnt) for (let k = 0; k < n; k++) diff.push(c);
+      if (diff.length && diff.length !== showCards.length) showCards = diff;
+    }
+    for (const c of [...showCards].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level))) {
+      cardsBox.appendChild(cardEl(c, { sm: true }));
+    }
+    if (step.finish != null && !myNote) note.textContent = `🏁 这一手出完，${NAMES[step.seat]} 走了`;
+    // AI 的判断依据（2026-11-11）：让它不再是黑箱——你能看到"它为什么这么打"
+    else if (step.reason) {
+      note.className = 'rp-note';
+      note.innerHTML = `<span class="ln hint">💭 AI 判断：${step.reason}</span>`;
+    }
+  } else if (step.kind === 'pass') {
+    act.innerHTML = `${who} 不要`;
+  } else if (step.kind === 'renew') {
+    // v0.15：区分"一圈走完重新领出"和"出完牌没人要、对家接风"（step.by = 出完的那家）
+    act.innerHTML = step.by != null && step.seat === (step.by + 2) % 4
+      ? `${who} 接风（${NAMES[step.by]} 的牌没人要）`
+      : `${who} 接风，重新领出`;
+  }
+
+  // 我这步的点评：合理 / 不合理 + 配合对家的情况（就在牌面上说清楚）
+  if (myNote) {
+    note.className = 'rp-note ' + myNote.grade;
+    note.innerHTML = `<b>${GRADE[myNote.grade].cn}</b>`
+      + (step.finish != null && step.seat === 0 ? `<span class="ln">· 🏁 这一手出完，你走了</span>` : '')
+      + myNote.lines.map(l => `<span class="ln ${l.g}">· ${l.t}</span>`).join('')
+      + (myNote.fix ? `<span class="ln good">✔ ${myNote.fix.text}</span>` : '')
+      // 2026-11-11：回放逐步显示出牌那一刻 AI 给的建议（playHuman 时记录在 step.hint）
+      + (step.seat === 0 && step.hint ? `<span class="ln hint">🤖 AI 当时建议：${step.hint}</span>` : '');
+  }
+}
+
+/** 开局那一刻我的手牌牌力（回放首步用） */
+function myPowerText() {
+  if (!game?.initialHands?.[0]) return '';
+  if (!myPowerCache) {
+    const p = handPower(game.initialHands[0], game.level);
+    myPowerCache = { ...p, roleCn: p.role === 'lead' ? '强牌·你是主攻' : p.role === 'support' ? '弱牌·你该助攻' : '中牌·看情况' };
+  }
+  return `${myPowerCache.score} 分（${myPowerCache.roleCn}，${myPowerCache.hands} 手能走完）`;
+}
+
+function aiLoop() {
+  if (!game || game.phase !== '出牌' || game.turn === 0) return render();
+  busy = true; render();
+  /* 2026-11-22（fix36 卡死兜底）：aiStep 抛异常也不能让定时器断排——
+   * 否则"轮到 AI…等他就行"后永远不出（用户实测高频卡死）。 */
+  try { game.aiStep(); }
+  catch (err) { console.error('[aiLoop]', err); try { game.addLog('⚠ AI 出牌异常已兜底：' + err.message); } catch {} }
+  busy = false; render();
+  if (game.phase === '出牌' && game.turn !== 0) setTimeout(aiLoop, 650);
+}
+
+
+if (new URLSearchParams(location.search).get('probe')) {
+  setTimeout(() => {
+    const el = document.createElement('pre');
+    el.id = 'probeOut';
+    const sr = document.querySelector('.skillrow');
+    const setup = document.getElementById('setup');
+    el.textContent = 'PROBE ' + JSON.stringify({
+      vw: innerWidth, docW: document.documentElement.scrollWidth, bodyW: document.body.scrollWidth,
+      setupW: Math.round(setup.getBoundingClientRect().width),
+      rowW: Math.round(sr.getBoundingClientRect().width),
+      labels: [...sr.children].map(c => Math.round(c.getBoundingClientRect().width)),
+      selW: [...sr.querySelectorAll('select')].map(c => Math.round(c.getBoundingClientRect().width)),
+    });
+    document.body.appendChild(el);
+  }, 900);
+}
+
+// 测试钩子：?autostart=1 自动开局；&auto=1 全自动打完整局；&hint=1 验证提示；&sort=1 验证一键理牌
+const qs = new URLSearchParams(location.search);
+if (qs.get('autostart')) {
+  const auto = !!qs.get('auto'), hint = !!qs.get('hint');
+  window.start = () => {
+    $('setup').style.display = 'none';
+    game = new GuandanGame({ levelIdx: +$('level').value || 0, skills: readSkills(), onEvent: onEvent, auto, autoMs: 0 });
+    $('hLevel').textContent = levelName(game.levelIdx);
+    trkOpen = true; trkMask = false; trkReveal = false; lastTracker = null;
+    clearPlayed(); render(); announceTurn();
+  };
+  setTimeout(() => { try { window.start(); if (hint) window.doHint(); if (qs.get('sort')) window.doSort(); if (qs.get('tips')) window.openTips(); } catch (e) { document.title = 'START FAIL: ' + e.message; } }, 50);
+}
+// 测试钩子：?tipdemo=N 同步推进到第 N 次"轮到我"并弹出提示（截图走查"人话推理"用）
+if (qs.get('tipdemo')) {
+  setTimeout(() => {
+    try {
+      $('setup').style.display = 'none';
+      game = new GuandanGame({ levelIdx: +(qs.get('lv') || 3), skills: readSkills(), onEvent, auto: true, autoMs: 0 });
+      const target = +qs.get('tipdemo') || 3;
+      let mine = 0, guard = 0;
+      while (!game.isOver() && guard++ < 20000) {
+        if (game.phase !== '出牌') break;
+        if (game.turn !== 0) { game.aiStep(); continue; }
+        if (++mine >= target) break;
+        const cands = legalPlays(game.hands[0], game.last && game.lastPlayer !== 0 ? game.last : null, game.level);
+        if (cands && cands.length) game.playHuman(cands[0].cards);
+        else if (!game.passHuman().ok) break;
+      }
+      render(); window.doHint();
+      document.title = 'TIP OK ' + mine;
+    } catch (e) { document.title = 'TIP FAIL: ' + e.message; }
+  }, 120);
+}
+// 测试钩子：?giftdemo=1 构造"双下、人类位进贡"的固定局面，走真实 onEvent 流程，
+// 验证进贡/还贡公示条的名字方向（?giftdemo=2 = 单下人类末游）
+if (qs.get('giftdemo')) {
+  setTimeout(() => { try {
+    $('setup').style.display = 'none';
+    game = new GuandanGame({ levelIdx: 5, skills: readSkills(), onEvent, auto: false, autoMs: 0 });
+    game._aiDrive = () => {}; game._autoLoop = async () => {}; game.aiStep = () => {};
+    const mode = +qs.get('giftdemo');
+    if (mode === 1) {          // 双下：输方 0(人类)+2，赢方 1(头游)+3(二游)
+      game.lastRank = [1, 3, 0, 2]; game.finished = [1, 3];
+      game.hands[0] = [15 * 0 + 12, 15 * 1 + 12, 15 * 0 + 0];   // 2♠ 2♥ 3♠（2 按官方序最小，贡 3）
+      game.hands[2] = [15 * 0 + 1, 15 * 1 + 1, 15 * 0 + 2];
+      game.hands[1] = [15 * 0 + 3, 15 * 1 + 3]; game.hands[3] = [15 * 0 + 4, 15 * 1 + 4];
+    } else {                   // 单下：人类末游，向头游(1)进贡
+      game.lastRank = [1, 0, 2]; game.finished = [1, 0, 2];
+      game.hands[0] = [15 * 0 + 12, 15 * 0 + 0];
+      game.hands[1] = [15 * 0 + 3, 15 * 1 + 3]; game.hands[2] = [15 * 0 + 4]; game.hands[3] = [15 * 0 + 5];
+    }
+    game._tribute();
+    render();
+    document.title = 'GIFT OK | ' + ($('giftline').textContent || '(空)');
+  } catch (e) { document.title = 'GIFT FAIL: ' + e.message; } }, 120);
+}
+// 测试钩子：?faces=1 摊开样例牌（无重叠）检查牌面图案
+if (qs.get('faces')) {
+  setTimeout(() => { try {
+    $('setup').style.display = 'none';
+    game = { level: 15 };               // 只借 level 画样例，不起真对局（15=打2，不误标级牌）
+    const box = $('hand'); box.innerHTML = '';
+    const mk = (r, s) => s * 15 + (r - 3);
+    const jk = (s) => s * 15 + 12;      // 王：suit 4=小王 5=大王（rank 恒为 15）
+    const samples = [mk(11,0), mk(12,0), mk(13,0), mk(12,1), mk(14,0), mk(10,0), jk(4), jk(5)];
+    for (const c of samples) {
+      const el = cardEl(c, {});
+      el.style.marginLeft = '10px';
+      box.appendChild(el);
+    }
+    setTip('样例牌面：♠J ♠Q ♠K ♥Q ♠A ♠10 小王 大王');
+  } catch (e) { document.title = 'FACES FAIL: ' + e.message; } }, 50);
+}
+// 测试钩子：?rpdump=1 连打多局自动牌局，逐用例核对"回放出牌条 DOM 张数 == step.cards 张数"，
+// 发现丢牌就写进标题和 #probeOut（用于排查"明明出了五张只显示4张"）
+if (qs.get('rpdump')) {
+  setTimeout(() => {
+    const out = [];
+    const N = +qs.get('rpdump') || 20;
+    let found = 0, plays = 0, wildPlays = 0, healTried = 0, clipFound = 0;
+    try {
+      for (let g = 0; g < N && found < 5; g++) {
+        $('setup').style.display = 'none';
+        myPowerCache = null;
+        game = new GuandanGame({ levelIdx: g % 13, skills: readSkills(), onEvent, auto: true, autoMs: 0 });
+        // 同步驱动到结束（不走内部 setTimeout 异步循环，保证时间线在检查前完整）
+        let guard = 0;
+        while (!game.isOver() && guard++ < 30000) {
+          if (game.phase === '出牌' && game.turn !== 0) game.aiStep();
+          else if (game.phase === '出牌' && game.turn === 0) {
+            if (!(game.last && game.lastPlayer !== 0) && game.passHuman().ok) continue;
+            const cands = legalPlays(game.hands[0], game.last, game.level);
+            if (cands && cands.length) game.playHuman(cands[0].cards); else break;
+          } else break;
+        }
+        const tl = game.buildTimeline();
+        rpStop(); rp.tl = tl; rp.miss = []; rp.from = 'over';
+        for (let i = 0; i < tl.length; i++) {
+          const st = tl[i];
+          if (st.kind !== 'play') continue;
+          plays++;
+          const hasWild = (st.cards || []).some(c => isWildCard(c, game.level));
+          if (hasWild) wildPlays++;
+          rp.i = i; rpRender();
+          const nDom = $('rpCards').children.length;
+          const nData = (st.cards || []).length;
+          // 视觉裁剪检查：第一张牌的左边界不能被容器裁掉（单张负边距 bug 回归哨兵）
+          const box = $('rpCards').getBoundingClientRect();
+          const first = $('rpCards').firstElementChild && $('rpCards').firstElementChild.getBoundingClientRect();
+          if (first && first.left < box.left - 1) {
+            clipFound++;
+            out.push(`局${g}步${i} ${comboText(st.combo, game.level)} 第一张牌左边界 ${Math.round(first.left)} < 容器 ${Math.round(box.left)} <<<被裁剪`);
+          }
+          if (hasWild || nDom !== nData) {
+            const kids = [...$('rpCards').children].map(k => k.className);
+            if (nDom !== nData) found++;
+            out.push(`局${g}步${i} ${comboText(st.combo, game.level)} 数据${nData}张 DOM${nDom}张${nDom !== nData ? ' <<<MISMATCH' : ''}\n    cards=${JSON.stringify(st.cards)}\n    dom=${JSON.stringify(kids)}`);
+          }
+          // 自愈验证：人为把癞子从 step.cards 删掉（模拟旧数据丢牌），rpRender 应靠快照差集补回
+          if (hasWild && healTried < 5) {
+            healTried++;
+            const wildCard = st.cards.find(c => isWildCard(c, game.level));
+            const saved = [...st.cards];
+            st.cards = saved.filter(c => c !== wildCard);
+            rp.i = i; rpRender();
+            const healed = $('rpCards').children.length;
+            const healedWild = [...$('rpCards').children].some(k => k.className.includes('wild'));
+            st.cards = saved;
+            rp.i = i; rpRender();
+            if (healed !== nData || !healedWild) {
+              found++;
+              out.push(`局${g}步${i} 自愈失败: 删癞子后 DOM${healed}张(应${nData}) 含癞子=${healedWild}`);
+            } else out.push(`局${g}步${i} 自愈OK: 人为删癞子后仍显示${healed}张且癞子可见`);
+          }
+        }
+      }
+    } catch (e) { out.push('EXCEPTION: ' + e.message + ' @' + (e.stack || '').split('\n')[1]); }
+    out.unshift(`共 ${plays} 手出牌，含癞子 ${wildPlays} 手`);
+    const pre = document.createElement('pre');
+    pre.id = 'probeOut';
+    pre.textContent = 'RPDUMP ' + (out.length ? out.join('\n') : 'ALL MATCH');
+    pre.style.cssText = 'position:fixed;inset:0;background:#fff;color:#000;z-index:99;font-size:11px;overflow:auto;white-space:pre-wrap';
+    document.body.appendChild(pre);
+    document.title = out.length ? 'RPDUMP FAIL' : 'RPDUMP PASS';
+  }, 50);
+}
+</script>
+</body>
+</html>

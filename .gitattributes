@@ -1,0 +1,7 @@
+# 源码一律 LF：probe-v63 有一条按源码文本匹配的断言，CRLF 会让它假失败
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.zip binary
+*.docx binary
