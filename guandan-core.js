@@ -100,6 +100,13 @@ export function canBeat(a, b, level) {
   if (!b) return true;
   if (!a) return false;
   if (tierOf(a) !== tierOf(b)) return tierOf(a) > tierOf(b);
+  /* fix79（2026-12-10）：普通牌型（tier=0）必须同型才能互压。旧版进入 switch 后
+   * 只比 high/len，于是"顺子 10→A(high=14)"能把"三连对 456(high=6)"压掉，
+   * 反向却因为 liandui 的 len 检查返回 false——同一对牌型两个方向结论矛盾。
+   * canBeat 不只在出牌校验里用，unseenBeaterCount / AI 评估也用它算"外面能压几张"，
+   * 这个不对称会把压制门数算错。唯一例外是三带二压纯三张（fix51-J，官方规则），
+   * 由 case 'trio2' 单独放行；炸/同花顺/天王是跨型牌，tier 比较已处理。 */
+  if (tierOf(a) === 0 && a.t !== b.t && !(a.t === 'trio2' && b.t === 'trio')) return false;
   switch (a.t) {
     case 'saturn': return false;              // 同级天王不存在
     case 'bomb':

@@ -6,7 +6,7 @@
  *  4. signals   : 读牌信号检测器（从公开出牌历史反推）
  * 纯函数 / 零依赖，可在 node 里直接测试。
  */
-import { enumerateCombos, canBeat, isWildCard, isJoker, rankOf, suitOf, comboText, estimateHands } from './guandan-core.js';
+import { enumerateCombos, legalPlays, canBeat, isWildCard, isJoker, rankOf, suitOf, comboText, estimateHands } from './guandan-core.js';
 // 注：癞子不计锚点——若锚点是唯一一张小牌且是癞子，它可与任意牌组合，此时按全枚举处理
 
 /* =============== 1. 最优手数 =============== */
@@ -124,16 +124,11 @@ export function solveEndgame(pos, level, opts = {}) {
     if (!hand.length) { minRounds = Math.min(minRounds, rounds); return; }
     const k = sig(hand) + (last ? sig(last.cards) : '-');
     if (seen.has(k)) return; seen.add(k);
-    const moves = last ? [
-      ...enumerateCombos(hand, last.t, level).filter(c => canBeat(c, last, level)),
-      /* 2026-11-18（fix27，用户实测"左手AI剩3张出对8，我握着炸弹，残局搜索建议过牌"）：
-       * enumerateCombos(hand,'pair') 只出对子——炸弹/同花顺/天王这类"跨型必压"
-       * 的牌根本没进候选，于是残局搜索认为"没有能压的"就建议过牌，
-       * 对手下一手领出就直接走完。跟牌时硬牌必须纳入候选。 */
-      ...enumerateCombos(hand, 'bomb', level),
-      ...enumerateCombos(hand, 'tonghua', level),
-      ...enumerateCombos(hand, 'saturn', level),
-    ] : enumerateCombos(hand, null, level);
+    /* fix79：跟牌候选统一走 legalPlays。旧版手工拼装时 bomb/tonghua/saturn
+     * 三路没有过 canBeat——桌面是同花顺时 4 张炸也会被当成"能压"打出去，
+     * 残局必胜搜索因此高估；同时漏了三带二压纯三张（fix51-J）。legalPlays
+     * 一处覆盖：同型跟法 + 跨型硬牌 + 三带二压三张 + canBeat 过滤 + 去重。 */
+    const moves = last ? legalPlays(hand, last, level) : enumerateCombos(hand, null, level);
     const sorted = moves.slice().sort((x, y) => x.cards.length - y.cards.length);
     for (const mv of sorted) {
       dfs(hand.filter(c => !mv.cards.includes(c)), null, rounds + 1);
