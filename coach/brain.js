@@ -2032,7 +2032,23 @@ export function advise(ctx) {
        * 压过 QQQ 带对10。手牌不多（≤18）时按被压门数扣分。 */
       if ((p.t === 'trio2' || p.t === 'triple') && myHand.length <= 18) {
         const nbT = unseenBeaterCount(p, myHand, seen, lv);
-        if (nbT > 0) s -= Math.min(nbT, 8) * 5;
+        if (nbT > 0) add('misc', -Math.min(nbT, 8) * 5);
+        /* fix80（用户截图：手上 999QQ + 333QQ + 单2 + 小王，提示却出 999QQ）：
+         * fix71-I 的"三头越大越难被压"只在中高档成立（原 S5 是 QQQ vs 999）。
+         * 极小三头（3/4/5）留着是死牌——被压 11 门、根本拿不到牌权；同收益下
+         * 该先抛掉，把大三头留给手里的王/级牌收牌权后整组走。窄条件：领出、
+         * trio2 三头 ≤5、外面还有同型的更大三头且手数不亏、手里有回收牌权的大牌。 */
+        if (isFree && p.t === 'trio2' && p.trio != null
+            && orderOfRank(p.trio, lv) <= 5 && nbT > 0
+            && top.some(q => q !== p && q.t === 'trio2' && q.trio != null
+              && orderOfRank(q.trio, lv) > orderOfRank(p.trio, lv)
+              && (afterCache.get(q) ?? 99) <= after)
+            && myHand.some(c => isJoker(c) || rankOf(c) === lv
+              || orderOfRank(rankOf(c), lv) >= 14)) {
+          add('misc', 60);
+          facts.push({ k: 'dumpTinyTrio2', trio: p.trio, nbT });
+          why.push(`三个${rn(p.trio, lv)}这么小、外面 ${nbT} 门能压，留着拿不到牌权——先抛掉，大的三带二留着等牌权收回来整组走`);
+        }
       }
     }
 

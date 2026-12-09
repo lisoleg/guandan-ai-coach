@@ -59,6 +59,7 @@ export const TIP_REF = {
   recapture: 'order-recapture',
   recapturePair: 'order-recapture',
   recaptureTrio2: 'order-recapture',  // fix78：先用小三带二压、留级牌三带二收牌权
+  dumpTinyTrio2: 'order-clear-junk',  // fix80：极小三头是死牌、先抛，大的留下等收牌权
   hardFinisher: 'order-recapture',    // fix78：先走可压的、硬牌殿后收官
   tonghuaKeepForCounter: 'bomb-three-places', // fix78：同花顺留作反制/收官
   hardFinisherFirst: 'bomb-three-places',
@@ -404,6 +405,10 @@ function sent(f, tr) {
     case 'recaptureTrio2':
       /* fix78（img1）：三个级牌带对那手最大的三带二留在手里当"收牌权"的正手。 */
       return `先用这手小三带二压，三个级牌带对${Number.isFinite(f && f.pair) ? rn(f.pair) : ''}留着——被反压时它直接把牌权收回来，有打有收`;
+    case 'dumpTinyTrio2':
+      /* fix80（用户截图）：333QQ 被压 11 门、999QQ 只 5 门，却该先出 333——
+       * 因为小的留着是死牌（压不住人），大的配手里的王/级牌能收牌权后整组走。 */
+      return `三个${rn(f && f.trio)}这么小、外面 ${f && f.nbT} 门能压——留着根本拿不到牌权，先抛掉；大的那手三带二留着，等手里的王/级牌把牌权收回来再整组走`;
     case 'tonghuaKeepForCounter':
       return '桌上只是普通一手，普通牌压得住、手数也不差——同花顺留着，等对手开炸反压或收官冲游时再用';
     case 'hardFinisherFirst':
@@ -561,6 +566,7 @@ function whyLines(tr, cited = new Set()) {
    * 先走小三带二留级牌三带二收（图1）/ 压不住的硬牌留最后（图3）。
    * 旧版 cap=2 会让 down+whole 把它们全挤掉。 */
   const rt = facts.find(f => f.k === 'recaptureTrio2');
+  const dt = facts.find(f => f.k === 'dumpTinyTrio2');
   const hf = facts.find(f => f.k === 'hardFinisher');
   const ol = facts.find(f => f.k === 'oneLeft');
   /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
@@ -569,6 +575,7 @@ function whyLines(tr, cited = new Set()) {
   if (rc) pick(rc);
   if (rp) pick(rp);
   if (rt) pick(rt);
+  if (dt) pick(dt);
   if (hf) pick(hf);
   if (ol) pick(ol);
   if (co) pick(co);
@@ -576,7 +583,7 @@ function whyLines(tr, cited = new Set()) {
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || rp || rt || hf || ol || co || rk || sb || tb || kb) ? 3 : 2;
+  const cap = (bb || rc || rp || rt || dt || hf || ol || co || rk || sb || tb || kb) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;
