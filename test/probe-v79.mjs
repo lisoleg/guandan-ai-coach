@@ -50,6 +50,16 @@ check('S6 炸/同花顺跨型压制不受影响', () => {
   if (!canBeat(tonghua, bomb4, LV)) throw new Error('同花顺压不了4张炸');
   if (canBeat(shunziA, bomb4, LV)) throw new Error('顺子压了炸弹');
 });
+check('S7 跟三连对时 legalPlays 不混入顺子', () => {
+  const hand = [mk(3,0),mk(4,0),mk(5,0),mk(3,1),mk(4,1),mk(5,1),
+    mk(10,2),mk(11,2),mk(12,2),mk(13,2),mk(14,2),mk(6,3),mk(7,3),mk(8,3)];
+  const last = { t:'liandui', high:5, len:3,
+    cards:[mk(3,0),mk(3,1),mk(4,0),mk(4,1),mk(5,0),mk(5,1)] };
+  // 这里 last 的牌也在自己手里，只验证"候选里不会出现单张顺子压连对"
+  const legal = legalPlays(hand, last, LV);
+  if (legal.some(c => c.t === 'shunzi')) throw new Error('三连对的合法跟牌里混进了顺子');
+});
+
 check('S8 残局搜索不把压不过同花顺的 4 张炸当跟牌', () => {
   // 旧版 solveEndgame 手工拼候选，bomb/tonghua/saturn 没过 canBeat：
   // 面对同花顺时 4 张炸也进候选，depth 错算成 2（实际必须过牌再走，为 3）。
@@ -59,16 +69,6 @@ check('S8 残局搜索不把压不过同花顺的 4 张炸当跟牌', () => {
     last:{ t:'tonghua', high:14, suit:0, cards:th }, turn:0, lastPlayer:1 };
   const r = solveEndgame(pos, LV);
   if (r.depth !== 3) throw new Error(`depth=${r.depth}，4张炸仍被当成能压同花顺`);
-});
-
-check('S7 跟三连对时 legalPlays 不混入顺子', () => {
-  const hand = [mk(3,0),mk(4,0),mk(5,0),mk(3,1),mk(4,1),mk(5,1),
-    mk(10,2),mk(11,2),mk(12,2),mk(13,2),mk(14,2),mk(6,3),mk(7,3),mk(8,3)];
-  const last = { t:'liandui', high:5, len:3,
-    cards:[mk(3,0),mk(3,1),mk(4,0),mk(4,1),mk(5,0),mk(5,1)] };
-  // 这里 last 的牌也在自己手里，只验证"候选里不会出现单张顺子压连对"
-  const legal = legalPlays(hand, last, LV);
-  if (legal.some(c => c.t === 'shunzi')) throw new Error('三连对的合法跟牌里混进了顺子');
 });
 
 console.log(`结果：${pass} 通过 / ${fail} 失败`);
