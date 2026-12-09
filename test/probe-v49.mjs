@@ -203,7 +203,10 @@ const assert = (cond, msg) => {
   if (c) assert(c.t === 'pair' && c.rank === 11, `该跟对J（实际：${comboText(c, g.level)}）`);
 }
 
-/* ── S6：残局 7 张 ♠10-A + 对J——整组同花顺先走（剩对J上岸）── */
+/* ── S6：残局 7 张 ♠10-A + 对J——先走可被压的对J，同花顺殿后锁头游 ──
+ * fix78 用户明确口径（图3）："就该走三带二，然后剩同花顺随时头游"。
+ * 旧断言要求先走同花顺、剩对J上岸，但那样最后一手对J会被对Q/K/A/级牌压住；
+ * 先出对J、被压也能用压不住的同花顺抢回牌权直接走完。 */
 {
   const HAND = [
     mk(10, 0), mk(11, 0), mk(12, 0), mk(13, 0), mk(14, 0),   // ♠10-A 同花顺
@@ -216,9 +219,10 @@ const assert = (cond, msg) => {
   g.turn = 0; g.lastPlayer = -1; g.passCount = 0;
   const legal = legalPlays(HAND, null, g.level);
   console.log('  合法领出型：', legal.map(c => comboText(c, g.level)).join(' | '));
-  const r = dump(g, 'S6 残局7张领出：整组同花顺优先，不该对J拆同花顺');
+  const r = dump(g, 'S6 残局7张领出：先走对J，压不住的同花顺留最后收官');
   const c = r.combo;
-  assert(c && c.t === 'tonghua', `该整组走同花顺（实际：${c ? comboText(c, g.level) : '不要'}）`);
+  assert(c && c.t === 'pair' && c.rank === 11,
+    `该先走对J、同花顺殿后（实际：${c ? comboText(c, g.level) : '不要'}）`);
 }
 
 /* ── S7：5张 9999炸+级牌K——跟单5 该出K（炸弹收尾），不该劝不要 ──

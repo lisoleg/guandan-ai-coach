@@ -58,6 +58,10 @@ export const TIP_REF = {
   /* 收得回：领小单手里有王 / 领小对手里有大对（fix59-6） */
   recapture: 'order-recapture',
   recapturePair: 'order-recapture',
+  recaptureTrio2: 'order-recapture',  // fix78：先用小三带二压、留级牌三带二收牌权
+  hardFinisher: 'order-recapture',    // fix78：先走可压的、硬牌殿后收官
+  tonghuaKeepForCounter: 'bomb-three-places', // fix78：同花顺留作反制/收官
+  hardFinisherFirst: 'bomb-three-places',
   bombBackup: 'bomb-three-places',    // fix45-A：反制资产也算进"被压/被炸"的风险账
   /* 拆牌原则 */
   worthBreak: 'break-for-effect',
@@ -393,6 +397,17 @@ function sent(f, tr) {
       return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
     case 'oneLeft':
       return '打完这手只剩最后一把，离上游就差一次牌权';
+    case 'hardFinisher':
+      /* fix78（img3）：先走会被压的那手，压不住的硬牌留最后——就算这手被反压，
+       * 下一手硬牌照样能把牌权抢回来直接走完。 */
+      return '这手先走、硬牌留最后：就算被压，下一手靠压不住的硬牌抢回牌权直接走完';
+    case 'recaptureTrio2':
+      /* fix78（img1）：三个级牌带对那手最大的三带二留在手里当"收牌权"的正手。 */
+      return `先用这手小三带二压，三个级牌带对${Number.isFinite(f && f.pair) ? rn(f.pair) : ''}留着——被反压时它直接把牌权收回来，有打有收`;
+    case 'tonghuaKeepForCounter':
+      return '桌上只是普通一手，普通牌压得住、手数也不差——同花顺留着，等对手开炸反压或收官冲游时再用';
+    case 'hardFinisherFirst':
+      return '出完都只剩一手——先走能被压的，压不住的硬牌留最后收官';
     case 'endgameRule':
       return `残局口诀管到这一手：${f.why}`;
     case 'bombBlock':
@@ -542,17 +557,26 @@ function whyLines(tr, cited = new Set()) {
    * 能把牌权收回来"是玩家自己算出"这手安全"的依据——与反制资产同级优先渲染，
    * 别被"压手数/现成一整组"这两条挤掉（cap=2 时它排在第三位必被砍）。 */
   const rp = facts.find(f => f.k === 'recapturePair');
+  /* fix78：三条"次序账"必须被讲到——它们正是玩家问的那句：
+   * 先走小三带二留级牌三带二收（图1）/ 压不住的硬牌留最后（图3）。
+   * 旧版 cap=2 会让 down+whole 把它们全挤掉。 */
+  const rt = facts.find(f => f.k === 'recaptureTrio2');
+  const hf = facts.find(f => f.k === 'hardFinisher');
+  const ol = facts.find(f => f.k === 'oneLeft');
   /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
   const kb = facts.find(f => f.k === 'kickerAltBig');
   if (bb) pick(bb);
   if (rc) pick(rc);
   if (rp) pick(rp);
+  if (rt) pick(rt);
+  if (hf) pick(hf);
+  if (ol) pick(ol);
   if (co) pick(co);
   if (rk) pick(rk);
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || rp || co || rk || sb || tb || kb) ? 3 : 2;
+  const cap = (bb || rc || rp || rt || hf || ol || co || rk || sb || tb || kb) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;
@@ -772,7 +796,10 @@ export function explainDecision(tr) {
                * 没有回本凭据就不许出现"仍推荐"这三个字。 */
               const pb = (tr.facts || []).find(f => f.k === 'paybackBigPair');
               if (pb) {
-                return `账摆在这：要拆${tr.brk}、手数从 ${tr.handsBefore} 涨到 ${tr.handsAfter}（多花 ${tr.handsAfter - tr.handsBefore} 手）；但这几手有地方赚回来——出完手里还留着对${rn(pb.rank)}，它自己就是一手稳牌权（对子压对子、也能整组走），拿回来就能连着走`;
+                /* fix78（img1）：这条路真正的凭据是"留着三个级牌带对K当收回牌权的
+                 * 正手"——原来只讲对5能收，玩家要的那句反而没讲。 */
+                const rt2 = (tr.facts || []).find(f => f.k === 'recaptureTrio2');
+                return `账摆在这：要拆${tr.brk}、手数从 ${tr.handsBefore} 涨到 ${tr.handsAfter}（多花 ${tr.handsAfter - tr.handsBefore} 手）；但这几手有地方赚回来——出完手里还留着对${rn(pb.rank)}，它自己就是一手稳牌权（对子压对子、也能整组走），拿回来就能连着走${rt2 ? `；${sent(rt2)}` : ''}`;
               }
               const press = nU > 0
                 ? `外面能压它的同类还剩 ${nU} 张（已出的牌里数的）`

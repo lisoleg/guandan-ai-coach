@@ -887,6 +887,28 @@ export function advise(ctx) {
       }
       return bestR;
     })();
+    /* fix78（图1"就该出三个10带对9，再用555KK收"）：跟普通一手时，先拿小一档
+     * 三带二去压，把"三个级牌 + 一对"这组最大的三带二留在手里当回收牌权的
+     * 正手——它压得住外面绝大多数三带二。只有多花 ≤1 手才算划算。 */
+    const recaptureTrio2 = !isFree && last && TIER(last) === 0
+      && p.t === 'trio2' && p.trio !== lv && handsDelta <= 1
+      && (() => {
+        /* 不按最佳组牌看——癞子会被贪心塞进 5♦5♣5♣ 凑成炸，可玩家手里
+         * 照样能拿 555 + 任意对（KK）当"最大的三带二"用。只看实物牌。 */
+        const cm3 = new Map();
+        for (const c of rest) {
+          if (isJoker(c) || isWildCard(c, lv)) continue;
+          const r3 = rankOf(c);
+          cm3.set(r3, (cm3.get(r3) || 0) + 1);
+        }
+        if ((cm3.get(lv) || 0) < 3) return null;
+        let bigPairR = null;
+        for (const [r3, n3] of cm3) {
+          if (r3 === lv || n3 < 2) continue;
+          if (bigPairR === null || orderOfRank(r3, lv) > orderOfRank(bigPairR, lv)) bigPairR = r3;
+        }
+        return bigPairR;   // 这组级牌三带二拿哪一对当带牌
+      })();
     /* fix29：准炸弹/真炸弹抽牌判定——与守卫分组无关，点数自然张数直接算。
      * 命中时 brk 标"准炸弹X/炸弹X"，拆炸分支按硬拆处理。 */
     const bombRisk = bombRiskOf(p);
@@ -950,6 +972,25 @@ export function advise(ctx) {
       add('paybackBigPair', 55);
       facts.push({ k: 'paybackBigPair', rank: payback, before, after });
       why.push(`剩下的对${rn(payback, lv)}能自己拿回牌权——多走的这几手赚得回来`);
+    }
+    /* fix78：手牌里 9♠9♦9♣10♠10♦10♣ 这种"三门相接"的牌，既能组 999+1010
+     * 也能组 101010+99；带牌大小不参与三带二的比较，三头大的那组严格更强
+     * （被压的门数更少），旧的候选顺序会白白拿 999 当三头。 */
+    if (p.t === 'trio2' && p.pair != null && p.trio != null
+        && orderOfRank(p.pair, lv) > orderOfRank(p.trio, lv)
+        && cands.some(q => q !== p && q.t === 'trio2'
+          && q.trio === p.pair && q.pair === p.trio
+          && !q.cards.some(c => isWildCard(c, lv))   // 换头若吃掉癞子、拆了同花顺就不算更优
+          && !p.cards.some(c => isWildCard(c, lv)))) {
+      add('misc', -3);
+      facts.push({ k: 'weakerTrioHead', trio: p.trio, pair: p.pair });
+    }
+    if (recaptureTrio2) {
+      /* 同一三头、带对6/带对9 手数打平时，优先带走点数更大的那对——
+       * 留小对给后面的小三带二当带牌，大对单独成手更值钱（用户点名带对9）。 */
+      add('misc', 80 + ((p.pair ?? 0) >= 9 ? 2 : 0));
+      facts.push({ k: 'recaptureTrio2', rank: p.trio, pair: recaptureTrio2, lv });
+      why.push(`先用这手三带二压，三个级牌带对那手最大的三带二留着——被反压时它直接把牌权收回来`);
     }
 
     /* fix41-A（2026-11-23，用户截图"建议拆了两个炸弹，怎么就值了啊——
@@ -2531,7 +2572,15 @@ export function advise(ctx) {
        * 放在同花顺"）：这个点数若有牌压在天然同花顺里（natRunUsage），
        * 剩下的散张凑不成三张——"拆三张"的罚分不成立；散张正好两张时
        * 带出去是白捡的清牌，反而加小分。 */
-      const freeCnt = pc - (natRunUsage(myHand, lv).get(p.pair) || 0);
+      /* fix78：natRunUsage 只认【天然】同花顺；♥级牌配出来的同花顺里那张
+       * K/9 也是锁死的（图2 的 K♠、图1 的 9♠ 都在 9♠10♠J♠K♠+♥5 里）。
+       * 旧版把"锁在同花顺里的那张"当成能凑三张的散牌，凭空判出
+       * "带对K/对9会拆三张" −24 —— 与 fix64 的准炸幻账同类。 */
+      const lockedCnt78 = (guard.groups || [])
+        .filter(g => ['tonghua', 'saturn', 'bomb'].includes(g.kind))
+        .reduce((n, g) => n + (g.cards || []).filter(c => !isJoker(c) && !isWildCard(c, lv)
+          && rankOf(c) === p.pair).length, 0);
+      const freeCnt = pc - Math.max(natRunUsage(myHand, lv).get(p.pair) || 0, lockedCnt78);
       if (pc >= 3 && freeCnt >= 3) {
         add('misc', -(24));
         why.push(`带对${rn(p.pair, lv)}会把手上三个${rn(p.pair, lv)}拆散——换成带现成的散对更好，三张还能凑炸/钢板`);
@@ -2654,7 +2703,7 @@ export function advise(ctx) {
     }
     const accounted = parts.reduce((t, x) => t + x.d, 0);
     return { p, s, why, facts, gain, brk, rest, keep, after, bigN, split,
-      handsDelta, payback,
+      handsDelta, payback, restIsHard,
       parts, restScore: +(s - accounted).toFixed(3) };
   });
   scored.sort((a, b) => b.s - a.s);
@@ -2771,6 +2820,31 @@ export function advise(ctx) {
         const name = rs.length === 1 ? `单${rn(rankOf(rs[0]), lv)}`
           : allSame ? `对${rn(rankOf(rs[0]), lv)}` : `这 ${rs.length} 张`;
         x.facts.push({ k: 'closeOut', left: rs.length, name });
+      }
+      /* G7（fix78，用户图2"就该出555kk最大的三带二啊，别家炸了再用同花顺收"）：
+       * 桌上只是普通牌、有普通同型跟法压得住而且手数不差时，同花顺不参与
+       * "抢这一次牌权"的竞争——它是压过一切普通炸的终结资产，该留到对手
+       * 开炸反压或收官冲游时再用。反制（桌上是炸）、对手≤6 张、打完就剩
+       * 一手这几种真需要它的时机照样放行。 */
+      if (!isFree && x.p.t === 'tonghua' && last && TIER(last) === 0
+          && oppN73 > 6 && x.after >= 2 && !hasF('bombCounter')
+          && scored.some(y => y !== x && y.keep && !isBigBomb(y)
+            && y.p.cards.length < myHand.length && y.after <= x.after)) {
+        bump(x, 'tonghuaKeepForCounter', -220); x.keep = false;
+        x.facts.push({ k: 'tonghuaKeepForCounter', after: x.after, oppN: oppN73 });
+        x.why.push(`桌上只是普通一手，普通牌压得住、打完手数也不差（${x.after} 手）——同花顺留着，等对手开炸反压或收官冲游时再用，那时一出手就是头游节奏`);
+      }
+      /* G8（fix78，图3"就该走三带二，然后剩同花顺随时头游"）：都是打完只剩
+       * 一手时，先走"可能被压的"，把压不住的硬牌留最后——这样就算这一手
+       * 被反压，也能靠硬牌抢回牌权收官；反过来先烧硬牌，剩的普通一手被
+       * 卡住就没有下一轮了。只收普通候选里确有硬牌殿后的情形。 */
+      if (isBigBomb(x) && x.after === 1 && !x.restIsHard && oppN73 > 6
+          && scored.some(y => y !== x && y.keep && !isBigBomb(y)
+            && y.after === 1 && y.restIsHard && y.p.cards.length < myHand.length)) {
+        bump(x, 'hardFinisherFirst', -220); x.keep = false;
+        x.facts.push({ k: 'hardFinisherFirst', after: x.after,
+          what: x.p.t === 'tonghua' ? '同花顺' : '炸' });
+        x.why.push('出完都只剩一手——先走能被压的那手，把压不住的硬牌留最后收官；反过来先烧硬牌，剩下那手被压住就没有下一轮了');
       }
     }
   }
