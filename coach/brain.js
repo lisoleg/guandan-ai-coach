@@ -9,7 +9,7 @@
  * ③ 残局层：按"对手剩几张"套残局表（对手 1 张禁单、2 张禁对…）
  * ④ 合成：窗口不亏就优先窗口；否则跟规则层；压搭档必须过 shouldYield
  */
-import { legalPlays, canBeat, comboText, rankOf, suitOf, isJoker, isWildCard, estimateHands, orderOfRank, RANK_NAME } from '../guandan-core.js';
+import { legalPlays, canBeat, comboText, comboRankValue, rankOf, suitOf, isJoker, isWildCard, estimateHands, orderOfRank, RANK_NAME } from '../guandan-core.js';
 import { minHands, deadRanks, rn } from '../guandan-teach.js';
 import { explainDecision, headlineOf, typeCn } from './explain.js';
 import { tipTag } from './tips.js';   // fix42：手写 story 路径也要挂技巧页引用
@@ -1733,10 +1733,16 @@ export function advise(ctx) {
          * "刚够压住"的牌——同样压得住，出更大的牌就是把大牌白扔。
          * 按比较序每大一档扣 3 分，让"最小够压"的候选自然靠前；
          * 残局必须顶住/收官这些大分项不受影响。 */
-        if (last && TIER(p) === 0) {
-          const lastTop = Math.max(...last.cards.map(c => ordOf(c, lv)));
-          const mx2 = Math.max(...p.cards.map(c => ordOf(c, lv)));
-          add('misc', -(Math.max(0, mx2 - lastTop - 1) * 3));
+        /* fix83（2026-12-11）：「刚够压」penalty 旧写法拿 max(牌面所有牌) 当牌力，
+           * 三带二会把带的对子也算进去（三个9带对10 max=10、带对3 max=9，
+           * 同为三头9 却扣不同分），违反"三带二只比三头"。
+           * 但三带二跟三带二时，压制力看三头越大越强（fix78 三头优先、fix71-I
+           * 被压门数），不是"越接近桌面越省"——这条 penalty 对 trio2 直接不适用，
+           * 交给上面两条专门规则处理，避免与 fix78 的 -3 三头加分互相抵消。 */
+        if (last && TIER(p) === 0 && p.t !== 'trio2' && last.t !== 'trio2') {
+          const pOrd = orderOfRank(comboRankValue(p, lv), lv);
+          const lOrd = orderOfRank(comboRankValue(last, lv), lv);
+          add('misc', -(Math.max(0, pOrd - lOrd - 1) * 3));
         }
         const nb = unseenBeaterCount(p, myHand, seen, lv);
         /* safe 口径收紧（2026-11-16，用户反馈"单张7开局就说没人接得住"）：
