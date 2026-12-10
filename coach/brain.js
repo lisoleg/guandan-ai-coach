@@ -3210,14 +3210,37 @@ export function advise(ctx) {
             .map(c => ({ c, o: isJoker(c) ? 20 : orderOfRank(rankOf(c), lv) }))
             .sort((a, b) => b.o - a.o)[0];
           const bigName = big ? (isJoker(big.c) ? '王' : rankOf(big.c) === lv ? '级牌' : rn(rankOf(big.c), lv)) : '';
+          /* fix82（2026-12-10，用户"应该解释为什么不出单牌6……拆了667788就会多出
+           * 一个对子，而对子已经不少不好走了"）：备选单张如果拆的是连对/顺子这类
+           * 整组，玩家看不见的代价有两笔——① 拆完多出一门对子（手里对子本来就多，
+           * 多一门更难走）；② 那门如果是三张 + 癞子，拆一张就把准炸也拆了。
+           * 两笔都按拆前/拆后的真实牌面算，写进账里，不许用"不划算"这种形容词。 */
+          const cntPairs = (cards) => {
+            const m = new Map();
+            for (const c of cards) {
+              if (isJoker(c) || isWildCard(c, lv)) continue;
+              const r = rankOf(c);
+              m.set(r, (m.get(r) || 0) + 1);
+            }
+            let n = 0;
+            for (const v of m.values()) if (v >= 2) n++;
+            return n;
+          };
+          const restAsk = myHand.filter(c => !altAsk.p.cards.includes(c));
+          const wildN = myHand.filter(c => isWildCard(c, lv)).length;
+          const r0 = rankOf(c0);
+          const trioBefore = myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0).length;
           return {
-            rank: rankOf(c0), rankOrd: orderOfRank(rankOf(c0), lv),
+            rank: r0, rankOrd: orderOfRank(r0, lv),
             after: altAsk.after, brk: altAsk.brk || '',
             split: !!(altAsk.split || altAsk.brk),
             nb: unseenBeaterCount(altAsk.p, myHand, seen, lv),
-            recapName: big && big.o > orderOfRank(rankOf(c0), lv) ? bigName : '',
+            recapName: big && big.o > orderOfRank(r0, lv) ? bigName : '',
             /* fix77：见 altTrioAsk 同名注释 */
             cards: [c0],
+            pairsBefore: cntPairs(myHand), pairsAfter: cntPairs(restAsk),
+            trioBefore, wildN,
+            trioBombLost: trioBefore === 3 && wildN > 0,
           };
         })()
         : null,

@@ -910,12 +910,23 @@ export function explainDecision(tr) {
           ? `它要多花 ${aq.after - tr.handsAfter} 手（${tr.handsAfter}→${aq.after}）`
           : `手数一样（都是 ${tr.handsAfter} 手）`;
       const brk = aq.brk ? `，${aq.brk}就散了` : '';
+      /* fix82（2026-12-10，用户"拆了667788就会多出一个对子，而对子已经不少不好走"）：
+       * 拆整组的单张，代价不止"组散了"——连对抽一张出来，剩下的对子门数反而 +1，
+       * 手里对子本来就多，再多一门就是更难走的累赘；这门若是三张又配着癞子，
+       * 抽一张还把准炸拆了。两条都按实数写，玩家才看得见为什么不先走它。 */
+      const pairCost = aq.trioBefore === 3
+        ? (aq.trioBombLost
+          ? `，三个${rn(aq.rank)}配癞子本来能凑炸——抽一张只剩对${rn(aq.rank)}，还白搭一张单${rn(aq.rank)}，手里对子已经不少`
+          : `，抽一张只剩对${rn(aq.rank)}、还白搭一张单${rn(aq.rank)}，手里对子已经不少`)
+        : (aq.pairsAfter ?? 0) > (aq.pairsBefore ?? 0)
+          ? `，拆完对子从 ${aq.pairsBefore} 门涨到 ${aq.pairsAfter} 门——对子已经不少，再多一门更难走`
+          : '';
       const tail = aq.rankOrd >= 13
         ? (aq.recapName
           ? `被压了还能用${aq.recapName}收回来，可收回来还得再出一手`
           : `外面还有 ${aq.nb} 张压得住它`)
         : `外面还有 ${aq.nb} 张比它大，白送牌权`;
-      lines.push(cite(`还一个选择是${aq.split ? '拆一张' : '单'}${rn(aq.rank)}——${cmp}${brk}，${tail}。`,
+      lines.push(cite(`还一个选择是${aq.split ? '拆一张' : '单'}${rn(aq.rank)}——${cmp}${brk}${pairCost}，${tail}。`,
         aq.rankOrd >= 13 ? 'play-and-recapture' : 'order-clear-junk', cited));
     }
     /* fix77：同花顺账和备选单张账都是增量信息，同屏只留一条时优先回答玩家
