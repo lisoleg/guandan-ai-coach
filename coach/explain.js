@@ -554,6 +554,10 @@ function whyLines(tr, cited = new Set()) {
    * （外面还有几门更大的炸+王、为什么仍要/不要开）是玩家点名要看的推理，
    * 和反制资产一样优先渲染，不许被"手数/整组"挤掉。 */
   const rk = facts.find(f => f.k === 'bombRisk');
+  /* fix81：对手剩 ≤4 张、本手已判"必须开炸"时，这句是玩家提问的直接答案
+   *（"怎么没提示我开炸"）——原来排在 facts 第 5 位、被 cap=2 的 down+whole
+   * 挤掉，玩家只看到"少一手/现成一整组"，读不出这是开炸的救命手。 */
+  const bn = facts.find(f => f.k === 'bombNow');
   const sb = facts.find(f => f.k === 'bombStopBig');
   /* fix57-F（2026-12-01，用户"要分析下是出对K，还是留着三带二AAAKK好"）：
    * 从三带二坯子里借对来跟牌的账是用户点名要看的推理，和反制资产同级优先。 */
@@ -579,11 +583,12 @@ function whyLines(tr, cited = new Set()) {
   if (hf) pick(hf);
   if (ol) pick(ol);
   if (co) pick(co);
+  if (bn) pick(bn);
   if (rk) pick(rk);
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || rp || rt || dt || hf || ol || co || rk || sb || tb || kb) ? 3 : 2;
+  const cap = (bb || rc || rp || rt || dt || hf || ol || co || bn || rk || sb || tb || kb) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;
@@ -753,7 +758,24 @@ function nextLine(tr, cited = new Set()) {
     const realN = tr.bombsLeft - qz;
     /* fix59-1（img11）：同花顺也是炸弹，文案点明口径，别让玩家对着两手
      * 同花顺数出"0 个炸弹"。 */
-    return cite(`你手上还有 ${realN} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门"三张+级牌癞子"能凑准炸（按炸防，但没凑成前别当真炸用）` : draftText(tr)}——留着是常规打法；对手快走完或抢关键牌权时该开就开。`, 'bomb-small-early-big-late', cited);
+    const bombTxt = `你手上还有 ${realN} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门"三张+级牌癞子"能凑准炸（按炸防，但没凑成前别当真炸用）` : draftText(tr)}`;
+    /* fix81：原兜底文案永远写"留着是常规打法……该开就开"，在本手已经开炸、
+     * 对手只剩 3 张的局面下自相矛盾——玩家读到最后的"留着"就以为 AI 没叫开炸。
+     * 按局面分叉：① 本手已开炸 → 明确说"这一手就是开炸"；② 对手≤4张但本手
+     * 没开 → 明确说"下一手该开就开"；③ 其余才回到常规"留着"。 */
+    const nearN = Math.min(...(tr.opps || []).filter(o => o && o.seat !== 2)
+      .map(o => o.left).filter(Number.isFinite), 27);
+    const bn = (tr.facts || []).find(f => f.k === 'bombNow');
+    const chosenIsBomb = !!(tr.chosen && (tr.chosen.t === 'bomb'
+      || tr.chosen.t === 'tonghua' || tr.chosen.t === 'saturn'
+      || (tr.chosen.t === 'liandui' && tr.chosen.len >= 5)));
+    if (chosenIsBomb && bn) {
+      return cite(`${bombTxt}——这一手开的就是炸：对手只剩 ${bn.n} 张、一手就能走完，这时候炸下去是救命，不是浪费；炸完别松手，接着压。`, 'endgame-123', cited);
+    }
+    if (nearN <= 4 && !chosenIsBomb) {
+      return cite(`${bombTxt}——对手最少的只剩 ${nearN} 张，下一手他领出就到牌权关口：该开就开，别再留。`, 'endgame-456', cited);
+    }
+    return cite(`${bombTxt}——留着是常规打法；对手快走完或抢关键牌权时该开就开。`, 'bomb-small-early-big-late', cited);
   }
   if (tr.partnerLeft > 0 && tr.partnerLeft <= 5) return cite(`下一手上手后记得送对家（他只剩 ${tr.partnerLeft} 张），别自己抢着走。`, 'endgame-feed-table', cited);
   return null;
