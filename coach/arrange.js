@@ -4,7 +4,9 @@
  * 设计要点：
  * 1. 只做"能真的打出去"的分组：每个非散牌组都能被 enumerateCombos 复现成合法牌型。
  * 2. 抽取顺序即牌力顺序：天王 → 天然同花顺 → 天然炸弹 → 逢人配补强（炸/同花顺）
- *    → 顺子 → 连对 → 钢板 → 三带对 → 三张 → 对子 → 散牌 → 逢人配。
+ *    → 顺子 → 钢板 → 连对 → 三带对 → 三张 → 对子 → 散牌 → 逢人配。
+ *    钢板必须先于连对：三组及以上三连张不是一手钢板，要拆成尽量多的两组钢板，
+ *    先抽连对会把 333444555 拆成连对+散牌（4 手）而不是钢板+三张（2 手）。
  * 3. 顺子/连对/钢板只在"不拆对子三张"最优的位置抽，避免理完比不理还乱。
  * 4. 逢人配（红桃级牌）单独给建议：能补炸、补同花顺、补顺子、补连对、补钢板，
  *    每条建议都带可点选的实体牌，UI 直接选中即可出。
@@ -70,6 +72,34 @@ function bestWindow(m, len, need, minLow = 3, maxHigh = 14, strict = false) {
     if (!ok) continue;
     const score = singles * 12 + pairs * 4 + high;
     if (!best || score > best.score) best = { low, high, score };
+  }
+  return best;
+}
+
+/* 钢板合法牌序：A(作1) → 2 → 3 → … → K → A(作14)；A 在首尾各出现一次，
+ * 所以 AAA222 与 KKKAAA 都是合法两组钢板，222333 也是（2 最小）。 */
+const GANG_ORDER = [14, 15, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const GANG_PAIRS = GANG_ORDER.slice(0, -1).map((r, i) => [r, GANG_ORDER[i + 1]]);
+const cloneCntMap = (m) => new Map([...m].map(([r, arr]) => [r, [...arr]]));
+const canGangPair = (m, [a, b]) => nAt(m, a) >= 3 && nAt(m, b) >= 3;
+
+/* 三组及以上三连张必须拆：贪心地从高往低抽会得到 444555 + 333 + 666（3 手），
+ * 正确拆法是 333444 + 555666（2 手）。这里对每对候选做一次余量前瞻，
+ * 选「抽完后还能再组最多钢板」的那一对；同分取牌序靠前的低套，和 estimateHands 同口径。 */
+function bestGangPair(m) {
+  let best = null, bestCount = -1;
+  for (const pr of GANG_PAIRS) {
+    if (!canGangPair(m, pr)) continue;
+    const mm = cloneCntMap(m);
+    takeN(mm, pr[0], 3); takeN(mm, pr[1], 3);
+    let count = 1;
+    for (;;) {
+      const nx = GANG_PAIRS.find(q => canGangPair(mm, q));
+      if (!nx) break;
+      takeN(mm, nx[0], 3); takeN(mm, nx[1], 3);
+      count++;
+    }
+    if (count > bestCount) { best = pr; bestCount = count; }
   }
   return best;
 }
@@ -186,7 +216,19 @@ export function arrangeHand(hand, level) {
     if (!done) break;
   }
 
-  // ⑤ 连对（三连对）——先于顺子：连对一次 6 张，比拆成顺子 + 散牌划算
+  // ⑤ 钢板（两组三张）——必须先于连对：333444555 是钢板+三张（2 手），
+  //    不是三连对+三张散牌（4 手）。三组以上钢板一律拆成尽量多的两组钢板。
+  for (;;) {
+    const pr = bestGangPair(m);
+    if (!pr) break;
+    const cards = [...takeN(m, pr[0], 3), ...takeN(m, pr[1], 3)];
+    const lowAce = pr[0] === 14 && pr[1] === 15;   // AAA222 用 high=2 的最小钢板口径
+    const combo = { t: 'gangban', high: lowAce ? 2 : pr[1], len: 2, ...(lowAce ? { lowAce: true } : {}) };
+    push('gangban', cards, comboText(combo, level));
+    tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——钢板一次 6 张`);
+  }
+
+  // ⑥ 连对（三连对）——先于顺子：连对一次 6 张，比拆成顺子 + 散牌划算
   for (;;) {
     const w = bestWindow(m, 3, 2, 3, 14);
     if (!w) break;
@@ -196,16 +238,20 @@ export function arrangeHand(hand, level) {
     push('liandui', cards, comboText(combo, level));
     tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——连对一次 6 张，别拆开`);
   }
-
-  // ⑥ 钢板（两组三张）
-  for (;;) {
-    const w = bestWindow(m, 2, 3, 3, 14);
-    if (!w) break;
-    const cards = [];
-    for (let r = w.low; r <= w.high; r++) cards.push(...takeN(m, r, 3));
-    const combo = { t: 'gangban', high: w.high, len: 2 };
-    push('gangban', cards, comboText(combo, level));
-    tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——钢板一次 6 张`);
+  /* 含 2 的连对：枚举层认 223344（2 最小）与 AA2233（A 作 1），
+   * 理牌层旧版 maxHigh=14 把这两种整组漏掉，会拆成三对散对。先抽 223344
+   * 留下大 A 对，再抽 AA2233。四连对只取其中三连、剩一对，规则不支持四连对整出。 */
+  if ([15, 3, 4].every(r => nAt(m, r) >= 2)) {
+    const cards = [15, 3, 4].flatMap(r => takeN(m, r, 2));
+    const combo = { t: 'liandui', high: 4, len: 3 };
+    push('liandui', cards, comboText(combo, level));
+    tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——连对一次 6 张，别拆开`);
+  }
+  if ([14, 15, 3].every(r => nAt(m, r) >= 2)) {
+    const cards = [14, 15, 3].flatMap(r => takeN(m, r, 2));
+    const combo = { t: 'liandui', high: 3, len: 3, lowAce: true };
+    push('liandui', cards, comboText(combo, level));
+    tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——最小连对，别拆开`);
   }
 
   // ⑦ 顺子：先找"全散张"的窗口（不拆对子/三张），找不到再退一步

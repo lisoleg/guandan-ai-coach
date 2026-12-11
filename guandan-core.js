@@ -431,8 +431,19 @@ export function estimateHands(hand, level) {
   else if (sj >= 2) { n++; sj -= 2; }
   else if (bj >= 2) { n++; bj -= 2; }
   n += sj + bj;
+  /* 炸弹与顺子争同一门牌：8888 + 7 9 10 J 若先把 8888 整炸拿走，
+   * 剩四张散牌估成 5 手；精确解是 7-8-9-10-J 顺子 + 三个8，只有 2 手。
+   * 所以某门第 4 张正卡在现成 5 连里时先不整炸，留给下面的 findRun 抽一张，
+   * 剩下三张照样按三张记一手——仍是合法分解，不会把估算压到精确解以下。 */
+  const runUsesRank = (r) => {
+    const ok = (rs) => rs.includes(r) && rs.every(x => cnt[x] >= (x === r ? 4 : 1));
+    for (let hi = 7; hi <= 14; hi++) if (ok([hi-4, hi-3, hi-2, hi-1, hi])) return true;
+    return ok([15, 3, 4, 5, 6]) || ok([14, 15, 3, 4, 5]);
+  };
   // 炸弹
-  for (let r = RANK_LOW; r <= RANK_HIGH; r++) while (cnt[r] >= 4) { cnt[r] -= 4; n++; }
+  for (let r = RANK_LOW; r <= RANK_HIGH; r++) {
+    while (cnt[r] >= 4 && !runUsesRank(r)) { cnt[r] -= 4; n++; }
+  }
 
   /* fix76（2026-12-09，I4 随机基准抓到的低估）：2 的编码是 rank 15，但**牌序上
    * 它比 3 还小**——旧版拿数值 r、r+1、r+2 当"连续"，于是 K-A-2 被判成三连对、
@@ -441,6 +452,9 @@ export function estimateHands(hand, level) {
   const ORD_RANKS = [15, ...Array.from({ length: 12 }, (_, i) => 3 + i)];   // 15(即2),3,4,...,14
   // 钢板：连续两个点数各有三张
   const takeGangban = () => {
+    /* 官方最小钢板 AAA222（A 作 1）：A=14、2=15 在牌序两端，线性窗口扫不到。
+     * 枚举层有这条特例，手数估算漏掉就会把一手钢板算成两手（A-2 是合法一手）。 */
+    if (cnt[14] >= 3 && cnt[15] >= 3) { cnt[14] -= 3; cnt[15] -= 3; n++; return true; }
     for (let i = 0; i + 1 < ORD_RANKS.length; i++) {
       const a = ORD_RANKS[i], b = ORD_RANKS[i + 1];
       if (cnt[a] >= 3 && cnt[b] >= 3) { cnt[a] -= 3; cnt[b] -= 3; n++; return true; }
@@ -449,6 +463,10 @@ export function estimateHands(hand, level) {
   };
   // 连对：连续三个点数各有对子
   const takeLiandui = () => {
+    /* 最小连对 AA2233（A 作 1）同样跨牌序两端；223344 已由下面的 ORD_RANKS 覆盖。 */
+    if (cnt[14] >= 2 && cnt[15] >= 2 && cnt[3] >= 2) {
+      cnt[14] -= 2; cnt[15] -= 2; cnt[3] -= 2; n++; return true;
+    }
     for (let i = 0; i + 2 < ORD_RANKS.length; i++) {
       const a = ORD_RANKS[i], b = ORD_RANKS[i + 1], c = ORD_RANKS[i + 2];
       if (cnt[a] >= 2 && cnt[b] >= 2 && cnt[c] >= 2) {
