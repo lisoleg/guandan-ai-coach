@@ -449,6 +449,11 @@ function sent(f, tr) {
       return `对手只剩一两张也别怕这张小单${rn(f.rank)}——他压上来，我手里的封顶单张正好压回去，最后一张跟着走完；先把封顶打掉才是真送`;
     case 'tinyPairKeep':
       return `桌上这个对${rn(f.rank)}是最小的对子——压住也守不住（下家随便一对就反压），为它拆自己的组不值`;
+    /* fix91（2026-12-13，用户六张截图） */
+    case 'lianduiRare':
+      return '三连对是少见的型——别的家很难正好凑出更大的三连对，整组走大概率直接拿牌权；不大的单张留着后面跟牌更省';
+    case 'levelTrio2Waste':
+      return '三个级牌是全场最大的三头，配还能把它补成 4 张炸——拿它凑三带二等于白拆一个炸，先出普通牌';
     default:
       return null;
   }
@@ -763,11 +768,22 @@ function nextLine(tr, cited = new Set()) {
     /* fix50-A（2026-11-27，用户"哪里有4个炸弹啊"）：炸弹数要交代口径——
      * 三张+级牌（癞子）凑的准炸和真炸（4 张同点）不是一回事，混在一起报
      * 总数玩家对不上账。准炸单列。 */
+    /* fix91（2026-12-13，用户"这里没有3个炸弹只有一个同花顺"/"这里有两个炸弹啊"）：
+     * 只报总数、玩家无法核对，任何口径漂移都变成"AI 在胡说"。改为从账本取
+     * **可打炸**并点名具体哪几门（天然/配补/准炸分开写）——玩家一眼能对上牌。 */
+    const led = tr.bombLedger;
     const qz = tr.quasiBombs ?? 0;
     const realN = tr.bombsLeft - qz;
-    /* fix59-1（img11）：同花顺也是炸弹，文案点明口径，别让玩家对着两手
-     * 同花顺数出"0 个炸弹"。 */
-    const bombTxt = `你手上还有 ${realN} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门"三张+级牌癞子"能凑准炸（按炸防，但没凑成前别当真炸用）` : draftText(tr)}`;
+    const ledSplit = led && led.playable
+      ? [`天然${led.natural}`, led.wildBuilt ? `配补${led.wildBuilt}` : '',
+        led.quasi ? `准炸${led.quasi}` : ''].filter(Boolean).join('、')
+      : '';
+    const ledNames = led && led.items.length
+      ? '：' + led.items.slice(0, 3).map(it => it.label).join('、') + (led.items.length > 3 ? '…' : '')
+      : '';
+    const bombTxt = led && led.playable
+      ? `你手上还有 ${led.playable} 个炸弹（${ledSplit}）${ledNames}`
+      : `你手上还有 ${Math.max(0, realN)} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门准炸` : draftText(tr)}`;
     /* fix81：原兜底文案永远写"留着是常规打法……该开就开"，在本手已经开炸、
      * 对手只剩 3 张的局面下自相矛盾——玩家读到最后的"留着"就以为 AI 没叫开炸。
      * 按局面分叉：① 本手已开炸 → 明确说"这一手就是开炸"；② 对手≤4张但本手

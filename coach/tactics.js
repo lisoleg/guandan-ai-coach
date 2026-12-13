@@ -40,6 +40,9 @@ const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.
  */
 export function handPower(hand, level) {
   const bombs = countBombs(hand, level);
+  /* fix91：报给玩家的炸弹数走**账本**（含配补、可打口径 + 点名哪几门）；
+   * bombs（天然）只用于牌力打分——分数口径不因"配可能补"而虚高。 */
+  const ledger = bombLedger(hand, level);
   // 大牌分级权重：王/级牌是真正的控场牌，A 单张只是中等牌力（一大堆 A 单张救不了散牌）
   let bigScore = 0, bigs = 0;
   for (const c of hand) {
@@ -178,14 +181,16 @@ export function handPower(hand, level) {
   const role = score >= 62 ? 'lead' : score >= 38 ? 'mid' : 'support';
   /* fix59-1b：thN 与 countBombs 同口径（naturalOnly 天然不共牌顺段）——
    * 避免"1 个炸弹（其中 2 条同花顺）"这种自相矛盾的文案。 */
-  const thN = tonghuaAssets(hand, level, { naturalOnly: true }).count;
-  const bombTxt = thN > 0 ? `${bombs} 个炸弹（其中 ${thN} 条同花顺）` : `${bombs} 个炸弹`;
+  /* 牌力/定位只报数 + 分解；具体哪几门留给提示条（620 字护栏下不能让
+   * 牌力文案吃掉玩家最想问的那条） */
+  const bombTxt = ledger.playable ? `${ledger.playable} 个炸弹${ledger.split}` : '手上暂无炸弹';
   return {
     score, role, bombs, bigs, wilds, hands, caps, loose, singles,
+    playableBombs: ledger.playable, bombLedger: ledger,
     text: role === 'lead'
-      ? `牌力 ${score} 分，属于强牌：有 ${bombTxt}、${bigs} 张强牌，${hands} 手能走完——这局你该主攻争头游`
+      ? `牌力 ${score} 分，属于强牌：${bombTxt}、${bigs} 张强牌，${hands} 手能走完——这局你该主攻争头游`
       : role === 'support'
-        ? `牌力 ${score} 分，属于弱牌：${hands} 手才能走完、散张有 ${singles} 张${bombs ? `（只有 ${bombTxt} 兜底）` : ''}——这局你该助攻，把牌权喂给对家`
+        ? `牌力 ${score} 分，属于弱牌：${hands} 手才能走完、散张有 ${singles} 张${ledger.playable ? `（只有 ${ledger.playable} 个炸弹兜底）` : ''}——这局你该助攻，把牌权喂给对家`
         : `牌力 ${score} 分，中牌：${hands} 手${singles ? `、散张 ${singles} 张` : ''}，先看牌局怎么走再定攻守`,
   };
 }
@@ -305,6 +310,166 @@ export function countBombs(hand, level, opts = {}) {
   return n;
 }
 
+/* ══════════════════════════════════════════════════════════════════
+ * fix91（2026-12-13，用户六张截图）：**炸弹账本 = 全项目唯一口径**
+ *
+ * 起因：同一手牌，牌力、定位、提示三处各算一次炸弹数，各用一套"算不算"的
+ * 规矩——玩家看到"3 个炸弹"实际只数得出 1 条同花顺，看到"1 个炸弹"手上
+ * 却摆着两条。根因不是某个函数算错，是**没有一个能报出"具体是哪几门"的账**：
+ * 只报总数时，任何一处口径漂移玩家都无法核对，我们也无法证伪。
+ *
+ * 口径（承 fix45-B2 / fix58-8 / fix59-1 / fix70，只补"配补"这一段）：
+ *   natural   天然成品：4 张同点、天然同花顺、四大天王
+ *   wildBuilt 逢人配补成的成品：配 + 4 连同花 → 同花顺（能打，算炸）
+ *   quasi     三张 + 空闲配，立刻能打的炸
+ *   draft     三张但配已被同花顺/别的准炸占住（只交代，不进手数账）
+ *   playable  = natural + wildBuilt + quasi —— 玩家手上真能打的炸门数
+ *
+ * 三条硬约束：
+ *   ① 同花顺占住的牌不得再算 4 张炸 / 三张坯子（fix45-B2、fix59-1）；
+ *   ② 三连对/钢板占住的牌不得再算"三张+配"坯子——对 7 在三连对 556677 里
+ *      时，7 不是准炸料；
+ *   ③ 配只有一张：先补同花顺，再补三张，剩下的才是 draft，同一张配不许
+ *      在两条账里各算一次。
+ * ══════════════════════════════════════════════════════════════════ */
+
+/** 三连对/钢板在手里占掉的牌（只用于扣减"三张坯子"料，不改手数账） */
+function pairRunUsage(cnt, level) {
+  const used = new Map();
+  const ords = [...cnt.keys()].sort((a, b) => orderOfRank(a, level) - orderOfRank(b, level));
+  const avail = (r) => (cnt.get(r) || 0) - (used.get(r) || 0);
+  for (let i = 0; i + 1 < ords.length; i++) {           // 钢板：连续两门各 3 张
+    const a = ords[i], b = ords[i + 1];
+    if (orderOfRank(b, level) !== orderOfRank(a, level) + 1) continue;
+    if (avail(a) >= 3 && avail(b) >= 3) {
+      used.set(a, (used.get(a) || 0) + 3);
+      used.set(b, (used.get(b) || 0) + 3);
+    }
+  }
+  for (let i = 0; i + 2 < ords.length; i++) {           // 三连对：连续三门各 2 张
+    const a = ords[i], b = ords[i + 1], c = ords[i + 2];
+    if (orderOfRank(b, level) !== orderOfRank(a, level) + 1
+      || orderOfRank(c, level) !== orderOfRank(b, level) + 1) continue;
+    if (avail(a) >= 2 && avail(b) >= 2 && avail(c) >= 2) {
+      for (const r of [a, b, c]) used.set(r, (used.get(r) || 0) + 2);
+    }
+  }
+  return used;
+}
+
+const SUIT_CN = ['♠', '♥', '♦', '♣'];
+const rankCn = (r) => RANK_NAME[r] ?? String(r);
+
+/**
+ * 炸弹账本：一次算清"能打几门炸、分别是哪几门"。
+ * @param {number[]} hand 我的手牌
+ * @param {number} level 级牌点数
+ * @returns {{playable:number, natural:number, wildBuilt:number, quasi:number,
+ *            draft:number, draftRanks:number[], items:Array, text:string, brief:string}}
+ */
+export function bombLedger(hand, level) {
+  const thAll = tonghuaAssets(hand, level);                        // 含配补（能打）
+  const thNat = tonghuaAssets(hand, level, { naturalOnly: true }); // 只数天然
+  const wildsAll = hand.filter(c => isWildCard(c, level)).length;
+
+  /* ① 天然部分按"天然同花顺占位"扣，再数 4 张同点——与 countBombs 同 packing，
+   * 这样两套实现永远同数（牌力打分那一路仍用 countBombs，不许打架）。 */
+  const usedNat = new Map(thNat.usedCnt);
+  const cntNat = new Map();
+  let jokers = 0;
+  for (const c of hand) {
+    if (isJoker(c)) { jokers++; continue; }
+    if (isWildCard(c, level)) continue;
+    const r = rankOf(c);
+    if ((usedNat.get(r) || 0) > 0) { usedNat.set(r, usedNat.get(r) - 1); continue; }
+    cntNat.set(r, (cntNat.get(r) || 0) + 1);
+  }
+  const quadRanks = [...cntNat.entries()].filter(([, k]) => k >= 4)
+    .map(([r]) => r).sort((a, b) => orderOfRank(b, level) - orderOfRank(a, level));
+  const saturn = jokers >= 4 ? 1 : 0;
+
+  /* 配补/坯子的料要按"含配 packing"扣，才不会被天然顺的牌重复计入 */
+  const used = new Map(thAll.usedCnt);
+  const cnt = new Map();
+  for (const c of hand) {
+    if (isJoker(c) || isWildCard(c, level)) continue;
+    const r = rankOf(c);
+    if ((used.get(r) || 0) > 0) { used.set(r, used.get(r) - 1); continue; }
+    cnt.set(r, (cnt.get(r) || 0) + 1);
+  }
+
+  /* ② 三连对/钢板占住的牌不算坯子料；③ 配先补同花顺，剩下才轮到三张 */
+  const grp = pairRunUsage(cnt, level);
+  let wildFree = Math.max(0, wildsAll - thAll.wildsUsed);
+  const quasiRanks = [];
+  const draftRanks = [];
+  const triples = [...cnt.entries()].filter(([, k]) => k === 3)
+    .map(([r]) => r).sort((a, b) => orderOfRank(b, level) - orderOfRank(a, level));
+  for (const r of triples) {
+    if ((grp.get(r) || 0) > 0) continue;
+    if (wildFree > 0) { quasiRanks.push(r); wildFree -= 1; }
+    else draftRanks.push(r);
+  }
+
+  const items = [];
+  /* 天然同花顺按天然 packing 列名；配补的只取 thAll 里 wild>0 的那几条 */
+  for (const it of (thNat.items || [])) {
+    items.push({ kind: 'tonghua', suit: it.suit, low: it.low, high: it.high, wild: 0 });
+  }
+  /* 配补同花顺的花色：取该点数段里天然牌最多的那门（同花顺必须同一门） */
+  const suitOfRange = (low, high) => {
+    const tally = [0, 0, 0, 0];
+    for (const c of hand) {
+      if (isJoker(c) || isWildCard(c, level)) continue;
+      const r = rankOf(c);
+      if (r >= low && r <= high) tally[suitOf(c)] += 1;
+    }
+    let best = -1, bestN = 0;
+    for (let i = 0; i < 4; i++) if (tally[i] > bestN) { bestN = tally[i]; best = i; }
+    return best;
+  };
+  for (const it of (thAll.items || [])) {
+    if (!it.wild) continue;                               // 天然那几条已经列过
+    items.push({
+      kind: 'tonghua',
+      suit: it.suit >= 0 ? it.suit : suitOfRange(it.low, it.high),
+      low: it.low, high: it.high, wild: 1,
+    });
+  }
+  for (const r of quadRanks) items.push({ kind: 'bomb', rank: r, len: cnt.get(r) });
+  if (saturn) items.push({ kind: 'saturn' });
+  for (const r of quasiRanks) items.push({ kind: 'quasi', rank: r });
+
+  const naturalTonghua = (thNat.items || []).length || thNat.count;
+  const natural = naturalTonghua + quadRanks.length + saturn;
+  const wildBuilt = (thAll.items || []).filter(it => it.wild).length;
+  const quasi = quasiRanks.length;
+  const playable = natural + wildBuilt + quasi;
+
+  const label = (it) => (it.kind === 'saturn' ? '四大天王'
+    : it.kind === 'quasi' ? `三张${rankCn(it.rank)}+配`
+      : it.kind === 'bomb' ? `${it.len ?? 4}张${rankCn(it.rank)}`
+        : `${SUIT_CN[it.suit] ?? ''}${rankCn(it.low)}-${rankCn(it.high)}同花顺${it.wild ? '(配)' : ''}`);
+  const list = items.map(it => ({ ...it, label: label(it) }));
+
+  /* 只报总数正是这一轮错图的根源——必须点名具体哪几门（最多列 3 条） */
+  const named = list.slice(0, 3).map(it => it.label).join('、');
+  const more = list.length > 3 ? ` 等 ${list.length} 门` : '';
+  const parts = [`天然${natural}`];
+  if (wildBuilt) parts.push(`配补${wildBuilt}`);
+  if (quasi) parts.push(`准炸${quasi}`);
+  const split = parts.length > 1 ? `（${parts.join('/')}）` : '';
+  const text = playable ? `可打炸弹 ${playable} 个${split}：${named}${more}` : '';
+  const brief = playable
+    ? `${playable} 个炸弹${split}：${list.slice(0, 2).map(it => it.label).join('、')}${list.length > 2 ? '…' : ''}`
+    : '';
+  return {
+    playable, natural, wildBuilt, quasi,
+    draft: draftRanks.length, draftRanks, quadRanks, saturn, naturalTonghua,
+    split, items: list, text, brief,
+  };
+}
+
 /* fix59-1：不共牌的同花顺资产盘点。返回 { count, usedCnt, wildsUsed }——
  * count = 成品同花顺条数（天然长顺 floor(L/5) 条 + 余张配癞子补成的条数）；
  * usedCnt = 被同花顺占住的"点数→张数"（这些牌不能再拿去组炸/准炸）；
@@ -326,8 +491,9 @@ export function tonghuaAssets(hand, level, opts = {}) {
   const usedCnt = new Map();                       // 点数→占了几张（低段优先）
   const markUsed = (r, k = 1) => usedCnt.set(r, (usedCnt.get(r) || 0) + k);
   let count = 0;
+  const items = [];                                // fix91：每条同花顺的段（供炸弹账本列名）
   const rems = [];                                 // 各极大顺段的余张（可配癞子补顺）
-  for (const set of bySuit.values()) {
+  for (const [suitKey, set] of bySuit.entries()) {
     const ranks = [...set].sort((a, b) => a - b);
     let i = 0;
     while (i < ranks.length) {
@@ -337,6 +503,9 @@ export function tonghuaAssets(hand, level, opts = {}) {
       const base = Math.floor(L / 5);
       count += base;
       for (let k = 0; k < base * 5; k++) markUsed(ranks[i + k]);
+      for (let b = 0; b < base; b++) {
+        items.push({ suit: suitKey, low: ranks[i + b * 5], high: ranks[i + b * 5 + 4], wild: 0 });
+      }
       const rem = L - base * 5;
       if (rem > 0) rems.push({ rem, hi: ranks[j] });
       i = j + 1;
@@ -353,10 +522,11 @@ export function tonghuaAssets(hand, level, opts = {}) {
         count++;
         wildsUsed += need;
         for (let k = 0; k < rem; k++) markUsed(hi - k);   // 高段余张全部占用
+        items.push({ suit: -1, low: hi - 4, high: hi, wild: need });
       }
     }
   }
-  return { count, usedCnt, wildsUsed };
+  return { count, usedCnt, wildsUsed, items };
 }
 
 /** 封顶牌：大王、双王、A、级牌对子这类"同型最大"的牌 */
@@ -554,7 +724,9 @@ export function decideRoles({ myPower, partnerPower = null, myLeft = 27, partner
     return { mine: 'lead', iShouldLead: true,
       /* fix49-E：牌力文本要把炸弹数说满——0 个也明说（用户："一个炸弹都没有，
        * 牌力100分？不可理喻！"——有炸没炸是判断可信度的第一眼）。 */
-      text: `你牌力 ${myScore} 分、${myPower.hands} 手能走完、${myPower.bombs ? `${myPower.bombs} 个炸弹` : '手上暂无炸弹'}——这局你该主攻争头游，别为了给对家让牌把自己拖慢` };
+      /* fix91：这里以前写 `${myPower.bombs} 个炸弹`（天然口径）——同一手牌
+       * 可能上面牌力说 2 门、这里说 1 门（用户截图"这里有两个炸弹啊"）。 */
+      text: `你牌力 ${myScore} 分、${myPower.hands} 手能走完、${myPower.playableBombs ? `${myPower.playableBombs} 个炸弹${myPower.bombLedger?.split ?? ''}` : '手上暂无炸弹'}——这局你该主攻争头游，别为了给对家让牌把自己拖慢` };
   }
   if (myScore <= supBar) {
     return { mine: 'support', iShouldLead: false,

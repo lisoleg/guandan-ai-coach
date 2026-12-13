@@ -17,7 +17,7 @@ import { readPartner, buildWindow, shouldYield, shapeCn } from '../guandan-partn
 import { brokeWhat, structuralHit } from './hand-view.js';
 import { arrangeHand } from './arrange.js';
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './protect.js';
-import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets } from './tactics.js';
+import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger } from './tactics.js';
 import { outsideCount } from './tracker.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
@@ -1020,6 +1020,21 @@ export function advise(ctx) {
       add('multiBombSplit', -220);
       why.push(`这一手要同时动 ${touchBombs} 个炸弹才换来${gain > 0 ? '少一手' : '一点手数都不赚'}——炸弹一拆就没有了，剩下的牌更烂更难走，不值`);
       facts.push({ k: 'multiBombSplit', n: touchBombs, gain });
+    }
+    /* fix91（2026-12-13，用户"这样走太可惜，2是级牌而且损失一个炸弹，
+     * 可以考虑出单J就行"）：级牌三张是全场最大的三头（压 A），而"三个级牌
+     * + 逢人配"本身就是一门 4 张炸。拿它们去凑三带二＝把一个炸拆成一手
+     * 普通牌，只赚一手手数——除出完就上岸、对手 ≤4 张要顶，一律不值得。
+     * touchBombs 的门槛是 ≥2 门，这里动的是 1 门但值一个"压过一切普通三头"
+     * 的封顶三张，属于资产级成本，按既有铁律走剪枝而不是软罚。 */
+    if (p.t === 'trio2' && p.trio === lv && !winsNow && liveOppMin() > 4
+        && !p.cards.some(c => isWildCard(c, lv))
+        && myHand.some(c => isWildCard(c, lv))
+        && (rankNatCnt.get(lv) || 0) >= 3 && !wildLockedByTonghua(myHand, lv)) {
+      add('misc', -(200));
+      keep = false;
+      why.push(`三个级牌是全场最大的三头，配还能把它补成 4 张炸——拿它去凑三带二等于白拆一个炸，太可惜；要走就先出普通牌`);
+      facts.push({ k: 'levelTrio2Waste' });
     }
 
     /* 硬牌红线（v0.14，直接回答"为了减少手数拆同花顺和炸弹"）：
@@ -2561,6 +2576,15 @@ export function advise(ctx) {
       why.push('钢板是全场最罕见的型——别的家很难正好压住，整组走大概率直接拿牌权');
       facts.push({ k: 'gangbanRare' });
     }
+    /* fix91（2026-12-13，用户"这里应该考虑出 556677；单牌J不小有机会走，
+     * 但三连对大家都不见得有，不见得好走"）：三连对与钢板同理——外面要
+     * 正好凑出更大的三连对才能压，罕见型领出大概率直接拿牌权；而"不小"
+     * 的单张（J 以上）留着后面跟牌走更省。 */
+    if (p.t === 'liandui') {
+      add('misc', 10);
+      why.push('三连对是少见的型——别的家很难正好有更大的三连对，整组走大概率拿牌权；不大的单张留着后面跟牌更省');
+      facts.push({ k: 'lianduiRare' });
+    }
 
     /* fix58-9b（2026-12-01，S6 实测"跟单A 推了同花顺→7（s=179）而级牌单张
      * 被罚 -596"）：跟单张时，桌上就是一手单牌——有普通单张能压住（手数
@@ -2686,12 +2710,16 @@ export function advise(ctx) {
     /* B 拆大对出单（img5）：留对 K 比剩单 K 有价值——对子能压对子、也能整组走；
      *   拆开手数还没减就是净亏。 */
     /* fix54-C 豁免：拆对王出一张王上去没人接得住＝必拿牌权，不算"拆大对"。 */
+    /* fix91（2026-12-13，用户"这里拆双K没必要，手数没减，拿不到牌权，
+     * 还不如等对子"）：门槛从"手数没减（after≥before）"收紧到"只赚 1 手"——
+     * 一对 K/A 本身就是一手稳牌权（压对子、整组走都行），拆成单张换回来的
+     * 一手多半被反压（nb≥1）就不成立。赚 2 手以上才值得拆大对。 */
     if (p.t === 'single' && st.kind === 'pair' && !winsNow
         && (st.group || []).length >= 2 && !(st.group || []).some(isJoker)
         && orderOfRank(rankOf(st.group[0]), lv) >= 13
-        && after >= before && liveOppMin() > 5) {
+        && after + 1 >= before && liveOppMin() > 5) {
       add('misc', -(180)); keep = false;
-      why.push(`这张单${rn(rankOf(st.group[0]), lv)}是从现成对子里拆出来的——出完手数没减（${before}→${after}），对子拆开只剩一张单牌；对${rn(rankOf(st.group[0]), lv)}留着能压对子、也能整组走，比单张值钱，这手先不拆`);
+      why.push(`这张单${rn(rankOf(st.group[0]), lv)}是从现成对子里拆出来的——出完手数只从 ${before} 压到 ${after}，对子拆开只剩一张单牌；对${rn(rankOf(st.group[0]), lv)}留着能压对子、也能整组走，比单张值钱，这手先不拆`);
       facts.push({ k: 'keepBigPair', rank: rankOf(st.group[0]) });
     }
     /* C 手数不降反升还拆结构（img7）：有手数不涨的合法方案时，不为"先拿牌权"
@@ -2980,43 +3008,15 @@ export function advise(ctx) {
   let bombsQuasi = 0;   // fix50-A：三张+癞子的准炸门数（真炸之外单列，供文案交代口径）
   let bombsDraft = 0;   // fix70：配被同花顺占住、暂时凑不成的准炸坯子门数
   let bombsDraftRanks = [];
-  const bombsLeft = (() => {
-    /* fix59-1（2026-12-01，img11"手上是2个同花顺啊——怎么是0个炸弹"）：
-     * 真炸口径对齐 tactics.countBombs 的"不共牌成品"语义——同花顺（天然长顺
-     * + 癞子补的不共牌成品）都算真炸；同花顺占住的牌不再拿去凑 4 张炸/准炸；
-     * 准炸（三张+癞子）只在补顺没用掉的癞子里找。 */
-    const th = tonghuaAssets(myHand, lv);
-    const used = new Map(th.usedCnt);
-    const cnt = new Map();
-    let jokers = 0, wildsFree = 0;
-    for (const c of myHand) {
-      if (isJoker(c)) { jokers++; continue; }
-      if (isWildCard(c, lv)) { wildsFree++; continue; }
-      const r = rankOf(c);
-      if ((used.get(r) || 0) > 0) { used.set(r, used.get(r) - 1); continue; }
-      cnt.set(r, (cnt.get(r) || 0) + 1);
-    }
-    wildsFree = Math.max(0, wildsFree - th.wildsUsed);
-    const wildsAll = myHand.filter(c => isWildCard(c, lv)).length;   // fix70：手里真有配才谈"坯子"
-    let n = th.count, quasiN = 0, usedWild = 0;
-    /* fix70（2026-12-06，用户"这是两个炸弹和一个准炸弹啊"）：三张+配的坯子
-     * 即使配被同花顺占住，也要单独报出来——玩家手上明明数得出 3 门，提示只
-     * 说 2 门就是漏账。准炸（能立刻凑成的）走 quasiN 计入炸弹数；配不够用
-     * 的坯子走 quasiDraft，只交代口径、不并进 bombsLeft（手数账不能虚高）。 */
-    const draftRanks = [];
-    for (const [r, k] of cnt) {
-      if (k >= 4) n++;
-      else if (k === 3) {
-        if (usedWild < wildsFree) { quasiN++; usedWild++; }
-        else draftRanks.push(r);
-      }
-    }
-    if (jokers >= 4) n++;
-    bombsQuasi = quasiN;
-    bombsDraft = wildsAll > 0 ? draftRanks.length : 0;   // 手里没配就不存在"三张+配"坯子
-    bombsDraftRanks = wildsAll > 0 ? draftRanks.sort((a, b) => orderOfRank(b, lv) - orderOfRank(a, lv)) : [];
-    return n + quasiN;
-  })();
+  /* fix91（2026-12-13）：这里原来是第二套炸弹实现（自己数同花顺/4张炸/准炸），
+   * 与 tactics.countBombs、handPower、explain 三处各算一套——用户两张截图
+   * "这里没有3个炸弹只有一个同花顺"/"这里有两个炸弹啊"就是口径漂移的产物。
+   * 现在全项目只有 tactics.bombLedger 一处算账，这里直接取账本。 */
+  const myBombs = bombLedger(myHand, lv);
+  const bombsLeft = myBombs.playable;
+  bombsQuasi = myBombs.quasi;
+  bombsDraft = myBombs.draft;
+  bombsDraftRanks = myBombs.draftRanks;
   const deadList = deadRanks(seen, myHand);
   const deadText = deadList.length
     ? `${deadList.slice(0, 4).map(r => rn(r, lv)).join('、')} 已经出完，这几门不用再防`
@@ -3312,7 +3312,7 @@ export function advise(ctx) {
       recapAfter: o.combo ? recapAsset(myHand.filter(c => !o.combo.cards.includes(c)), lv) : null,
       quasiBombs: bombsQuasi,
       quasiDraft: bombsDraft, quasiDraftRanks: bombsDraftRanks,   // fix70：配被占的准炸坯子
-      deadText, bombsLeft, jokersOut, levelOut, acesOut, guessText, partnerBigOut,
+      deadText, bombsLeft, bombLedger: myBombs, jokersOut, levelOut, acesOut, guessText, partnerBigOut,
       /* fix53：外面的王出完而我手里还有王时，①行要点明"手里这张是最后一张" */
       mineJokers: myHand.filter(isJoker).length,
       headline: o.headline || '', passHeadline: o.passHeadline || '', passNext: o.passNext,

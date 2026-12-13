@@ -60,11 +60,15 @@ check('S2 无配时不出现"准炸坯子"', () => {
 
 console.log('S3 源码闸门');
 check('S3a brain.js 有 wildsAll 闸门', () => {
-  const s = src('../coach/brain.js');
-  if (!/wildsAll = myHand\.filter\(c => isWildCard\(c, lv\)\)\.length/.test(s))
+  /* fix91：实现从 brain 的私有 IIFE 收到 tactics.bombLedger（全项目唯一口径），
+   * 断言改为锁账本里的"有配才谈坯子"语义，不锁旧变量名。 */
+  const s = src('../coach/tactics.js');
+  if (!/const wildsAll = hand\.filter\(c => isWildCard\(c, level\)\)\.length/.test(s))
     throw new Error('缺 wildsAll 判定');
-  if (!/bombsDraft = wildsAll > 0 \? draftRanks\.length : 0/.test(s))
-    throw new Error('bombsDraft 没按 wildsAll 收口');
+  if (!/let wildFree = Math\.max\(0, wildsAll - thAll\.wildsUsed\)/.test(s))
+    throw new Error('wildFree 没扣掉同花顺用掉的配');
+  if (!/if \(wildFree > 0\) \{ quasiRanks\.push\(r\); wildFree -= 1; \}/.test(s))
+    throw new Error('三张没按"配够才算准炸"分流');
 });
 check('S3b brain.js 把 quasiDraft 传给 explain', () => {
   const s = src('../coach/brain.js');
@@ -77,8 +81,12 @@ check('S3c explain.js 两条炸弹盘点都走 draftText', () => {
   if (n < 2) throw new Error(`只有 ${n} 处用了 draftText（nextLine 与备选账都要）`);
 });
 check('S3d 坯子不并进 bombsLeft（手数账不能虚高）', () => {
-  const s = src('../coach/brain.js');
-  if (!/return n \+ quasiN;/.test(s)) throw new Error('bombsLeft 混入了 draft');
+  const s = src('../coach/tactics.js');
+  if (!/const playable = natural \+ wildBuilt \+ quasi;/.test(s))
+    throw new Error('playable 没按 natural+wildBuilt+quasi 求和');
+  if (/playable = .*draft/.test(s)) throw new Error('playable 混入了 draft（手数账会虚高）');
+  const b = src('../coach/brain.js');
+  if (!/const bombsLeft = myBombs\.playable;/.test(b)) throw new Error('brain 没直接取账本 playable');
 });
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
