@@ -126,8 +126,8 @@ export function solveEndgame(pos, level, opts = {}) {
     if (seen.has(k)) return; seen.add(k);
     /* fix79：跟牌候选统一走 legalPlays。旧版手工拼装时 bomb/tonghua/saturn
      * 三路没有过 canBeat——桌面是同花顺时 4 张炸也会被当成"能压"打出去，
-     * 残局必胜搜索因此高估；同时漏了三带二压纯三张（fix51-J）。legalPlays
-     * 一处覆盖：同型跟法 + 跨型硬牌 + 三带二压三张 + canBeat 过滤 + 去重。 */
+     * 残局必胜搜索因此高估。legalPlays 一处覆盖：同型跟法 + 跨型硬牌 +
+     * canBeat 过滤 + 去重。（fix88：三带二与三张互不相压，不再有跨型补候选。） */
     const moves = last ? legalPlays(hand, last, level) : enumerateCombos(hand, null, level);
     const sorted = moves.slice().sort((x, y) => x.cards.length - y.cards.length);
     for (const mv of sorted) {

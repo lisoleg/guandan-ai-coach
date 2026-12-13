@@ -45,20 +45,22 @@ const hand1 = [
   mk(6, 1), mk(6, 2),                                    // 对6
   mk(3, 1), mk(9, 3),                                    // 散3 散9
 ];
-const lastTrioK = { t: 'trio', rank: 13, trio: 13, cards: [mk(13, 0), mk(13, 1), mk(13, 2)] };
+const lastTrioK = { t: 'triple', rank: 13, trio: 13, cards: [mk(13, 0), mk(13, 1), mk(13, 2)] };
 {
   const r = advise1({ hand: hand1, last: lastTrioK, counts: { 0: 25, 1: 20, 2: 22, 3: 25 } });
-  check('S1（img1）拆结构凑三带二、但剩下对K 能收 → 出三带二，不判"不要"', () => {
-    const c = chosen();
-    if (!c) throw new Error('被判"不要"了——用户口径是这手可以出');
-    if (c.p.t !== 'trio2') throw new Error(`首选 ${comboText(c.p, LV)}，应是三带二`);
-    if (c.payback == null) throw new Error('扣住的硬对没被识别（payback 为空）');
+  /* fix88（2026-12-13 用户"三带二压三张不允许啊"）：本场景桌面三个K，
+   * 手里没有更大的三张，三带二又不允许跟三张——旧断言"出三带二"作废。
+   * 唯一能跟的是 ♣4-8 同花顺，用它跟小牌不划算，正确答案是劝不要。 */
+  check('S1（img1）跟三个K：三带二不合法 → 劝不要（同花顺留着）', () => {
+    const c = r.combo;
+    if (c && c.t === 'trio2') throw new Error(`三带二不能跟三张，仍出 ${comboText(c, LV)}`);
+    if (c) throw new Error(`同花顺跟小牌不划算，应劝不要（实际 ${comboText(c, LV)}）`);
   });
-  check('S1b 提示里要把"剩下的对子能收"这笔账写出来', () => {
+  check('S1b 提示要讲清"炸/同花顺留着"，且不许出现非法三带二跟法', () => {
     const t = story(r);
-    if (!/对K/.test(t)) throw new Error(`没提对K：${t.slice(-160)}`);
-    if (!/赚回来|收回来|拿回牌权/.test(t)) throw new Error(`没交代这几手怎么赚回来：${t.slice(-160)}`);
-    if (/仍推荐它/.test(t)) throw new Error('还在用"仍推荐它"这种自相矛盾的话术');
+    if (/三个Q带对K|QQQ带对K|三个Q\s*带\s*对K/.test(t))
+      throw new Error(`文案把非法三带二当跟法：${t.slice(-160)}`);
+    if (!/炸|同花顺/.test(t)) throw new Error(`没讲清手里的硬牌为什么留着：${t.slice(-160)}`);
   });
 }
 

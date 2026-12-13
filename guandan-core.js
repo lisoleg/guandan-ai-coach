@@ -104,13 +104,14 @@ export function canBeat(a, b, level) {
    * 只比 high/len，于是"顺子 10→A(high=14)"能把"三连对 456(high=6)"压掉，
    * 反向却因为 liandui 的 len 检查返回 false——同一对牌型两个方向结论矛盾。
    * canBeat 不只在出牌校验里用，unseenBeaterCount / AI 评估也用它算"外面能压几张"，
-   * 这个不对称会把压制门数算错。唯一例外是三带二压纯三张（fix51-J，官方规则），
-   * 由 case 'trio2' 单独放行；炸/同花顺/天王是跨型牌，tier 比较已处理。 */
-  /* fix87（2026-12-13）：三张的真实牌型名是 'triple'（enumerateCombos/comboText
-   * 全用这个）。旧代码例外只写 b.t === 'trio'——那是手搓测试对象的假名字，
-   * 真实牌局里永远不匹配 → 三带二压三张这条官方规则从 fix51-J 起就从未生效。
-   * 两种名字都放行：兼容历史手搓探针，真实牌型走 'triple'。 */
-  if (tierOf(a) === 0 && a.t !== b.t && !(a.t === 'trio2' && (b.t === 'trio' || b.t === 'triple'))) return false;
+   * 这个不对称会把压制门数算错。普通牌型之间一律不能跨型压（fix88：三带二压三张
+   * 的旧例外已撤回）；炸/同花顺/天王是跨型牌，tier 比较已处理。 */
+  /* fix88（2026-12-13，用户"三带二压三张不允许啊"）：撤回 fix51-J/fix87 的
+   * "三带二压三张"例外——那条规则本身不存在。江苏省掼蛋竞赛规则原文：
+   * "单张、对子、三连对、三同张、二连三、三带二、顺子，同牌型比较牌点大小，
+   *  牌型之间不能压牌。三带二仅比较三同张牌点大小。"
+   * 三带二与三张是两种独立牌型，互不相压；fix87 把这条例外"修活"反而是错上加错。 */
+  if (tierOf(a) === 0 && a.t !== b.t) return false;
   switch (a.t) {
     case 'saturn': return false;              // 同级天王不存在
     case 'bomb':
@@ -119,13 +120,10 @@ export function canBeat(a, b, level) {
     case 'tonghua':
       return a.high > b.high;                  // 同花顺不比花色，只比点
     case 'trio2': {
-      /* fix51-J（2026-11-28，用户截图"可以考虑出KKK啊"——三带二从未能压纯三张）：
-       * 旧写法 orderOfRank(b.trio) 在桌面是纯三张（t==='trio'，无 .trio 字段）
-       * 时拿到 undefined → NaN 比较 → false——三带二永远压不了三张，
-       * "KKK带对3 跟三个10"这类整组跟法从枚举起就被过滤掉了。
-       * 规则（官方掼蛋）：三带二可以压三张；纯三张压不了三带二。 */
-      const bTrio = b.t === 'trio2' ? b.trio : b.rank;
-      return orderOfRank(a.trio, level) > orderOfRank(bTrio, level);
+      /* fix88：三带二只能压三带二，且只比三头点数（带的对子不参与比较）。
+       * 旧 fix51-J 注释声称"三带二可以压三张"，与江苏省竞赛规则原文相反，
+       * 已按用户口径撤回（上方 tier=0 同型约束统一拦截跨型）。 */
+      return orderOfRank(a.trio, level) > orderOfRank(b.trio ?? b.rank, level);
     }
     case 'shunzi': case 'liandui': case 'gangban':
       // 连对/钢板必须连数相同才能互压（规则：牌型相同、总张数相同才可比大小）
@@ -386,12 +384,8 @@ export function legalPlays(hand, last, level) {
   if (!last) return enumerateCombos(hand, null, level);
   // 同型候选 + 上一层级候选（炸弹/同花顺/天王可跨型压普通牌型）
   const res = enumerateCombos(hand, last.t, level);
-  /* fix51-J（2026-11-28）：三带二可以压三张（官方规则）——桌面是纯三张时
-   * 也要枚举三带二候选（旧代码只枚举同型，KKK带对3 跟三个10 这类整组
-   * 跟法从未进过候选池）。反向（三张压三带二）不合法，canBeat 已挡。 */
-  /* fix87：真实三张牌型名是 'triple'，旧写 'trio' 从不匹配——三带二整组跟三张
-   * 的候选从未进过合法跟牌池。两名兼容，真实牌局靠 'triple' 生效。 */
-  if (last.t === 'trio' || last.t === 'triple') res.push(...enumerateCombos(hand, 'trio2', level));
+  /* fix88：删掉"桌面三张时补三带二候选"——三张与三带二不同牌型、互不相压，
+   * 旧 fix51-J 的补候选是错的（fix87 还把它修成真实牌型名生效，错上加错）。 */
   const lt = tierOf(last);
   if (lt < 3) res.push(...enumerateCombos(hand, 'tonghua', level));  // 同花顺压 4/5 炸以下
   if (lt < 4) res.push(...enumerateCombos(hand, 'bomb', level));     // 炸弹压一切普通牌型与同花顺

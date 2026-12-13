@@ -26,7 +26,8 @@ const check = (name, fn) => {
 
 console.log('probe-v83');
 
-/* ── 场景：桌面三个8，手里 999 可配不同对子 ── */
+/* ── 场景：桌面 888带对5（同型三带二），手里 999 可配不同对子 ──
+ * fix88 后三带二不能跟三张，只能用同型三带二验证"带牌不参与比较"的罚分口径。 */
 const H = [
   mk(9,0),mk(9,1),mk(9,2),          // 999
   mk(13,0),mk(13,1),                // 对K
@@ -34,7 +35,7 @@ const H = [
   mk(3,0),mk(3,1),                  // 对3
   mk(4,0),mk(5,0),mk(6,0),mk(7,0),
 ];
-const last = { t:'trio', rank:8, cards:[mk(8,0),mk(8,1),mk(8,2)] };
+const last = { t:'trio2', trio:8, pair:5, cards:[mk(8,0),mk(8,1),mk(8,2),mk(5,1),mk(5,2)] };
 B.advise({
   myHand:H, mySeat:0, last, lastPlayer:1, partnerSeat:2, level:LV,
   counts:[14,10,11,11], totalLeft:46, log:createMatchLog(0,LV),
@@ -53,7 +54,7 @@ check('S1 同为三头9、带牌不同的候选，「刚够压」扣分之一致
   if (pa !== pb) throw new Error(`带对10 misc=${pa}、带对3 misc=${pb}——刚够压仍按带牌扣分`);
 });
 
-check('S2 三带二跟三张不做「刚够压」扣分（交给被压门数/三头优先规则）', () => {
+check('S2 三带二跟同型三带二不做「刚够压」扣分（交给被压门数/三头优先规则）', () => {
   const n9 = byName('三个9带对K'), n10 = byName('三个10带对K');
   if (!n9 || !n10) throw new Error('缺 999KK / 101010KK 候选');
   /* 三带二不做刚够压 penalty：两者分数只由其他合法项决定，不该因 999 更接近

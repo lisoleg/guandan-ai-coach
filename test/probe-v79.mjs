@@ -1,7 +1,7 @@
 /* probe-v79.mjs — fix79：canBeat 普通牌型缺"同型才可压"约束
  * 旧版进入 switch 后只比 high/len：顺子 10→A(high=14) 能压三连对 456(high=6)，
  * 反向却因 liandui 的 len 检查返回 false。canBeat 同时被"外面能压几张"调用，
- * 不对称会把压制门数算错。唯一合法跨型是三带二压三张（fix51-J）。
+ * 不对称会把压制门数算错。普通牌型之间一律不能跨型压（fix88 后三带二与三张互不相压）。
  */
 import { canBeat, legalPlays, enumerateCombos, mkCard, comboText } from '../guandan-core.js';
 import { solveEndgame } from '../guandan-teach.js';
@@ -41,21 +41,20 @@ check('S4 同型顺子仍按大小压（10JQKA > 34567）', () => {
   if (!canBeat(shunziA, shunzi7, LV)) throw new Error('同型顺子比较被破坏');
   if (canBeat(shunzi7, shunziA, LV)) throw new Error('小顺子压了大顺子');
 });
-check('S5 三带二压纯三张仍合法（fix51-J 回归；fix87 补真实牌型名）', () => {
-  if (!canBeat(trio2K, trio10, LV)) throw new Error('三带二压不了三张');
-  if (canBeat(trio10, trio2K, LV)) throw new Error('三张反过来压了三带二');
-  /* fix87：上面手搓对象用假名 'trio' 让这条锁多年假绿——真实枚举牌型是
-   * 'triple'，旧 canBeat/legalPlays 只认 'trio'，官方规则在实战中从未生效。
-   * 这里补真实牌型的对称性与候选锁，杜绝"测试喂假数据"。 */
+check('S5 三带二与三张互不相压（fix88 撤回 fix51-J/fix87 的错误例外）', () => {
+  if (canBeat(trio2K, trio10, LV)) throw new Error('三带二竟压了三张（fix88 后不允许）');
+  if (canBeat(trio10, trio2K, LV)) throw new Error('三张竟压了三带二');
+  /* fix88：真实牌型名是 'triple'。三带二/三张是两种独立牌型，
+   * 江苏省竞赛规则"牌型之间不能压牌"，两个方向都必须 false。 */
   const H = [mk(9,0),mk(9,1),mk(9,2),mk(5,0),mk(5,1)];
   const realTrio2 = enumerateCombos(H, 'trio2', LV)[0];
   const realTriple = enumerateCombos([mk(8,0),mk(8,1),mk(8,2)], 'triple', LV)[0];
   if (!realTrio2 || !realTriple) throw new Error('真实牌型枚举失败');
   if (realTriple.t !== 'triple') throw new Error(`真实三张牌型名=${realTriple.t}，预期 triple`);
-  if (!canBeat(realTrio2, realTriple, LV)) throw new Error('真实牌型：三带二压不了三张');
-  if (canBeat(realTriple, realTrio2, LV)) throw new Error('真实牌型：三张反压了三带二');
+  if (canBeat(realTrio2, realTriple, LV)) throw new Error('真实牌型：三带二压了三张');
+  if (canBeat(realTriple, realTrio2, LV)) throw new Error('真实牌型：三张压了三带二');
   const plays = legalPlays(H, realTriple, LV);
-  if (!plays.some(c => c.t === 'trio2')) throw new Error('legalPlays 没补三带二整组跟法候选');
+  if (plays.some(c => c.t === 'trio2')) throw new Error('legalPlays 仍补三带二整组候选');
 });
 check('S6 炸/同花顺跨型压制不受影响', () => {
   if (!canBeat(bomb4, shunziA, LV)) throw new Error('4张炸压不了顺子');

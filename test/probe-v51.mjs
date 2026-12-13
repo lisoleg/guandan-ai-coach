@@ -63,7 +63,7 @@ console.log('S1 跟三10：KKK+33 整组该出');
   const g = newGame();
   const pool = fillPool([...HAND, ...lead]);
   g.hands = [HAND, pool.splice(0, 27), pool.splice(0, 27), [lead[0], ...pool.splice(0, 24)]];
-  g.last = { t: 'trio', rank: 10, cards: lead };
+  g.last = { t: 'triple', rank: 10, cards: lead };
   g.lastPlayer = 3;
   g.turn = 0;
   const r = advise({ myHand: HAND, mySeat: 0, last: g.last, lastPlayer: 3, partnerSeat: 2,
@@ -73,14 +73,17 @@ console.log('S1 跟三10：KKK+33 整组该出');
   const d = __dbg.last;
   const kCand = d?.scored?.find(x => x.p.t === 'trio2' && x.p.trio === 13);
   console.log('  KKK带对3 候选:', kCand ? `s=${kCand.s} keep=${kCand.keep} after=${kCand.after} facts=${JSON.stringify((kCand.facts||[]).map(f=>f.k))}` : '(不在 scored)');
-  if (r.combo && r.combo.t === 'trio2' && r.combo.trio === 13) {
-    assert(true, '出了 KKK 带对3 整组跟三10');
+  /* fix88（2026-12-13 用户"三带二压三张不允许啊"）：撤回 fix51 的这条锁。
+   * 三带二与三张是两种独立牌型、互不相压，KKK带对3 跟三个10 不是合法跟法。
+   * 现在唯一能跟的是炸/同花顺（KKKK、6666、♣7-J 同花顺），跟小牌不划算就劝不要。 */
+  if (r.combo && r.combo.t === 'trio2') {
+    assert(false, `三带二不能跟三张，仍推荐 ${comboText(r.combo, g.level)}`);
   } else if (!r.combo) {
-    const story = (r.story || []).join('');
-    assert(story.includes('KKK') || story.includes('三个K'),
-      '劝不要时必须把"KKK带对3"这条拆炸跟法讲出来（为什么不出）');
+    assert(!/KKK\s*带\s*对\s*3|三个K带对/.test((r.story || []).join('')),
+      '劝不要时不能把非法的"KKK带对3"当跟法讲（三带二压三张不允许）');
   } else {
-    assert(false, `既没出 KKK 也没讲清（实际：${comboText(r.combo, g.level)}）`);
+    assert(['bomb', 'tonghua', 'saturn'].includes(r.combo.t),
+      `跟三张只能用更大三张/炸/同花顺，实际 ${comboText(r.combo, g.level)}`);
   }
 }
 
