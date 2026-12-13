@@ -1740,8 +1740,11 @@ export function advise(ctx) {
            * 被压门数），不是"越接近桌面越省"——这条 penalty 对 trio2 直接不适用，
            * 交给上面两条专门规则处理，避免与 fix78 的 -3 三头加分互相抵消。 */
         if (last && TIER(p) === 0 && p.t !== 'trio2' && last.t !== 'trio2') {
-          const pOrd = orderOfRank(comboRankValue(p, lv), lv);
-          const lOrd = orderOfRank(comboRankValue(last, lv), lv);
+          /* fix85：comboRankValue 已与 canBeat 同口径（顺牌返回裸 high、级牌下放），
+           * 这里不再二次 orderOfRank——二次转换会把打8 的顺子 high=8 提回 16 档，
+           * 令"刚够压"罚分反向（45678 跟 A2345 被误扣 30 分，实为 6 分）。 */
+          const pOrd = comboRankValue(p, lv);
+          const lOrd = comboRankValue(last, lv);
           add('misc', -(Math.max(0, pOrd - lOrd - 1) * 3));
         }
         const nb = unseenBeaterCount(p, myHand, seen, lv);

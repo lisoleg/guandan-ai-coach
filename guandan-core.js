@@ -135,6 +135,15 @@ export function canBeat(a, b, level) {
 export function comboRankValue(c, level) {
   if (c.t === 'trio2') return orderOfRank(c.trio, level);
   if (c.t === 'saturn') return 999;
+  /* fix85（2026-12-13）：四类顺牌（顺子/连对/钢板/同花顺）的级牌要"下放"——
+   * 官方规则：级牌在顺牌中下放按原始点数——打8时 45678(high=8，级牌8当8用)
+   * 仍小于 910JQK(high=13)，A 与 2 相连时 A 当 1。
+   * canBeat 对这四类用裸 `a.high > b.high`，comboRankValue 若走 orderOfRank
+   * 会把恰好等于级牌的 high 提到 16 档：打8 的 45678 虚高成 16，反压 10JQKA。
+   * → 顺牌直接返回裸 high，与 canBeat 严格同口径（partner 记忆 / 刚够压罚分共用）。
+   * 普通牌型（单/对/三/炸/三带二的三头）级牌不被下放，仍走 orderOfRank。 */
+  if (c.t === 'shunzi' || c.t === 'liandui' || c.t === 'gangban' || c.t === 'tonghua')
+    return c.high;
   return orderOfRank(c.high ?? c.rank ?? 0, level);
 }
 

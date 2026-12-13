@@ -62,12 +62,14 @@ check('S2 三带二跟三张不做「刚够压」扣分（交给被压门数/三
     throw new Error(`三带二 misc 仍受刚够压影响：999=${n9.parts?.misc} 101010=${n10.parts?.misc}`);
 });
 
-check('S3 源码改用 comboRankValue，不再 max(cards)', () => {
+check('S3 源码改用 comboRankValue，不再 max(cards)/二次 orderOfRank', () => {
   const src = readFileSync(new URL('../coach/brain.js', import.meta.url), 'utf8');
-  if (!/const pOrd = orderOfRank\(comboRankValue\(p, lv\), lv\)/.test(src))
-    throw new Error('penalty 的 pOrd 没走 comboRankValue');
-  if (!/const lOrd = orderOfRank\(comboRankValue\(last, lv\), lv\)/.test(src))
-    throw new Error('penalty 的 lOrd 没走 comboRankValue');
+  if (!/const pOrd = comboRankValue\(p, lv\)/.test(src))
+    throw new Error('penalty 的 pOrd 没直接用 comboRankValue');
+  if (!/const lOrd = comboRankValue\(last, lv\)/.test(src))
+    throw new Error('penalty 的 lOrd 没直接用 comboRankValue');
+  if (/orderOfRank\(comboRankValue/.test(src))
+    throw new Error('comboRankValue 仍被二次 orderOfRank（fix85 已移除）');
   if (/const mx2 = Math\.max\(\.\.\.p\.cards\.map/.test(src))
     throw new Error('旧的 max(牌面) 算法仍残留');
 });
@@ -99,6 +101,11 @@ check('S6 顺子/连对/钢板含级牌按原点数比（不按16）', () => {
   const sh = C.enumerateCombos([mk(3,0),mk(4,0),mk(5,0),mk(6,0),mk(7,0)], 'shunzi', lv3);
   if (!sh.length) throw new Error('顺子枚举失败');
   if (C.comboRankValue(sh[0], lv3) !== 7) throw new Error(`顺子牌力=${C.comboRankValue(sh[0],lv3)}，应为7`);
+  // fix85：high 恰好等于级牌时易触发误判。打8 的 45678(high=8) 仍应=8，不是16
+  if (C.comboRankValue({t:'shunzi',high:8}, 8) !== 8) throw new Error('打8顺子high=8被误提到16');
+  if (C.comboRankValue({t:'liandui',high:8,len:3}, 8) !== 8) throw new Error('连对级牌下放失败');
+  if (C.comboRankValue({t:'gangban',high:8,len:2}, 8) !== 8) throw new Error('钢板级牌下放失败');
+  if (C.comboRankValue({t:'tonghua',high:8,suit:0}, 8) !== 8) throw new Error('同花顺级牌下放失败');
 });
 
 check('S7 进贡排除逢人配（红桃级牌）', () => {
