@@ -1,0 +1,126 @@
+{
+  "version": "1.0",
+  "updatedAt": "2026-12-14",
+  "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
+  "layers": {
+    "A": "事实错误：牌型名、点数比较、炸弹数、手数与规则原文不一致——容忍度为 0，发现即修。",
+    "B": "资产级误伤：白拆真炸/准炸/同花顺、烧掉最大炸、拆大对却不减手数——容忍度为 0，发现即修（一律用候选剪枝，不加软罚分）。",
+    "C": "风格偏好：两手都合理，只是用户更喜欢的打法——单例只入账不改代码；同一原则满 3 例才升级为规则（可抽样验证）。"
+  },
+  "principles": [
+    {
+      "id": "P-BOMB-ONE-LEDGER",
+      "layer": "A",
+      "title": "炸弹只有一个账本",
+      "rule": "牌力/定位/提示三处报的炸弹数必须来自 tactics.bombLedger，且分账为 天然/配补/准炸，能点名具体是哪几门。"
+    },
+    {
+      "id": "P-PAIRRUN-OWNS-CARDS",
+      "layer": "A",
+      "title": "连对/钢板占住的牌不算坯子料",
+      "rule": "已被三连对/钢板占用的牌不得再算『三张+配』的准炸坯子（pairRunUsage 先占位再数坯子）。"
+    },
+    {
+      "id": "P-WILD-BOMB-IS-ASSET",
+      "layer": "B",
+      "title": "级牌三头+配是一门炸",
+      "rule": "三个级牌 + 一张配可成 4 张炸；拿它去凑三带二等于白拆一门炸，除非本手直接赢。"
+    },
+    {
+      "id": "P-RARE-PATTERN-FIRST",
+      "layer": "C",
+      "title": "罕见型优先于单张闲牌",
+      "rule": "三连对/钢板这类外面不容易凑出更大同型的牌型，领出时优先于手里的小单张。"
+    },
+    {
+      "id": "P-HANDCOUNT-MUST-PAY",
+      "layer": "B",
+      "title": "拆大对必须真的减手数",
+      "rule": "拆 K/A 对出单张，只有把手数压下去（至少赚 2 手）并且拿得到牌权才值得；只赚 1 手等于白拆。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "C-0091-01",
+      "date": "2026-12-13",
+      "layer": "A",
+      "principle": "P-BOMB-ONE-LEDGER",
+      "say": "这里没有3个炸弹，只有一个同花顺啊",
+      "expect": "手里只有一条同花顺时报 1 个炸弹，不能把同花顺里的牌再算成 4 张炸；分解与点名都要对得上。",
+      "status": "fixed",
+      "fix": "tactics.bombLedger：天然部分按 thNat.usedCnt 扣占位，配补/坯子另用 thAll.usedCnt；文案报『天然/配补/准炸』分账并点名。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B1-b" },
+        { "file": "test/probe-v91.mjs", "item": "B1-c" },
+        { "file": "test/audit-ledger-v91.mjs" }
+      ]
+    },
+    {
+      "id": "C-0091-02",
+      "date": "2026-12-13",
+      "layer": "A",
+      "principle": "P-BOMB-ONE-LEDGER",
+      "say": "这里有两个炸弹啊",
+      "expect": "天然 1 门 + 配补 1 门要分开报，合计 2 个，别把配补那门吞掉。",
+      "status": "fixed",
+      "fix": "同上；配补同花顺由 wildBuilt 单独计数并标出花色（suitOfRange 推定花色，不再显示 -1）。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B1-a" },
+        { "file": "test/probe-v91.mjs", "item": "B1-d" }
+      ]
+    },
+    {
+      "id": "C-0091-03",
+      "date": "2026-12-13",
+      "layer": "A",
+      "principle": "P-PAIRRUN-OWNS-CARDS",
+      "say": "这里单牌7凑准炸弹的概率很低，对7在三连对里",
+      "expect": "556677 里的对 7 已被三连对占用，不得再算成『三张+配』的准炸坯子。",
+      "status": "fixed",
+      "fix": "新增 pairRunUsage：钢板（连续两门各 3 张）→ 三连对（连续三门各 2 张）先占位，再数三张坯子。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B2-a" },
+        { "file": "test/probe-v91.mjs", "item": "B2-b" }
+      ]
+    },
+    {
+      "id": "C-0091-04",
+      "date": "2026-12-13",
+      "layer": "C",
+      "principle": "P-RARE-PATTERN-FIRST",
+      "say": "这里应该考虑出556677，单牌J不小有机会走，但三连对大家都不见得有，不见得好走",
+      "expect": "领出时三连对优先于单 J：三连对是罕见型，J 留着跟牌走。",
+      "status": "fixed",
+      "fix": "brain 增 lianduiRare +10（与 gangbanRare +14 同思路：外面要正好凑出更大同型才压得住）。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B3" }
+      ]
+    },
+    {
+      "id": "C-0091-05",
+      "date": "2026-12-13",
+      "layer": "B",
+      "principle": "P-WILD-BOMB-IS-ASSET",
+      "say": "这样走太可惜，2是级牌而且损失一个炸弹，可以考虑出单J就行",
+      "expect": "打 2 时三个 2 + 红桃 2 配是一门炸，不能当三带二的三头用掉；要走就先出普通牌。",
+      "status": "fixed",
+      "fix": "brain 增 levelTrio2Waste：级牌三带二 + 外面还有人 + 配能补成 4 张炸 → add('misc', -200) 且 keep=false（候选剪枝，不是软罚）。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B4" }
+      ]
+    },
+    {
+      "id": "C-0091-06",
+      "date": "2026-12-13",
+      "layer": "B",
+      "principle": "P-HANDCOUNT-MUST-PAY",
+      "say": "这里拆双K没必要，手数没减，拿不到牌权，还不如等对子",
+      "expect": "拆 KK 出单张只把手数从 3 压到 2（赚 1 手）且拿不到牌权 → 该候选剪掉。",
+      "status": "fixed",
+      "fix": "keepBigPair 门槛由 after >= before 收紧为 after + 1 >= before。",
+      "evidence": [
+        { "file": "test/probe-v91.mjs", "item": "B5" }
+      ]
+    }
+  ]
+}
