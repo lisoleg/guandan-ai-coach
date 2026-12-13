@@ -639,7 +639,8 @@ function altLine(tr, cited = new Set()) {
      * ——玩家问的是"为什么不直接出 555 多清两张"。真正的账：开局领小探路换
      * 信息，三张/三带二整组留到有牌权时一次走更多张（也保住带对/凑炸的变化）。 */
     if (tr.free && tr.chosen && (tr.chosen.t === 'single' || tr.chosen.t === 'pair')
-        && (tr.runnerUp.t === 'trio' || tr.runnerUp.t === 'trio2')) {
+        /* fix87：真实三张是 'triple'，旧 'trio' 假名让这条解释对真实三张从不触发。 */
+        && (tr.runnerUp.t === 'trio' || tr.runnerUp.t === 'triple' || tr.runnerUp.t === 'trio2')) {
       const rT = rankOf(tr.runnerUp.cards[0], tr.lv);
       const chR = rankOf(tr.chosen.cards[0], tr.lv);
       if (orderOfRank(rT, tr.lv) <= orderOfRank(chR, tr.lv)) {

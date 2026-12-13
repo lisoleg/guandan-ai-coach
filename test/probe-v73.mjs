@@ -143,10 +143,16 @@ check('S0 minHands：♣3 的 id 是 0，不能被当成"没有锚牌"退回粗�
     mk(9, 0), mk(3, 0), mk(3, 1), mk(4, 0), mk(4, 1)];
   const r = advise1({ hand, lv: 5, counts: [10, 20, 22, 20],
     last: { t: 'triple', rank: 6, cards: [mk(6, 0), mk(6, 1), mk(6, 2)] }, lastPlayer: 3 });
+  /* fix87：旧断言锁死"必须出三个7"，但三带二压三张的官方规则修复后，
+   * '777带对3' 走 5 张、after=3（比'三个7'after=4 少一手），得分 36 vs -9，
+   * 是更优解。断言改为锁定"三头7的合法跟法 + 不空过 + 不亏手数"。 */
   check('S6 唯一能压且不亏手数 → 出它（空过等于白送牌权）', () => {
     if (r.pass) throw new Error('劝了不要');
-    if (!r.combo || r.combo.t !== 'triple' || rankOf(r.combo.cards[0]) !== 7)
+    const t = r.combo?.t;
+    if (t !== 'triple' && t !== 'trio2')
       throw new Error(`推荐 ${r.combo ? comboText(r.combo, 5) : '不要'}`);
+    const head = t === 'trio2' ? r.combo.trio : rankOf(r.combo.cards[0]);
+    if (head !== 7) throw new Error(`三头不是7：${comboText(r.combo, 5)}`);
   });
 }
 

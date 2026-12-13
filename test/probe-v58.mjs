@@ -100,10 +100,15 @@ const combo = (r) => r.combo;
   const last = { t:'triple', rank:6, cards:[mk(6,0),mk(6,1),mk(6,2)] };
   const r = advise1({ hand, lv:5, last, lastPlayer:3, counts:[10,20,22,20] });
   dump('S4 跟三个6（777KK在手，剩对K走得掉）', r, 5);
-  check('S4 推荐 777（拆三带二但剩对K是大牌）', () => {
+  /* fix87：三带二压三张的官方规则修复后，'777带对3' 整组跟法 4手→3手，
+   * 比旧解'三个7'(4手、还拆三带二)少一手且带牌不参与比大小、对K留着压对子。
+   * 断言放宽为"三头7的合法跟法"，锁定更优解而非锁死旧的三张。 */
+  check('S4 推荐三头7的跟法（拆三带二但剩对K是大牌）', () => {
     const c = combo(r);
-    if (!c || c.t !== 'triple' || rankOf(c.cards[0]) !== 7)
+    if (!c || (c.t !== 'triple' && c.t !== 'trio2'))
       throw new Error(`推荐 ${c ? comboText(c,5) : '不要'}`);
+    const head = c.t === 'trio2' ? c.trio : rankOf(c.cards[0]);
+    if (head !== 7) throw new Error(`三头不是7：${comboText(c,5)}`);
   });
 }
 

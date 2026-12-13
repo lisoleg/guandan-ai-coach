@@ -3,7 +3,7 @@
  * 反向却因 liandui 的 len 检查返回 false。canBeat 同时被"外面能压几张"调用，
  * 不对称会把压制门数算错。唯一合法跨型是三带二压三张（fix51-J）。
  */
-import { canBeat, legalPlays, mkCard, comboText } from '../guandan-core.js';
+import { canBeat, legalPlays, enumerateCombos, mkCard, comboText } from '../guandan-core.js';
 import { solveEndgame } from '../guandan-teach.js';
 
 const mk = (r, s, d = 0) => mkCard(r, s, d);
@@ -41,9 +41,21 @@ check('S4 同型顺子仍按大小压（10JQKA > 34567）', () => {
   if (!canBeat(shunziA, shunzi7, LV)) throw new Error('同型顺子比较被破坏');
   if (canBeat(shunzi7, shunziA, LV)) throw new Error('小顺子压了大顺子');
 });
-check('S5 三带二压纯三张仍合法（fix51-J 回归）', () => {
+check('S5 三带二压纯三张仍合法（fix51-J 回归；fix87 补真实牌型名）', () => {
   if (!canBeat(trio2K, trio10, LV)) throw new Error('三带二压不了三张');
   if (canBeat(trio10, trio2K, LV)) throw new Error('三张反过来压了三带二');
+  /* fix87：上面手搓对象用假名 'trio' 让这条锁多年假绿——真实枚举牌型是
+   * 'triple'，旧 canBeat/legalPlays 只认 'trio'，官方规则在实战中从未生效。
+   * 这里补真实牌型的对称性与候选锁，杜绝"测试喂假数据"。 */
+  const H = [mk(9,0),mk(9,1),mk(9,2),mk(5,0),mk(5,1)];
+  const realTrio2 = enumerateCombos(H, 'trio2', LV)[0];
+  const realTriple = enumerateCombos([mk(8,0),mk(8,1),mk(8,2)], 'triple', LV)[0];
+  if (!realTrio2 || !realTriple) throw new Error('真实牌型枚举失败');
+  if (realTriple.t !== 'triple') throw new Error(`真实三张牌型名=${realTriple.t}，预期 triple`);
+  if (!canBeat(realTrio2, realTriple, LV)) throw new Error('真实牌型：三带二压不了三张');
+  if (canBeat(realTriple, realTrio2, LV)) throw new Error('真实牌型：三张反压了三带二');
+  const plays = legalPlays(H, realTriple, LV);
+  if (!plays.some(c => c.t === 'trio2')) throw new Error('legalPlays 没补三带二整组跟法候选');
 });
 check('S6 炸/同花顺跨型压制不受影响', () => {
   if (!canBeat(bomb4, shunziA, LV)) throw new Error('4张炸压不了顺子');

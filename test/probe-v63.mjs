@@ -28,8 +28,10 @@ const dbgScored = () => (B.__dbg && B.__dbg.last && B.__dbg.last.scored) || [];
 {
   const ex = src('../coach/explain.js');
   check('S1 altLine 三张/三带二同手数落选者给整组账', () => {
-    if (!ex.includes('tr.runnerUp.t === \'trio\' || tr.runnerUp.t === \'trio2\''))
-      throw new Error('缺三张/三带二落选判定');
+    /* fix87：真实三张牌型名是 'triple'，旧锁只认手搓假名 'trio'——补三名兼容
+     * 后应锁 'trio' || 'triple' || 'trio2'，杜绝测试喂假数据。 */
+    if (!ex.includes('tr.runnerUp.t === \'trio\' || tr.runnerUp.t === \'triple\' || tr.runnerUp.t === \'trio2\''))
+      throw new Error('缺三张/三带二落选判定（应兼容真实牌型名 triple）');
     if (!ex.includes('整组留着')) throw new Error('缺"整组留着"文案');
   });
 }

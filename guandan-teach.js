@@ -250,7 +250,12 @@ export function endgameAdvice(pos, level, samples = 20) {
   const key = (c) => c ? sig(c.cards) : 'pass';
   const hand0 = pos.hands[pos.me];
   const oppCards = [0, 1, 2, 3].filter(s => s !== pos.me).flatMap(s => pos.hands[s]);
-  const canBeatOpp = (combo) => enumerateCombos(oppCards, combo.t, level).some(c => canBeat(c, combo, level));
+  /* fix87（2026-12-13）：旧写法只枚举 combo.t 同型牌判断"对手接不接得住"，
+   * 漏掉炸弹/同花顺/天王跨型压（canBeat 允许 tier 更高的牌压普通牌型）。
+   * 实测对手握 8888 炸弹、我出对A：同型枚举只找到压不过的对8 → 判"接不住"，
+   * 残局文案直接写"对手合起来都接不住"误导玩家，出牌次序也把该先走的硬牌殿后。
+   * 改用 legalPlays（唯一合法跟牌入口），与 solveEndgame/fix79 口径统一。 */
+  const canBeatOpp = (combo) => legalPlays(oppCards, combo, level).length > 0;
   /* 剩牌（一手）能不能被对手压住：能压住 = 出完这手后还有同花顺/大炸兜底才稳 */
   const restVulnerable = (m) => {
     const rest = hand0.filter(c => !m.cards.includes(c));

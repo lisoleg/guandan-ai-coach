@@ -937,7 +937,8 @@ export function advise(ctx) {
      * 三带二清 5 张是正经选择——"炸弹/同花顺永远别拆"不是铁律，
      * 小桌面轻罚放行，让正常打分决定；紧急/大牌桌面维持原红线。 */
     const smallTable = !isFree && last
-      && ['single', 'pair', 'trio', 'trio2'].includes(last.t)
+      /* fix87：真实三张是 'triple'，旧 'trio' 假名让 smallTable 对三张桌面恒 false。 */
+      && ['single', 'pair', 'trio', 'triple', 'trio2'].includes(last.t)
       && orderOfRank(last.trio ?? last.rank ?? 0, lv) <= 11
       && liveOppMin() > 8;
     let s = 0; const why = [];
@@ -3055,7 +3056,8 @@ export function advise(ctx) {
      * 把这条路线讲出来——用户要看 AI 算过对Q、并说明为什么留着后面抢牌权。
      * 只挑被 keep=false 或被压低分、且不拆硬牌（同花顺/炸弹）的普通对子。 */
     let altPairKeep = null;
-    if (!o.combo && last && (last.t === 'pair' || last.t === 'trio')) {
+    /* fix87：真实三张牌型名是 'triple'；旧写 'trio' 使这条解释分支从不触发。 */
+    if (!o.combo && last && (last.t === 'pair' || last.t === 'trio' || last.t === 'triple')) {
       const wantT = last.t;
       /* 优先找"能压却因拆结构/守不住被否"的对子——即使它占着同花顺的牌，
        * 也要把"为什么不出"讲出来（img4 用户就是要听对Q为什么留着）。 */

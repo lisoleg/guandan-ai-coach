@@ -106,7 +106,11 @@ export function canBeat(a, b, level) {
    * canBeat 不只在出牌校验里用，unseenBeaterCount / AI 评估也用它算"外面能压几张"，
    * 这个不对称会把压制门数算错。唯一例外是三带二压纯三张（fix51-J，官方规则），
    * 由 case 'trio2' 单独放行；炸/同花顺/天王是跨型牌，tier 比较已处理。 */
-  if (tierOf(a) === 0 && a.t !== b.t && !(a.t === 'trio2' && b.t === 'trio')) return false;
+  /* fix87（2026-12-13）：三张的真实牌型名是 'triple'（enumerateCombos/comboText
+   * 全用这个）。旧代码例外只写 b.t === 'trio'——那是手搓测试对象的假名字，
+   * 真实牌局里永远不匹配 → 三带二压三张这条官方规则从 fix51-J 起就从未生效。
+   * 两种名字都放行：兼容历史手搓探针，真实牌型走 'triple'。 */
+  if (tierOf(a) === 0 && a.t !== b.t && !(a.t === 'trio2' && (b.t === 'trio' || b.t === 'triple'))) return false;
   switch (a.t) {
     case 'saturn': return false;              // 同级天王不存在
     case 'bomb':
@@ -385,7 +389,9 @@ export function legalPlays(hand, last, level) {
   /* fix51-J（2026-11-28）：三带二可以压三张（官方规则）——桌面是纯三张时
    * 也要枚举三带二候选（旧代码只枚举同型，KKK带对3 跟三个10 这类整组
    * 跟法从未进过候选池）。反向（三张压三带二）不合法，canBeat 已挡。 */
-  if (last.t === 'trio') res.push(...enumerateCombos(hand, 'trio2', level));
+  /* fix87：真实三张牌型名是 'triple'，旧写 'trio' 从不匹配——三带二整组跟三张
+   * 的候选从未进过合法跟牌池。两名兼容，真实牌局靠 'triple' 生效。 */
+  if (last.t === 'trio' || last.t === 'triple') res.push(...enumerateCombos(hand, 'trio2', level));
   const lt = tierOf(last);
   if (lt < 3) res.push(...enumerateCombos(hand, 'tonghua', level));  // 同花顺压 4/5 炸以下
   if (lt < 4) res.push(...enumerateCombos(hand, 'bomb', level));     // 炸弹压一切普通牌型与同花顺
