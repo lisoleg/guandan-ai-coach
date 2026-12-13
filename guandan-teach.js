@@ -6,7 +6,7 @@
  *  4. signals   : 读牌信号检测器（从公开出牌历史反推）
  * 纯函数 / 零依赖，可在 node 里直接测试。
  */
-import { enumerateCombos, legalPlays, canBeat, isWildCard, isJoker, rankOf, suitOf, comboText, estimateHands } from './guandan-core.js';
+import { enumerateCombos, legalPlays, canBeat, isWildCard, isJoker, rankOf, suitOf, comboText, estimateHands, orderOfRank, makeDeck } from './guandan-core.js';
 // 注：癞子不计锚点——若锚点是唯一一张小牌且是癞子，它可与任意牌组合，此时按全枚举处理
 
 /* =============== 1. 最优手数 =============== */
@@ -156,15 +156,17 @@ export function solveEndgame(pos, level, opts = {}) {
 /** 从公开信息精确推对手手牌。seen 为按牌 id 的计数数组（guandan-game 口径）。
  *  推牌张数与对手剩牌数不吻合 → 信息不足（有人手牌没全算到），返回 null。 */
 export function deduceOppHand(myHand, seen, oppCount) {
+  /* fix86（2026-12-13）：旧版手工三重循环 `s=0..5, r=3..15` 把王位(s=4/5)
+   * 也套上 r=3..15，生成 48 个不存在的牌 id（如 id=60 = "小王花色rank3"），
+   * 候选数虚增到 151−myHand.length，永远不可能等于真实 oppCount(≤27)
+   * → 恒返回 null → 两家残局精确 minimax（solveEndgameExact）整个死掉。
+   * 改：遍历唯一编码入口 makeDeck()（108 张真牌，王只有 rank15 的 4 张）。 */
   const mine = new Set(myHand);
   const out = [];
-  for (let d = 0; d < 2; d++)
-    for (let s = 0; s <= 5; s++)
-      for (let r = 3; r <= 15; r++) {
-        const c = d * 108 + s * 15 + (r - 3);
-        if (mine.has(c) || (seen[c] ?? 0) > 0) continue;
-        out.push(c);
-      }
+  for (const c of makeDeck()) {
+    if (mine.has(c) || (seen[c] ?? 0) > 0) continue;
+    out.push(c);
+  }
   return out.length === oppCount ? out : null;
 }
 
@@ -391,18 +393,56 @@ export function memoryLine(seen, myHand, level) {
   const dead = deadRanks(seen, myHand);
   return `王${jl}/4　级牌${wl}/8（配${myHand.filter(c => isWildCard(c, level)).length}在手）　A${al}/8　K${kl}/8` + (dead.length ? `　断门：${dead.map(r => rn(r, level)).join(' ')}` : '');
 }
-/** 结论化提示：只在"硬事实"时输出 */
+/** 结论化提示：只在"硬事实"时输出
+ *  fix86（2026-12-13）：旧版三条结论都只凭"自己点数"单点事实就下强结论，错——
+ *  ① 对子："外面X剩≤1张"只说明没人配得出对X，但更大的点数完全可能成对；
+ *  ② 自然2单张：大小王出尽远不等于无人能接，3..A/级牌任何单张都压自然2（全场最小）；
+ *  ③ 炸弹：同点数出尽只排除"同点数更大炸"，更大点数的炸/同花顺/天王仍能压。
+ *  改成遍历"所有能压它的牌"逐门算未见面张数，全灭才下结论，并带上门数。 */
 export function memoryTip(combo, seen, myHand, level) {
   if (!combo) return null;
+  const outsideOf = (r) => leftOutside(seen, myHand, r);
+  const jokersOut = () => jokerLeft(seen, myHand, true) + jokerLeft(seen, myHand, false);
+
+  if (combo.t === 'single') {
+    // 单张能被任何"更大点数/王"的单张压，还能被任意炸弹/同花顺压。
+    // 自然2(rank15)在比较序里全场最小，王出尽只灭了 2 张大牌，3..A+级牌仍全在；
+    // 即便大王也没有"无人能压"结论（炸弹/同花顺照压）。单点事实不足以断定，
+    // 一律交给 explain 的 nb 精算，绝不在这种入口下强结论。
+    return null;
+  }
+
+  if (combo.t === 'pair') {
+    // 能压对X的：更大点数的对（含级牌对）+ 同种王对。逐门看外面是否≥2张。
+    const r0 = orderOfRank(combo.rank, level);
+    let canBeBigger = 0;
+    for (let r = 3; r <= 15; r++) {
+      if (orderOfRank(r, level) <= r0) continue;
+      if (outsideOf(r) >= 2) canBeBigger++;
+    }
+    // 级牌对（rank=level，序16）比除了王的都大
+    if (r0 < 16 && outsideOf(level) >= 2) canBeBigger++;
+    if (r0 < 17 && jokerLeft(seen, myHand, false) >= 2) canBeBigger++;
+    if (r0 < 18 && jokerLeft(seen, myHand, true) >= 2) canBeBigger++;
+    if (canBeBigger === 0) {
+      return `外面比${rn(combo.rank, level)}大的点数都凑不出一对了，这对${rn(combo.rank, level)}目前没有更大的对子能压`;
+    }
+    return null;
+  }
+
   if (combo.t === 'bomb') {
-    const n = leftOutside(seen, myHand, combo.rank);
-    if (n === 0) return `这个点数外面已经一张都没有了，${comboText(combo, level)}几乎无人能压，放心打`;
-  }
-  if (combo.t === 'pair' && leftOutside(seen, myHand, combo.rank) <= 1) {
-    return `外面${rn(combo.rank, level)}最多只剩 1 张，这对${rn(combo.rank, level)}目前是最大对子`;
-  }
-  if (combo.t === 'single' && combo.rank === 15 && jokerLeft(seen, myHand, true) + jokerLeft(seen, myHand, false) === 0) {
-    return '大小王都已出尽，自然 2 单张无人能接';
+    // 同点数炸出尽只排除同点更大炸；更大点数的炸(4张)、同花顺、天王仍能压。
+    const n = outsideOf(combo.rank);
+    if (n > 0) return null;   // 同点数还有，谈不上"无人能压"
+    let biggerBombDoors = 0;
+    for (let r = 3; r <= 15; r++) {
+      if (r === combo.rank) continue;
+      if (outsideOf(r) >= 4) biggerBombDoors++;
+    }
+    if (biggerBombDoors === 0) {
+      return `这个点数外面一张都没了，更大的点数也凑不出 4 张炸——${comboText(combo, level)}只剩同花顺/天王能压，放心打`;
+    }
+    return null;
   }
   return null;
 }
