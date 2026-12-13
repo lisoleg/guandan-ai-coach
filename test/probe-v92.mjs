@@ -40,10 +40,13 @@ function runBook(obj, n) {
 }
 const clone = () => JSON.parse(JSON.stringify(base));
 
-check('S1 真账本：通过，并报出 6 例分层', () => {
+check('S1 真账本：通过，并报出分层汇总（例数跟着账本走，不写死）', () => {
   const r = runBook(base, 1);
   eq(r.code, 0, '真账本不该失败');
-  has(r.out, '6 例', '汇总行');
+  const m = r.out.match(/牌例账本：(\d+) 例（A (\d+) \/ B (\d+) \/ C (\d+)）/);
+  if (!m) throw new Error(`汇总行格式变了：${r.out.split('\n')[0]}`);
+  eq(Number(m[1]), base.cases.length, '汇总例数与账本不符');
+  eq(Number(m[2]) + Number(m[3]) + Number(m[4]), base.cases.length, 'A+B+C 分层加起来不等于总例数');
   has(r.out, '账本自洽', '结论行');
 });
 

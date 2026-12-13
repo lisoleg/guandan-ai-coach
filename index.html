@@ -346,6 +346,10 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .tip-cat{color:#8fd6ff;font-size:14px;font-weight:800;margin:14px 0 6px;border-left:3px solid #b8860b;padding-left:8px}
 .tip-item{background:rgba(10,25,45,.6);border:1px solid rgba(61,111,158,.5);border-radius:10px;padding:8px 12px;margin:6px 0}
 .tip-item b{color:#ffe082;display:block;margin-bottom:3px;font-size:13px}
+/* fix93：技巧的引擎落地等级——"经验"=口诀但引擎不强制、"说明"=讲的是引擎内部数字。
+ * 页面上标出来，玩家就不会拿一条纯经验去对照 AI 的行为。 */
+.tip-tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:6px;font-size:10px;font-weight:700;vertical-align:1px;color:#0b1a2a;background:#9fb6c9}
+.tip-tag.doc{background:#b8c8d8}
 .tip-item p{font-size:12px;color:#c9d8e8;line-height:1.55}
 #tipsBox button{margin-top:14px;padding:12px;border:1px solid #8fa0ae;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;cursor:pointer;width:100%;box-shadow:0 3px 0 #7d8e9c}
 /* ── 复盘：各家剩牌 ── */
@@ -839,7 +843,9 @@ window.openTips = () => {
   if (!$('tipsBody').dataset.filled) {
     $('tipsBody').innerHTML = tipsByCat().map(g =>
       `<div class="tip-cat">${g.cat}</div>`
-      + g.items.map(t => `<div class="tip-item"><b>${t.title}</b><p>${t.text}</p></div>`).join('')
+      + g.items.map(t => `<div class="tip-item"><b>${t.title}${t.engine === 'advice'
+        ? '<span class="tip-tag">经验</span>' : t.engine === 'doc'
+        ? '<span class="tip-tag doc">说明</span>' : ''}</b><p>${t.text}</p></div>`).join('')
     ).join('');
     $('tipsBody').dataset.filled = '1';
   }

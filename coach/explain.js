@@ -133,6 +133,8 @@ export const TIP_REF = {
   yieldPartner: 'dont-block-partner',
   teamDouble: 'role-lead-or-support',  // 硬牌收官帮对家拿二游＝定角色打主攻
   guard: 'block-lower-seat',           // 牌权的意义＝下一手谁先动
+  /* fix93：炸完领小单＝把炸弹换来的牌权原样还回去（技巧页《炸完不送小单——白炸》） */
+  bombThenFeed: 'bomb-then-feed',
   /* 读牌算牌 */
   readVoid: 'pass-is-intel',
   safe: 'count-outside',
@@ -454,6 +456,9 @@ function sent(f, tr) {
       return '三连对是少见的型——别的家很难正好凑出更大的三连对，整组走大概率直接拿牌权；不大的单张留着后面跟牌更省';
     case 'levelTrio2Waste':
       return '三个级牌是全场最大的三头，配还能把它补成 4 张炸——拿它凑三带二等于白拆一个炸，先出普通牌';
+    /* fix93（2026-12-14）：技巧页《炸完不送小单——白炸》落地后的解释 */
+    case 'bombThenFeed':
+      return `这次牌权是上一手炸弹换来的，转头领${f.t === 'pair' ? '对子' : '单张'}，下家顺手接走一张又把牌权拿回去——炸弹等于白炸；这轮要么走成型的整组，要么顶大牌卡住下家`;
     default:
       return null;
   }

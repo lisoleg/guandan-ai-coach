@@ -10,6 +10,14 @@
  * 所有 id 与 guandan-ai.js / coach/tactics.js / coach/brain.js 中实际生效的
  * 规则一一对应：技巧页写的是"为什么"，引擎做的是"怎么执行"。
  *
+ * fix93（2026-12-14，逐条核对"技巧是否真的实现到位"）：上面那句话原先写死，
+ * 实际有 3 条只是经验/说明，没有任何打分或提示在用它们——对着技巧页去读 AI
+ * 的行为会落空，这本身就是 A 层（事实）错。改为显式标注 engine：
+ *   rule   引擎里有对应打分/fact，且 explain 的 TIP_REF 会引用它（audit-tips-v93 校验）
+ *   advice 纯经验型打法，引擎不强制（不冒充规则；同一原则攒满 3 例才升级成规则）
+ *   doc    说明引擎内部数字（如牌力公式），数字由 audit-tips-v93 与源码常量对齐
+ * 默认 rule：新加的技巧不标注就必须被 TIP_REF 引用，否则闸门红。
+ *
  * fix42（2026-11-24，用户"提示的解释尽量用应用技巧页的技巧条目"）：
  *  每条技巧加稳定 id；coach/explain.js 的提示解释通过 TIP_REF 把理由句挂上
  *  📖 引用（如"（📖《手数思维》）"），提示文案和技巧页条目一一对应——
@@ -104,13 +112,25 @@ export const TIPS = [
     '牌权的真正意义是"下一手谁先动"。你压住上家只换来一次出牌，但你领出的型如果正好是下家接得住的，等于把牌权原样递给他。所以领出前先看下家剩几张：他剩 1~3 张时，绝不用单张/小对子开路（他能一张接走），改用封顶大单或他接不住的型。' },
 ];
 
+/* ── fix93：技巧的"引擎落地等级"标注（不标＝rule，必须被提示引用） ───────── */
+const ENGINE = {
+  /* 防御领出口诀，取向与"先清累赘/先出小对探路"冲突，属风格偏好：
+   * 引擎不强制，等同一原则攒够 3 例再升级（见 test/cases/casebook.json）。 */
+  'block-ten-nine': 'advice',
+  /* 这条是"牌力分怎么算"的说明，数字直接就是 tactics.handPower 的常量，
+   * 由 audit-tips-v93 逐项对齐，防止面板改了数字、说明还是旧的。 */
+  'power-detail': 'doc',
+};
+const _engineOf = (id) => ENGINE[id] || 'rule';
+export const tipEngine = (id) => _engineOf(id);
+
 /** 按分类分组（技巧页渲染用） */
 export function tipsByCat() {
   const out = [];
   for (const t of TIPS) {
     let g = out.find(x => x.cat === t.cat);
     if (!g) { g = { cat: t.cat, items: [] }; out.push(g); }
-    g.items.push(t);
+    g.items.push({ ...t, engine: _engineOf(t.id) });
   }
   return out;
 }

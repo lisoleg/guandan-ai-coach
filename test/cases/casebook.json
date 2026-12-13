@@ -9,6 +9,12 @@
   },
   "principles": [
     {
+      "id": "P-TIP-MUST-BE-REAL",
+      "layer": "A",
+      "title": "技巧页写的必须是引擎真在做的",
+      "rule": "技巧页每条要么有打分/fact 且被提示引用（rule），要么显式标 advice/doc；不许用『引擎里都生效』这句话冒充。牌力公式里的数字必须与 tactics.handPower 源码常量逐项相同。"
+    },
+    {
       "id": "P-BOMB-ONE-LEDGER",
       "layer": "A",
       "title": "炸弹只有一个账本",
@@ -40,6 +46,49 @@
     }
   ],
   "cases": [
+    {
+      "id": "C-0093-01",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-TIP-MUST-BE-REAL",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "技巧页《炸完不送小单——白炸》不能在页面上写着、引擎里没有：炸完的牌权领小单要被算账。",
+      "status": "fixed",
+      "fix": "ctx 新增 lastWon（我这轮拿到牌权的那手）→ brain 里 lastWonBomb + 领小单（比较序 ≤J）/小对（≤10）、对手 >2 张、留 4 张以上 → add('misc',-50) + fact bombThenFeed；explain 补文案并挂 TIP_REF→bomb-then-feed。",
+      "evidence": [
+        { "file": "test/probe-v93.mjs", "item": "S1" },
+        { "file": "test/probe-v93.mjs", "item": "S2" },
+        { "file": "test/audit-tips-v93.mjs" }
+      ]
+    },
+    {
+      "id": "C-0093-02",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-TIP-MUST-BE-REAL",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "《单十双九》这类纯经验型口诀不许冒充引擎规则——它和『先清累赘』的取向本来就冲突。",
+      "status": "fixed",
+      "fix": "tips.js 增 engine 标注（默认 rule）：block-ten-nine 标 advice，页面上不再暗示引擎按它执行；同一原则攒满 3 例才升级成规则。",
+      "evidence": [
+        { "file": "test/probe-v93.mjs", "item": "S5" },
+        { "file": "test/audit-tips-v93.mjs" }
+      ]
+    },
+    {
+      "id": "C-0093-03",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-TIP-MUST-BE-REAL",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "《牌力分是怎么算出来的》里的每个数字都要与源码一致；源码注释也不能写错的公式（旧注释写基准 64/+8，实际 62/+9.5）。",
+      "status": "fixed",
+      "fix": "tactics.js 注释更正为 62/9.5；新增 audit-tips-v93 从源码正则提取 8 个常量与技巧文本逐项比对，改数字不改说明即红。",
+      "evidence": [
+        { "file": "test/probe-v93.mjs", "item": "S5" },
+        { "file": "test/audit-tips-v93.mjs" }
+      ]
+    },
     {
       "id": "C-0091-01",
       "date": "2026-12-13",

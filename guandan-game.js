@@ -451,6 +451,9 @@ export class GuandanGame {
     const ai = this.ais[seat];
     const ctx = {
       hand: this.hands[seat], last: this.lastPlayer === seat ? null : this.last,
+      /* fix93：我是当前最大时上面把 last 置 null（当领出用），但"这轮牌权是靠
+       * 什么拿到的"要单独告诉引擎——技巧页《炸完不送小单——白炸》靠它判断。 */
+      lastWon: this.lastPlayer === seat ? this.last : null,
       lastPlayer: this.lastPlayer, nextSeat: this._nextAlive(seat),
       nextCount: this.handCountOf(this._nextAlive(seat)),
       counts: [0, 1, 2, 3].map(s => this.handCountOf(s)),
@@ -1028,6 +1031,7 @@ export class GuandanGame {
     const total = alive.reduce((n, s) => n + this.hands[s].length, 0);
     const r = brainAdvise({
       myHand: this.hands[0], mySeat: 0, last: free ? null : this.last, lastPlayer: this.lastPlayer,
+      lastWon: this.lastPlayer === 0 ? this.last : null,   // fix93：这轮牌权是不是我上一手炸出来的
       partnerSeat: 2, counts: [0, 1, 2, 3].map(s => this.hands[s].length), totalLeft: total,
       log: this.matchLog, mem: this.mem, seen: this.seen, level: this.level,
       passes: this.passLog,

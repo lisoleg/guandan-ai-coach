@@ -201,8 +201,17 @@ export function unseenBeaterCount(combo, myHand, seen, lv) {
  * @returns {{ combo:object|null, text:string, reasons:string[], window:object|null, yield:object|null, pass:boolean, altText:string }}
  */
 export function advise(ctx) {
-  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [] } = ctx;
+  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [], lastWon = null } = ctx;
   const isFree = !last || lastPlayer === mySeat;
+  /* fix93（2026-12-14）：牌桌上"我是当前最大"时，调用方会把 last 置 null（领出），
+   * 于是引擎看不到"我这轮是靠什么拿到的牌权"。技巧页《炸完不送小单——白炸》
+   * 要的正是这一手：炸完领一张小单，等于把炸弹换来的牌权原样还回去。
+   * 调用方额外传 lastWon=我拿到牌权的那手（不是炸弹就是普通牌），这里只认炸。 */
+  const lastWonBomb = !!lastWon && (lastWon.t === 'bomb' || lastWon.t === 'tonghua' || lastWon.t === 'saturn');
+  /* 下家是不是对家：炸完给对家递一张小单是正经配合（送他走牌），不是"白炸"。
+   * 座位按活人轮转，不能写死 mySeat+1（有人走完就跳过）。 */
+  const nextAliveSeat = [1, 2, 3].map(k => (mySeat + k) % 4).find(s => (counts[s] ?? 27) > 0);
+  const feedNextPartner = nextAliveSeat === partnerSeat;
   const plays = legalPlays(myHand, isFree ? null : last, lv);
   const coop = [];                    // 本手的"配合对家"细化动作（UI 原样展示）
   const pack = (o) => ({ coop, ...o });
@@ -1035,6 +1044,24 @@ export function advise(ctx) {
       keep = false;
       why.push(`三个级牌是全场最大的三头，配还能把它补成 4 张炸——拿它去凑三带二等于白拆一个炸，太可惜；要走就先出普通牌`);
       facts.push({ k: 'levelTrio2Waste' });
+    }
+
+    /* fix93（2026-12-14，"把各种掼蛋技巧实现彻底到位"逐条核对）：
+     * 技巧页《炸完不送小单——白炸》原先只写没做——牌力/提示从不看"我这轮
+     * 的牌权是怎么来的"。按技巧原文：炸完牌权在手，转头给下家领一张小单，
+     * 他顺手带走一张、牌权还回去，这次炸弹等于只换了个空气。
+     * 判据用比较序（级牌/2 的口径同 fix89，不能裸 rank 比）：单张 ≤J、
+     * 对子 ≤10 都算"会被顺手拿走的小牌"；对手都到危险线（≤2 张）时不罚——
+     * 那是 feedRisk/fix45-I 的场，双重扣费会把正常顶牌也罚掉。
+     * 留 4 张以上才管：手里就剩这一手，领出去就是收官路线，不在此列。 */
+    if (isFree && lastWonBomb && !winsNow && liveOppMin() > 2
+        && !feedNextPartner                      // 下家是对家＝这是喂牌，不是白炸
+        && (p.t === 'single' || p.t === 'pair')
+        && orderOfRank(p.rank ?? p.high ?? 0, lv) <= (p.t === 'single' ? 11 : 10)
+        && myHand.length - p.cards.length >= 4) {
+      add('misc', -(50));
+      why.push(`这次牌权是上一手炸弹换来的，转头领${p.t === 'single' ? '单张' : '对子'}，下家顺手就能接走一张还拿回牌权——炸弹等于白炸；这轮要么走成型的整组，要么顶大牌卡住下家`);
+      facts.push({ k: 'bombThenFeed', t: p.t });
     }
 
     /* 硬牌红线（v0.14，直接回答"为了减少手数拆同花顺和炸弹"）：
