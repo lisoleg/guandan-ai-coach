@@ -186,7 +186,8 @@ export function arrangeHand(hand, level) {
       }
     }
     if (madeRun) {
-      push('tonghua', madeRun.cards, `同花顺→${rn(madeRun.high, level)}（配）`, 1);
+      /* fix89：同花顺范围按自然点数显示（打7 的 5-6-7-8-9 是"→9"不是"→级牌"） */
+      push('tonghua', madeRun.cards, `同花顺→${RANK_NAME[madeRun.high] ?? madeRun.high}（配）`, 1);
       tips.push(`★逢人配补成同花顺：${cardsName(madeRun.cards, level)}——比 5 张炸还大`);
       continue;
     }

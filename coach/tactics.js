@@ -103,7 +103,11 @@ export function handPower(hand, level) {
     byRank.set(r, byRank.get(r) + 1);
   }
   let loose = 0;                                     // 小孤张（3~12 各只有一张）：最碍事的那种
-  for (const [r, n] of byRank) if (n === 1 && r <= 12) loose++;
+  /* fix89（2026-12-13）：孤张要不要紧看"它有多小"，必须按比较序。
+   * 旧版裸 r<=12 两头都错：打6 时孤张级牌6 被算"小孤张"每张扣 4.5 分（它是封顶牌，
+   * 单出只有王压得住）；自然 2（rank=15）反被排除，可它才是全场最小、最该先清的孤张。
+   * orderOfRank：级牌=16 排除、自然 2=2 纳入，与 bigScore/散张口径统一。 */
+  for (const [r, n] of byRank) if (n === 1 && orderOfRank(r, level) <= 12) loose++;
   // 封顶牌：手里有没有"这个型别人压不住"的牌——双王对 / 大王 / 王炸 / 6张以上炸
   const caps = countCaps(hand, level);
 
@@ -586,7 +590,13 @@ export function isPartnerHardPlay(combo, level) {
    * "他的路线"——对家出三个7带对2这种小牌，本来就是在清小牌，我出得起完全可压；
    * 只有 Q 以上的三带二 / K 以上的顺子连对才算他真正的主攻路线。 */
   if (combo.t === 'trio2') return (combo.trio ?? 0) >= 12 || combo.trio === level;
-  return ['shunzi', 'liandui', 'gangban'].includes(combo.t) && ((combo.high ?? 0) >= 13 || combo.high === level);
+  /* fix90（2026-12-13，与 fix85/fix89 同一口径）：顺牌（顺子/连对/钢板）里的
+   * 级牌按**自然点数下放**，不存在"级牌顺牌"这种东西——`combo.high === level`
+   * 这一支把"最大牌恰好落在级牌点数"的最小顺子判成硬牌：打7 的 34567、打8 的
+   * 45678、打7 的 334455 全被当成"对家的主攻路线"，压不压都由它说了算。
+   * 本函数自己的注释写的是"K 以上的顺子连对才算他真正的主攻路线"，按 high
+   * 单调即可：high 越大越硬，不许在某一个点数上突然变硬。 */
+  return ['shunzi', 'liandui', 'gangban'].includes(combo.t) && (combo.high ?? 0) >= 13;
 }
 
 /** 一句话解释为什么不能压搭档这手 */

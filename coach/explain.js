@@ -152,7 +152,14 @@ export const TIP_REF = {
   bombFakeSplit: (f, tr) => (tr && /同花顺/.test(tr.brk || '') ? 'break-tonghua-for-small-bomb' : 'break-bomb-weak'),
   leadSmallest: 'double-tribute-single',// 首攻出单张
   bombCounter: (f, tr) => (tr && tr.lastT === 'straight' ? 'order-gun-first' : 'bomb-small-early-big-late'),
-  pairBreakRisky: (f) => (f && f.rank >= 13 ? 'break-ak-defense' : 'break-for-effect'),
+  /* fix90-B3（2026-12-13）：只有 K/A 对才算"封顶对子、拆它要防守"。
+   * 判大小必须用 fact.ord（比较序）而不是裸 rank：打6 的"对级牌6"ord=16、
+   * 自然"对2"ord=2——旧版按 rank 判把这两头全判反（级牌对引用"拆牌不是罪"、
+   * 对2 引用"对 A 对 K 该拆就拆"）。 */
+  pairBreakRisky: (f) => {
+    const o = (f && (f.ord ?? f.rank)) || 0;
+    return o >= 13 && o <= 14 ? 'break-ak-defense' : 'break-for-effect';
+  },
   softSplit: (f) => (f && f.wildAssist && f.wildDrawn ? 'bomb-wild-heart' : 'break-never-three'),
   keepLiandui: 'break-never-three',
 };

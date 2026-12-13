@@ -397,15 +397,21 @@ export function legalPlays(hand, last, level) {
 /** 牌型展示名 */
 export function comboText(c, level) {
   const rn = (r) => r === level ? '级牌' : r === 17 ? '小王' : r === 18 ? '大王' : RANK_NAME[r];
+  /* fix89（2026-12-13）：顺牌类（顺子/连对/钢板/同花顺）里的级牌必须按**自然点数**显示。
+   * 规则口径 fix85 已确立：级牌在顺牌中下放（打6 的 23456 里 6 就是 6，不是"级牌"）。
+   * 旧版这几行复用 rn()，打6 时 23456 显示成"顺子 2→级牌"、打7 时 34567 显示成
+   * "顺子 3→级牌"——牌型名与规则口径矛盾，玩家会以为顺子里能夹级牌当最大。
+   * 单/对/三/炸/三带二的三头仍用 rn（这些牌型里级牌是真级牌，压 A）。 */
+  const NR = (r) => RANK_NAME[r] ?? String(r);
   switch (c.t) {
     case 'single': return rn(c.rank);
     case 'pair':   return `对${rn(c.rank)}`;
     case 'triple': return `三个${rn(c.rank)}`;
     case 'trio2':  return `三个${rn(c.trio)}带对${rn(c.pair)}`;
-    case 'shunzi': return `顺子 ${c.lowAce ? 'A' : c.high === 6 ? rn(15) : rn(c.high-4)}→${rn(c.high)}`;
-    case 'liandui':return c.lowAce ? `连对 A→3(3连)` : `连对 ${rn(c.high === 4 ? 15 : c.high-c.len+1)}→${rn(c.high)}(${c.len}连)`;
-    case 'gangban':return c.lowAce ? `钢板 A-2` : `钢板 ${rn(c.high === 3 ? 15 : c.high-1)}-${rn(c.high)}`;
-    case 'tonghua':return `同花顺→${rn(c.high)}`;
+    case 'shunzi': return `顺子 ${c.lowAce ? 'A' : (c.high === 6 ? '2' : NR(c.high - 4))}→${NR(c.high)}`;
+    case 'liandui': return c.lowAce ? '连对 A→3(3连)' : `连对 ${NR(c.high === 4 ? 15 : c.high - c.len + 1)}→${NR(c.high)}(${c.len}连)`;
+    case 'gangban': return c.lowAce ? '钢板 A-2' : `钢板 ${NR(c.high === 3 ? 15 : c.high - 1)}-${NR(c.high)}`;
+    case 'tonghua': return `同花顺→${NR(c.high)}`;
     case 'bomb':   return `${c.len}张炸·${rn(c.rank)}`;
     case 'saturn': return '四大天王';
     default: return c.t;

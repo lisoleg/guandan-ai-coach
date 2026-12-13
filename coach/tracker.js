@@ -126,7 +126,10 @@ export function trackerLines(t, level) {
     const w = t.tonghuaThreat;
     const suitName = { 0: '黑桃', 1: '红桃', 2: '梅花', 3: '方块' }[w.suit] ?? '';
     const seg = w.need === 0 ? '一张不缺' : `只缺 ${w.need} 张（★/级牌可补）`;
-    lines.push(`同花顺威胁：${suitName} ${rankName(w.low, level)}→${rankName(w.high, level)} 一线${seg}`);
+    /* fix89：同花顺是顺牌语境，级牌在这里按自然点数下放（打7 的 56789 就是"5→9"，
+     * 不能显示成"级牌"）——rankName 的"级牌"只用于单/对/三/炸这类真级牌。 */
+    const nr = (r) => (RN[r] ?? String(r));
+    lines.push(`同花顺威胁：${suitName} ${nr(w.low)}→${nr(w.high)} 一线${seg}`);
   } else lines.push('同花顺威胁：无（各花色凑不齐五连）');
   lines.push(`级牌：${t.levelLeft}/8${t.wildOut ? `（★逢人配 ${t.wildOut} 张在外）` : '（★逢人配不在外）'}`);
   lines.push(`大牌：${t.bigs.map(b => `${rn(b.rank)} ${b.left}/8`).join(' · ')}`);

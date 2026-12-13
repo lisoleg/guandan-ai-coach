@@ -523,8 +523,12 @@ export function advise(ctx) {
   {
     const byRank = new Map();
     for (const c of myHand) { if (isJoker(c)) continue; const r = rankOf(c); (byRank.get(r) || byRank.set(r, []).get(r)).push(c); }
-    const smallPairs = [...byRank.entries()].filter(([r, l]) => l.length >= 2 && r <= 10).map(([r]) => r).sort((a, b) => a - b);
-    const smallSingles = [...byRank.entries()].filter(([r, l]) => l.length === 1 && r <= 10).map(([r]) => r).sort((a, b) => a - b);
+    /* fix89（2026-12-13）：「小而好喂」必须按比较序判，旧版裸 r<=10：
+     * 打6 时级牌对（rank=6）被列成"小对子接口"——它其实是最大对子、喂给对家
+     * 是白送牌权；自然 2（rank=15）反被排除，可它才是全场最容易喂出去的那张。
+     * orderOfRank：级牌=16 排除、自然 2=2 纳入，与 mx/ordOf 口径统一。 */
+    const smallPairs = [...byRank.entries()].filter(([r, l]) => l.length >= 2 && orderOfRank(r, lv) <= 10).map(([r]) => r).sort((a, b) => a - b);
+    const smallSingles = [...byRank.entries()].filter(([r, l]) => l.length === 1 && orderOfRank(r, lv) <= 10).map(([r]) => r).sort((a, b) => a - b);
     const nm = (r) => (r === 15 ? '2' : r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : r === 14 ? 'A' : String(r));
     if (partner && partner.left > 0 && partner.left <= 12) {
       if (partner.strongShape === 'pair' && smallPairs.length)
@@ -1366,9 +1370,12 @@ export function advise(ctx) {
     // 现成的组优先：手上已经组好的牌型（不拆结构、不借王/癞子、不含大牌）提示里排前面——
     // "明明有组好的牌非要给其他建议"就是缺了这一条
     /* 2026-11-17：自然 2（非级牌）是全场最小的牌，"现成的对2/三个2"也算
-     * natural——旧版 rankOf<13 把 2 当大牌排除（用户反馈"把不是级牌的2看成大牌"）。 */
+     * natural——旧版 rankOf<13 把 2 当大牌排除（用户反馈"把不是级牌的2看成大牌"）。
+     * fix89（2026-12-13）：级牌本身也算"现成的组"是错的——它压 A，是最大的
+     * 普通牌，走掉它等于自废一张封顶对子/三张。旧条件 rankOf<13 会把打6 的
+     * 一对级牌6 当小牌 +16 分并劝"先走现成的"（文案口径与 mx 的比较序矛盾）。 */
     const natural = !brk && !st.penalty && p.cards.every(c => !isJoker(c) && !isWildCard(c, lv)
-      && (rankOf(c) < 13 || (rankOf(c) === 15 && rankOf(c) !== lv)));
+      && rankOf(c) !== lv && (rankOf(c) < 13 || rankOf(c) === 15));
     if (natural && (isFree || gain >= 0)) { s += 16; if (isFree) why.push('这是手上现成的组，不拆不借，先把现成的走掉'); facts.push({ k: 'natural' }); }
 
     // 领出"先小后大"：小牌先清干净，大牌留控场（比较序：2 最小 → 最该先走）
@@ -1837,7 +1844,11 @@ export function advise(ctx) {
             const what = cnt0 >= 3 ? `手里的三个${rn(r0, lv)}` : `手里的对${rn(r0, lv)}`;
             add('misc', -(26 + Math.min(nb * 4, 20) + (cnt0 >= 3 ? 12 : 0)));
             why.push(`出这张${rn(r0, lv)}会把${what}拆散，而外面还有 ${nb} 张大牌能压它——拆了结构还多半拿不到牌权，不如留${cnt0 >= 3 ? '三张' : '对子'}`);
-            facts.push({ k: 'pairBreakRisky', rank: r0, n: nb, trio: cnt0 >= 3 });
+            /* fix90-B3（2026-12-13，与 fix89/fix90 同一口径）：fact 里必须同时带
+             * **比较序 ord**——解释层按 rank 裸值挑技巧页，于是打6 拆"对级牌6"被
+             * 归到"拆牌不是罪"（它其实是封顶对子），而拆"对2"被归到"防守阶段对 A
+             * 对 K 该拆就拆"（2 才是全场最小的对子）。rank 只负责牌名，判大小看 ord。 */
+            facts.push({ k: 'pairBreakRisky', rank: r0, ord: orderOfRank(r0, lv), n: nb, trio: cnt0 >= 3 });
           }
         }
         /* fix54-C（2026-11-30，用户截图"跟单K手握对王当然可以出大王"）：
@@ -1993,7 +2004,15 @@ export function advise(ctx) {
       let ns = (mySeat + 1) % 4;
       for (let k = 0; k < 4 && (counts[ns] ?? 0) === 0; k++) ns = (ns + 1) % 4;
       const nc = ns === mySeat ? 99 : (counts[ns] ?? 27);
-      if (p.t === 'single' && rankVal(p, lv) <= 9 && nc <= 5 && ns !== partnerSeat) {
+      /* fix89（2026-12-13）：这里必须走 orderOfRank 比较序，旧版裸用 rankVal——
+       * rankVal 返回的是**原始 rank**（级牌=级牌点数、2=15），于是两头都错：
+       *  ① 打6 的级牌单张 rank=6 → 被判"≤9 的小单"，下家剩 ≤5 张时重罚 120 分，
+       *     还写"下家一张就接走"——可级牌单张只有王压得住，是封顶牌（fix71-H 口径）。
+       *  ② 打7 的自然 2（rank=15）→ 15 > 9 不罚，可它才是全场最小的单张，
+       *     领它出去别人随便一张就接走，正是这条要拦的"递牌"。
+       * 改成比较序后：级牌=16、王=17/18 不罚；自然 2=2 触发罚（打2 时级牌仍是 16）。 */
+      const leadSmallOrd = orderOfRank(rankVal(p, lv), lv);
+      if (p.t === 'single' && leadSmallOrd <= 9 && nc <= 5 && ns !== partnerSeat) {
         add('misc', -(nc <= 2 ? 120 : 15));
         why.push(nc <= 2
           ? `下家只剩 ${nc} 张：领小单他一张就接走——要领就领封顶的大单，或改领对子`
@@ -3580,6 +3599,20 @@ export function advise(ctx) {
       reasons: ['拆结构 + 手数不降 + 放过去损失很小——这手不占'],
       altText: `硬要压只能拆${brkTxt}出${fmt(best.p, lv)}，不值` });
   }
+  /* fix90（2026-12-13）：**压对家硬牌是硬规则，必须排在所有"软账"早退之前**。
+   * 旧顺序是 ②「best.s < -120 → 这手不能出」在 ④ 之前，于是"对家领大顺子、
+   * 我只有一手能压、压了还涨手数"这种局面走进 ②，理由取的是候选自己的最后一句
+   * 加分理由（G5「这是唯一压得住的一手…不出就是白送牌权」）——**推荐"不要"，
+   * 理由却在劝你出**，玩家看到的就是自相矛盾。硬规则先判，软账只负责剩下的人。 */
+  if (!isFree && lastPlayer === partnerSeat && liveOppMin() > 4
+      && isPartnerHardPlay(last, lv) && best.s < 400) {
+    const n0 = narrate({ combo: null, facts: [{ k: 'yieldPartner' }], passHeadline: '对家这手是他的硬牌，别压' });
+    return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
+      text: whyNotBeatPartner(last, lv),
+      story: n0.story,
+      reasons: [whyNotBeatPartner(last, lv)],
+      altText: `你能压，但压的是自己人最硬的牌——让这手过去` });
+  }
   if (!isFree && best.s < -120 && oppMinNow > 2) {
     /* fix63-E3：重罚候选被"这手不能出"早退通道接住时，最省跟法的叙事
      * 不能丢——玩家仍要看到"为什么不选那张最小的"（probe-v50 S3）。 */
@@ -3593,10 +3626,16 @@ export function advise(ctx) {
         text: `最省的跟法是${fmt(c0.p, lv)}${c0.brk ? `——它要把手上的${c0.brk}拆开` : `——${c0.why[c0.why.length - 1] || '不占便宜'}`}` });
     }
     const n0 = narrate({ combo: null, facts: earlyFacts, passHeadline: '这手先不要，等换个牌型' });
+    /* fix90：候选的"最后一句理由"可能是**加分**理由（G5 onlyFollow：「这是唯一
+     * 压得住的一手…不出就是白送牌权」）——拿它当"不要"的理由就是自己打自己。
+     * 劝不要只认出牌方向的负面陈述；一条都没剩下时给一句真话兜底，不硬凑。 */
+    const negWhy = best.why.filter(w => !/唯一压得住|白送牌权/.test(w));
+    const passWhy = negWhy.length ? negWhy[negWhy.length - 1]
+      : '这手出了也守不住下一轮，压了等于把牌权再送回去';
     return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
-      text: `这手不能出——${best.why[best.why.length - 1] || '出了等于送对手走完'}。宁可不要，等下一轮换个牌型`,
+      text: `这手不能出——${passWhy}。宁可不要，等下一轮换个牌型`,
       story: n0.story,
-      reasons: [best.why[best.why.length - 1] || '出了等于送对手走完'],
+      reasons: [passWhy],
       altText: `勉强能出${fmt(best.p, lv)}，但这手是给对手递刀` });
   }
 
@@ -3634,15 +3673,6 @@ export function advise(ctx) {
           reasons: ['不烧王/炸压对家：终结资产留给对手'],
           altText: `你能压，但没必要动用王/炸——让这手过去` });
       }
-    }
-    // 对家的硬牌（炸弹/大牌/他主动领出的路线）一律不压——这是"慎接对家牌"的硬线
-    if (!oppRush && isPartnerHardPlay(last, lv) && best.s < 400) {
-      const n0 = narrate({ combo: null, facts: [{ k: 'yieldPartner' }], passHeadline: '对家这手是他的硬牌，别压' });
-      return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
-        text: whyNotBeatPartner(last, lv),
-        story: n0.story,
-        reasons: [whyNotBeatPartner(last, lv)],
-        altText: `你能压，但压的是自己人最硬的牌——让这手过去` });
     }
     const y = shouldYield({
       myHand, myPlay: { cards: best.p.cards, breaks: best.brk }, partner, mem,
