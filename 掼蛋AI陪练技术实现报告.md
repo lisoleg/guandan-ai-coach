@@ -1006,6 +1006,30 @@ fix77 已经让「拆一张 6」进备选，但 `explain.js` 的 `aq` 文案是�
 
 `node test/gate.mjs --full`：**79 关全绿**——源码换行 LF、核心八套、68 个探针（含 `probe-v84`；`probe-v78/v83` 未回归）、强度 80 局 85s 全部通过。稳定性 `diag-feng-progress.mjs 120`：正常 120 局，seat0 零出牌 0，卡死/异常 0，用时 1496s。
 
+## 十之十七、fix85 变更清单（2026-12-13 主动审计：顺牌「级牌下放」口径分裂）
+
+### 问题
+用户要求「继续找 bug」。静态审计发现 `comboRankValue(c, level)` 与权威 `canBeat` 在四类顺牌（顺子/连对/钢板/同花顺）上口径相反：
+
+- **官方规则**（QQ 第9篇·顺牌比较）：级牌在顺牌中只能按原始牌点「下放」使用——打8时 `45678`（high=8，级牌8当8用）仍小于 `910JQK`（high=13）；A 与 2 相连时 A 当 1。`canBeat` 对这四类用裸 `a.high > b.high`，实现正确。
+- **缺陷**：`comboRankValue` 却走 `orderOfRank(high, level)`，当顺子的 `high` 恰好等于级牌点数时把牌力提到 16 档。实测打8的 `45678` 牌力=16（`910JQK`=14），反压 10JQKA，与 `canBeat` 结论相反。
+- **规模**：全 13 级 × 4 类顺牌 × high 两两组合，4680 组中 **360 组口径相反**（全部 `high===level`）。
+
+### 影响面（两处真实可达）
+1. `guandan-partner.js:90` 记搭档「出过的最大一手」：一手小顺子虚高成级牌大牌，导致 `shouldYield` 误判搭档接得住/接不住。
+2. `coach/brain.js` fix83「刚够压」罚分再二次套 `orderOfRank`：顺子跟牌 `45678` 跟 `A2345` 被扣 30 分（正确应为 6 分），罚分反向影响跟牌选择。
+
+### 修法
+- `guandan-core.js`：`comboRankValue` 对四类顺牌直接返回裸 `c.high`，与 `canBeat` 单一口径；普通牌型（单/对/三/炸/三带二的三头）级牌不下放，仍走 `orderOfRank`。
+- `coach/brain.js`：fix83 罚分去掉二次 `orderOfRank`，直接用 `comboRankValue(p, lv)` / `(last, lv)`。
+- `test/probe-v83.mjs`：更新 S3 源码锁（移除对二次 `orderOfRank` 的断言），S6 补 `high===level` 四点断言。
+- 新增 `test/probe-v85.mjs` 6 项：四类顺牌 high=级牌、全级单调性 fuzz（4680 组零违反）、罚分算子、实战 advise 罚分落裸 high、partner 记忆、源码锁。
+
+### 测试
+核心八套 44/21/15/12/4/10/373/168 全绿；`probe-v78`（7/0）、`probe-v83`（8/0）、`probe-v85`（6/0）全绿。另做两组 fuzz：顺牌 4680 组修复前 360 组口径相反、修复后 0；普通牌型（单/对/三/炸/三带二）13416 组全同向，确认修复只作用于顺牌、无跨型回归。
+
+`node test/gate.mjs --full`：**80 关全绿**——源码换行 LF、核心八套、69 个探针（含 `probe-v85`；`probe-v78/v83/v84` 未回归）、强度 80 局 135s 全部通过。稳定性 `diag-feng-progress.mjs 120`：正常 120 局，seat0 零出牌 0，卡死/异常 0，用时 1484s。
+
 ## 十一、附录：关键命令
 
 ```bash
