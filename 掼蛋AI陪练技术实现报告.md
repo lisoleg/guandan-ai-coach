@@ -1051,6 +1051,33 @@ fix77 已经让「拆一张 6」进备选，但 `explain.js` 的 `aq` 文案是�
 ### 测试
 `probe-v86` 8/0；核心八套 44/21/15/12/4/10/376/166 全绿（不变量连跑 7 次稳定通过）。`node test/gate.mjs --full`：**81 关全绿**——源码换行 LF、核心八套、70 个探针（含 `probe-v86`；v78/v83/v84/v85 未回归）、强度 80 局 101s 全部通过。稳定性 `diag-feng-progress.mjs 120`：正常 120 局，seat0 零出牌 0，卡死/异常 0，用时 1537s。
 
+## 十之十九、fix87 变更清单（2026-12-13 主动审计：牌型名假数据假绿 + 残局跨型反制）
+
+### 问题一：牌型名 'trio'（手搓假名）与 'triple'（真实枚举名）混用，官方规则从未生效
+全项目枚举/展示用的真实三张牌型名是 `triple`（`enumerateCombos`/`comboText` 一致）。但有 5 处活跃代码只认手搓测试对象的假名 `trio`：
+
+1. `guandan-core.js canBeat()` 的跨型例外 `!(a.t==='trio2' && b.t==='trio')` → 真实牌局里 `b.t==='triple'` 永不匹配 → **"三带二可压三张"这条官方规则从 fix51-J 起就从未生效**。实测 `canBeat(999带55, 三个8)=false`，只有喂假名 `{t:'trio'}` 才返回 true。
+2. `guandan-core.js legalPlays()` 的 `if(last.t==='trio')` → 三带二整组跟三张的候选从未进合法跟牌池。实测桌面三个8、我手 999+55，`legalPlays` 只给"三个9"，漏掉可一手走完的"999带55"。
+3. `coach/brain.js smallTable` 判定（fix51-K 拆结构跟三带二）对真实三张桌面恒 false。
+4. `coach/brain.js` 跟三张时"讲出能压却没推荐的牌"解释分支从不触发。
+5. `coach/explain.js` fix63-A"为什么不打555"文案对真实三张从不触发。
+
+**根因**：`probe-v79` S5 用 `{t:'trio'}` 手搓对象锁这条规则，测试喂假数据 → 多年假绿。这是"测试与生产用不同数据口径"的典型盲区。
+
+### 问题二：残局推荐只看同型，漏掉炸弹跨型反制
+`endgameAdvice.canBeatOpp` 旧写 `enumerateCombos(oppCards, combo.t, level).some(...)`，只枚举同型牌，`canBeat` 允许炸弹/同花顺/天王跨型压。实测对手握 8888 炸弹、我出对A：同型只找到压不过的对8 → 判"接不住"，残局文案直接输出"对手合起来都接不住"误导玩家，出牌次序也把该先走的硬牌殿后。fuzz 3000 组同型口径漏判 7 组（残局炸弹常留到最后，实战命中率远高于随机）。
+
+### 修法
+- `guandan-core.js`：canBeat 跨型例外、legalPlays 候选补充，均兼容 `'trio' || 'triple'` 两名。
+- `coach/brain.js`、`coach/explain.js`：三处假名判断补 `'triple'` 真实名。
+- `guandan-teach.js`：`canBeatOpp` 改用唯一合法跟牌入口 `legalPlays`（与 fix79 的 solveEndgame 口径统一）。
+- `test/probe-v79.mjs` S5：保留手搓断言，补真实枚举牌型的对称性 + 候选锁，杜绝假数据假绿。
+- 新增 `test/probe-v87.mjs` 7 项：真实牌型名、全级数 fuzz（13级×13×12=2028 组）对称单调性、legalPlays 候选、五处源码锁、炸弹反制文案（误导/正确两向）、源码口径锁。
+- 连锁更新 3 个旧探针断言（均为 fix87 正确效果，不是回退）：`probe-v63` S1 源码锁补三名兼容；`probe-v73` S6 与 `probe-v58` S4 原锁死"必须出三个7"，现三带二整组跟三张可用——`777带对3` 走 5 张、手数 4→3、得分 36 vs 旧 `三个7` 的 -9（4手），更优，断言放宽为"三头7的合法跟法"。
+
+### 测试
+`probe-v87` 7/0（新建）；`probe-v79` 8/0（补真实牌型断言）；v58/v63/v73 连锁断言更新后全绿，v78/v83/v86 未回归。核心八套 44/21/15/12/4/10/367/181 全绿。`node test/gate.mjs --full`：**82 关全绿**——源码换行 LF、核心八套、71 个探针（含 `probe-v87`）、强度 80 局 107s 全部通过。稳定性 `diag-feng-progress.mjs 120`：正常 120 局，seat0 零出牌 0，卡死/异常 0，用时 1422s。
+
 ## 十一、附录：关键命令
 
 ```bash
