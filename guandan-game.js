@@ -8,7 +8,7 @@
  */
 import { makeDeck, legalPlays, canBeat, comboText, isWildCard, rankOf, suitOf, deckOf, isJoker, RANK_NAME, LEVEL_SEQ, levelRank, levelIndexOf, orderOfCard, orderOfRank } from './guandan-core.js';
 import { createAI } from './guandan-ai.js';
-import { minHands, endgameAdvice, deduceOppHand, solveEndgameExact, memoryTip, readSignals, memoryLine, leftOutside, deadRanks, createKnowledge } from './guandan-teach.js';
+import { minHands, memoryTip, readSignals, memoryLine, leftOutside, deadRanks, createKnowledge, makeEndgameHook } from './guandan-teach.js';
 import { createMatchLog } from './guandan-log.js';
 import { readPartner, feedPlan, partnerFeelScore, createMemory } from './guandan-partner.js';
 import { advise as brainAdvise } from './coach/brain.js';
@@ -413,6 +413,31 @@ export class GuandanGame {
       if (adv && adv.text) flags.hint = adv.text;
       // 2026-11-15：连建议对应的牌一起记——复盘判定要用（按 AI 建议出牌不该判"不合理"）
       if (adv && adv.combo && adv.combo.cards) flags.hintCards = [...adv.combo.cards];
+      /* fix98（用户 2026-12-15："回放页要把 AI 当时的建议完整显示出来，同时给出
+       * 最新代码实现的建议对比，以便观察 AI 是否进步了"）：
+       * 光存一行 headline 不够——story 是逐句理由，也要存；再存一份"判定快照"
+       * （手牌/桌面/各家张数/已见牌），这样一年后用最新引擎在**同一局面**重算，
+       * 才谈得上"同一题、两版答案"。快照只存数据，不存行为 → 不随代码版本腐烂。 */
+      flags.advice = {
+        text: adv?.text || '',
+        full: adv?.text || '',
+        story: Array.isArray(adv?.story) ? [...adv.story] : [],
+        reasons: Array.isArray(adv?.reasons) ? [...adv.reasons] : [],
+        pass: !!adv?.pass,
+        label: adv?.combo ? comboText(adv.combo, this.level) : '不要',
+        cards: adv?.combo?.cards ? [...adv.combo.cards] : null,
+        snap: {
+          hand: [...this.hands[0]],
+          last: this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
+          lastPlayer: this.lastPlayer,
+          lastWon: this.lastPlayer === 0 && this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
+          counts: [0, 1, 2, 3].map(s => this.hands[s].length),
+          totalLeft: this.hands.reduce((a, h) => a + h.length, 0),
+          passes: this.passLog.map(p => ({ ...p })),
+          seen: [...this.seen],
+          tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,
+        },
+      };
     } catch { /* 建议算不出来不影响出牌 */ }
     this._apply(0, combo, flags);
     return { ok: true };
@@ -587,6 +612,7 @@ export class GuandanGame {
       auto: seat !== 0, finish: this.hands[seat].length === 0 ? seat : null,
       hint: seat === 0 ? (flags.hint ?? null) : null,
       hintCards: seat === 0 ? (flags.hintCards ?? null) : null,
+      advice: seat === 0 ? (flags.advice ?? null) : null,   // fix98：回放要"完整建议 + 同局面重算"
       reason: seat === 0 ? null : (flags.reason ?? null) });
     // 日志：是否主动上手
     const forced = this.lastPlayerBefore === seat || (this.last && this.lastPlayerBefore !== seat && seat !== this.lastPlayerBefore && false);
@@ -1018,26 +1044,15 @@ export class GuandanGame {
     const free = !this.last || this.lastPlayer === 0;
     const before = minHands(this.hands[0], this.level, { budget: 80 });
     const memLine = this._memLine;
-    const endgame = (plays, b) => {
-      /* v0.19（任务 #46）：两家残局先试精确穷举——对手手牌 = 全牌堆 − 我手 − 已出牌
-       * 可精确推出，真·minimax 比采样可靠；推不出/超时/不可胜再退回采样近似。 */
-      const oppSeat = this._alive().find(s => s !== 0);
-      const oppHand = oppSeat != null ? deduceOppHand(this.hands[0], this.seen, this.hands[oppSeat].length) : null;
-      if (oppHand) {
-        const ex = solveEndgameExact({ A: this.hands[0], O: oppHand, last: free ? null : this.last }, this.level, { budget: 900 });
-        if (ex.canWin && ex.bestMove) return { combo: ex.bestMove, pass: false, window: null, yield: null, exact: true,
-          reasons: [`残局精确穷举（${ex.nodes} 节点）：对手的牌已全部推出，双方最优下这条路线必胜`],
-          text: `残局精确穷举：把后面每轮所有应对都算完了——走 ${comboText(ex.bestMove, this.level)}，这是必胜路线的第一手`, altText: '' };
-        if (ex.canWin && !ex.bestMove) return { combo: null, pass: true, window: null, yield: null, exact: true,
-          reasons: ['残局精确穷举：这手跟不动——但过牌后对手不管领什么，我都接得住收官，必胜'],
-          text: '残局精确穷举：这手压不住，先过——过牌之后对手领什么我都收得住', altText: '' };
-        /* 不可胜/算不尽：不硬给"过"——退回采样近似给个最能拖的走法（v0.19.1） */
-      }
-      const adv = endgameAdvice({ me: 0, hands: [0, 1, 2, 3].map(s => this.hands[s].slice()), turn: 0, last: free ? null : this.last }, this.level, 12);
-      if (adv.combo) return { combo: adv.combo, pass: false, reasons: [adv.text], window: null, yield: null,
-        text: `${adv.text}。${comboText(adv.combo, this.level)} 出去后你基本就走完了`, altText: '' };
-      return null;
-    };
+    /* v0.19（任务 #46）：两家残局先试精确穷举——对手手牌 = 全牌堆 − 我手 − 已出牌
+     * 可精确推出，真·minimax 比采样可靠；推不出/超时/不可胜再退回采样近似。
+     * fix98：这套回调抽到 guandan-teach.makeEndgameHook，存档重算用同一套，
+     * 否则"同一局面两套残局逻辑"（fix91 的老坑）。 */
+    const endgame = (plays, b) => makeEndgameHook({
+      hand: this.hands[0], hands: this.hands, seen: this.seen,
+      counts: [0, 1, 2, 3].map(s => this.hands[s].length),
+      last: free ? null : this.last, level: this.level,
+    })();
     const alive = this._alive();
     const total = alive.reduce((n, s) => n + this.hands[s].length, 0);
     const r = brainAdvise({

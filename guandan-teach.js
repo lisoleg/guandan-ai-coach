@@ -451,3 +451,38 @@ export function memoryTip(combo, seen, myHand, level) {
   }
   return null;
 }
+
+/* =============== 6. 两家残局回调（game.teach 与存档重算共用） =============== */
+/**
+ * fix98：残局"精确穷举 + 采样退路"原先写在 game.teach() 的闭包里，
+ * 存档重算（guandan-archive.recomputeAdvice）没有这套回调 → 同一局面
+ * 走到残局会给出不同建议，对比就成了假差异。抽成工厂，两边共用一套。
+ * @param {object} o { hand, hands, seen, counts, last, level }
+ * @returns {(plays?:Array, budget?:number) => object|null}
+ */
+export function makeEndgameHook({ hand, hands, seen, counts, last, level }) {
+  const oppSeat = [1, 2, 3].find(s => (counts[s] ?? 0) > 0);
+  return () => {
+    const opp = oppSeat != null ? deduceOppHand(hand, seen, counts[oppSeat]) : null;
+    if (opp) {
+      const ex = solveEndgameExact({ A: hand, O: opp, last }, level, { budget: 900 });
+      if (ex.canWin && ex.bestMove) {
+        return { combo: ex.bestMove, pass: false, window: null, yield: null, exact: true,
+          reasons: [`残局精确穷举（${ex.nodes} 节点）：对手的牌已全部推出，双方最优下这条路线必胜`],
+          text: `残局精确穷举：把后面每轮所有应对都算完了——走 ${comboText(ex.bestMove, level)}，这是必胜路线的第一手`,
+          altText: '' };
+      }
+      if (ex.canWin && !ex.bestMove) {
+        return { combo: null, pass: true, window: null, yield: null, exact: true,
+          reasons: ['残局精确穷举：这手跟不动——但过牌后对手不管领什么，我都接得住收官，必胜'],
+          text: '残局精确穷举：这手压不住，先过——过牌之后对手领什么我都收得住', altText: '' };
+      }
+    }
+    const adv = endgameAdvice({ me: 0, hands: hands.map(h => h.slice()), turn: 0, last }, level, 12);
+    if (adv.combo) {
+      return { combo: adv.combo, pass: false, reasons: [adv.text], window: null, yield: null,
+        text: `${adv.text}。${comboText(adv.combo, level)} 出去后你基本就走完了`, altText: '' };
+    }
+    return null;
+  };
+}

@@ -1,0 +1,256 @@
+/**
+ * guandan-archive.js —— 对局存档（fix98）
+ *
+ * 用户诉求（2026-12-15）："每一局牌都保存下来可以重新看重新复盘" +
+ * "回放页把 AI 当时的建议完整显示出来，同时给出最新代码实现的建议对比，
+ *   以便观察 AI 是否进步了"。
+ *
+ * 设计要点：
+ * 1. **存档只存数据，不存行为**——每步记 {kind, seat, cards, combo, hands, rest}，
+ *    外加"轮到我时"那一刻的判定快照 `advice.snap`（手牌/桌面/各家张数/已见牌）。
+ *    用最新的引擎在旧局面上重算，才能看出"同一个局面，新代码给的建议变没变"。
+ * 2. **重算不靠猜**：mem 由"存档里的历史出牌"重新喂一遍（createMemory 的 seen 与
+ *    各家剩牌都是这么算出来的），log 由"我该出牌之前的所有出牌"造一个只读壳
+ *    （引擎只用到 log.partnerPlays）。
+ * 3. **存储可降级**：浏览器用 localStorage；Node 测试（无 localStorage）落内存 Map，
+ *    所以存档/读取/重算都能在闸门里跑，不依赖浏览器。
+ */
+
+import { comboText } from './guandan-core.js';
+import { createMemory } from './guandan-partner.js';
+import { makeEndgameHook } from './guandan-teach.js';
+import { advise as brainAdvise } from './coach/brain.js';
+
+const KEY = 'guandan.archive.v1';
+const MAX_GAMES = 30;          // 只留最近 30 局（一局约 40~80KB，localStorage 5MB 够用）
+const SCHEMA = 1;
+
+/* ── 存储层：localStorage 不可用（Node / 隐私模式）时退回内存 ── */
+const memBox = { raw: null };
+function store() {
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
+  } catch { /* 隐私模式下访问即抛 */ }
+  return null;
+}
+function readRaw() {
+  const s = store();
+  try {
+    if (s) return s.getItem(KEY);
+    return memBox.raw;
+  } catch { return memBox.raw; }
+}
+function writeRaw(txt) {
+  const s = store();
+  if (!s) { memBox.raw = txt; return true; }
+  try {
+    s.setItem(KEY, txt);
+    return true;
+  } catch {
+    /* 配额满：砍掉最旧的一半再试一次（不做无限重试） */
+    try {
+      const list = JSON.parse(readRaw() || '{"games":[]}').games || [];
+      const keep = list.slice(0, Math.max(1, Math.floor(list.length / 2)));
+      s.setItem(KEY, JSON.stringify({ v: SCHEMA, games: keep }));
+      s.setItem(KEY, txt);
+      return true;
+    } catch { return false; }
+  }
+}
+function readAll() {
+  try {
+    const d = JSON.parse(readRaw() || 'null');
+    if (!d || d.v !== SCHEMA || !Array.isArray(d.games)) return [];
+    return d.games;
+  } catch { return []; }
+}
+function writeAll(games) { return writeRaw(JSON.stringify({ v: SCHEMA, games })); }
+
+/* ── 出牌/组合压平成纯数据（combo 里有数组，JSON 进出后要保持可读） ── */
+function plainCombo(c) {
+  if (!c) return null;
+  const o = { ...c };
+  if (Array.isArray(c.cards)) o.cards = [...c.cards];
+  return o;
+}
+
+/** 把一局打完（或打到一半）的游戏压成存档记录 */
+export function packGame(game, settle = null) {
+  if (!game) return null;
+  const tl = game.buildTimeline ? game.buildTimeline() : (game.replay || []);
+  const steps = tl.map(s => {
+    const o = {
+      i: s.i, kind: s.kind, seat: s.seat,
+      hands: (s.hands || []).map(h => [...h]),
+      rest: Array.isArray(s.rest) ? [...s.rest] : (s.hands || []).map(h => h.length),
+    };
+    if (s.cards) o.cards = [...s.cards];
+    if (s.combo) o.combo = plainCombo(s.combo);
+    if (s.hint) o.hint = s.hint;
+    if (s.hintCards) o.hintCards = [...s.hintCards];
+    if (s.advice) o.advice = s.advice;
+    if (s.reason) o.reason = s.reason;
+    if (s.by != null) o.by = s.by;
+    if (s.to != null) o.to = s.to;
+    if (s.finish != null) o.finish = s.finish;
+    /* voluntary：主动越牌上手（不是被迫跟）。引擎的搭档模型靠它判断"他惯用什么型"，
+     * 存档时漏了它 → 重算时搭档读成 support、建议就变了（本探针 S3 抓到过）。 */
+    if (s.kind === 'play') { o.voluntary = !!s.voluntary; o.auto = !!s.auto; }
+    return o;
+  });
+  const finished = settle?.finished || [...(game.finished || [])];
+  /* 名次：没进 finished 但我方已结束 = 末游（4）。旧写法给 0，列表里显示成"—" */
+  const myIdx = finished.indexOf(0);
+  const over = !!settle || game.isOver?.() === true;
+  const myRank = myIdx >= 0 ? myIdx + 1 : (over ? 4 : 0);
+  return {
+    v: SCHEMA,
+    id: game.archiveId || newId(),
+    ts: Date.now(),
+    level: game.level,
+    levelIdx: game.levelIdx ?? null,
+    roundNo: game.roundNo ?? 1,
+    seed: game.seed ?? null,
+    deal: (game.initialHands || []).map(h => [...h]),
+    steps,
+    result: {
+      finished: [...finished],
+      myRank,
+      up: settle?.up ?? null,
+      doubleDown: !!settle?.doubleDown,
+      matchOver: !!settle?.matchOver,
+      done: over,
+    },
+  };
+}
+
+function newId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** 存档（同一局重复调用会覆盖同一条） */
+export function saveGame(game, settle = null) {
+  const rec = packGame(game, settle);
+  if (!rec) return null;
+  game.archiveId = rec.id;
+  const games = readAll().filter(g => g.id !== rec.id);
+  games.unshift(rec);
+  writeAll(games.slice(0, MAX_GAMES));
+  return rec.id;
+}
+
+/** 对局中途存档（防刷新丢局）：同 id 覆盖，不额外占位 */
+let lastTouch = 0;
+export function touchGame(game) {
+  if (!game || !game.replay || game.replay.length < 3) return null;
+  /* 已结算的局不能被"中途存档"覆盖成未打完（结算那一条才带名次/升级）。
+   * 另外每手都全量写 localStorage 太贵：1.2s 内只落一次。 */
+  if (game.isOver?.()) return null;
+  const now = Date.now();
+  if (now - lastTouch < 1200) return null;
+  lastTouch = now;
+  return saveGame(game);
+}
+
+export function listGames() {
+  return readAll().map(g => ({
+    id: g.id, ts: g.ts, level: g.level, levelIdx: g.levelIdx, roundNo: g.roundNo,
+    steps: g.steps?.length || 0,
+    plays: (g.steps || []).filter(s => s.kind === 'play').length,
+    deal: g.deal || [],
+    myRank: g.result?.myRank || 0,
+    up: g.result?.up ?? null,
+    done: !!g.result?.done,
+    doubleDown: !!g.result?.doubleDown,
+    matchOver: !!g.result?.matchOver,
+    finished: g.result?.finished || [],
+  }));
+}
+
+export function loadGame(id) {
+  return readAll().find(g => g.id === id) || null;
+}
+
+export function deleteGame(id) {
+  writeAll(readAll().filter(g => g.id !== id));
+}
+
+export function clearGames() { writeAll([]); }
+
+/* ══════════════ 用最新引擎重算"当时那一手该出什么" ══════════════ */
+
+/** 只读 log 壳：引擎/搭档模型实际只用 partnerPlays */
+function makeLog(steps) {
+  const plays = steps.filter(s => s.kind === 'play').map(s => ({
+    seat: s.seat, cards: s.cards || [], combo: s.combo || null,
+    t: s.combo?.t || null, voluntary: !!s.voluntary,
+  }));
+  return {
+    plays,
+    partnerPlays: (seat) => plays.filter(p => p.seat === seat),
+    myPlays: (seat) => plays.filter(p => p.seat === seat),
+    lastPlayOf: (seat) => {
+      for (let i = plays.length - 1; i >= 0; i--) if (plays[i].seat === seat) return plays[i];
+      return null;
+    },
+    all: () => ({ plays, passes: steps.filter(s => s.kind === 'pass'), finished: [] }),
+  };
+}
+
+/**
+ * 用当前代码重算某个"我出牌"步的建议。
+ * @returns {null | {error?:string, text:string, full:string, story:string[], pass:boolean,
+ *                   comboText:string, combo:number[]|null, same:boolean}}
+ */
+export function recomputeAdvice(rec, idx) {
+  const steps = rec?.steps || [];
+  const st = steps[idx];
+  const snap = st?.advice?.snap;
+  if (!st || st.kind !== 'play' || st.seat !== 0 || !snap) return null;
+  const lv = rec.level;
+  try {
+    /* 1) 重建记牌器：createMemory 的 seen 就是"我的手牌 + 别人打出的牌"，
+     *    所以按存档顺序把第 idx 步之前的每一手喂进去即可复原。 */
+    const mem = createMemory(lv, 0, snap.hand);
+    const done = steps.slice(0, idx);
+    for (const s of done) {
+      if (s.kind === 'play' && s.combo) mem.play({ seat: s.seat, cards: s.cards, combo: s.combo, level: lv });
+    }
+    /* 两家残局：当时 teach() 会走"精确穷举"分支，重算必须给同一套回调，
+     * 否则同一局面在残局步会给出不同建议（假差异）。四家手牌取"我出牌前"那一步的快照。 */
+    const alive = [0, 1, 2, 3].filter(s => (snap.counts[s] ?? 0) > 0);
+    const handsBefore = steps[idx - 1]?.hands || rec.deal || [];
+    const endgame = (alive.length === 2 && (snap.totalLeft ?? 99) <= 20 && handsBefore.length === 4)
+      ? makeEndgameHook({ hand: snap.hand, hands: handsBefore, seen: snap.seen || [],
+        counts: snap.counts, last: snap.last || null, level: lv })
+      : null;
+    const r = brainAdvise({
+      myHand: [...snap.hand], mySeat: 0,
+      last: snap.last || null, lastPlayer: snap.lastPlayer,
+      lastWon: snap.lastWon || null, tributeCount: snap.tributeCount || 0,
+      partnerSeat: 2, counts: snap.counts, totalLeft: snap.totalLeft,
+      log: makeLog(done), mem, seen: snap.seen || [],
+      level: lv, passes: snap.passes || [], endgame,
+    });
+    const nowText = r.headline || r.text || '';
+    const nowCombo = r.combo ? [...r.combo.cards] : null;
+    const old = rec.steps[idx].advice;
+    const sameCards = (a, b) => !!a && !!b && a.length === b.length && a.every(c => b.includes(c));
+    const was = old?.cards || null;
+    return {
+      text: nowText,
+      full: r.text || '',
+      story: r.story || [],
+      reasons: r.reasons || [],
+      pass: !!r.pass,
+      comboText: r.combo ? comboText(r.combo, lv) : '不要',
+      combo: nowCombo,
+      same: sameCards(was, nowCombo) || (!!old?.pass && !!r.pass),
+    };
+  } catch (e) {
+    return { error: e?.message || String(e), text: '', full: '', story: [], pass: false, comboText: '算不出', combo: null, same: false };
+  }
+}
+
+/** 存档里的"我当时建议"在 steps[i].advice 上（text/story/cards/label），
+ *  recomputeAdvice 直接拿它做对比，不再单独导出一个同义函数。 */

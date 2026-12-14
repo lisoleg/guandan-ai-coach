@@ -134,6 +134,26 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 /* 复盘页右上角关闭（回到桌面看各家剩牌） */
 #review h3{position:relative}
 .rv-x{position:absolute;right:0;top:-4px;min-width:0;width:34px;padding:6px!important;border-radius:10px;font-size:14px;margin:0!important;box-shadow:none!important;background:#33465c!important;border:1px solid #26374a!important;color:#dfe9f5!important}
+/* ── 历史对局（fix98）：每局自动存档，点「回放」逐步重看 + 对比新旧引擎建议 ── */
+#history{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:11;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
+#history .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:18px;max-width:760px;margin:0 auto;width:100%}
+#history h3{color:#ffd54f;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:17px}
+#history .dim{font-size:12px;color:#9fc4e8;margin:6px 0 10px;line-height:1.6}
+#history .dim b{color:#ffd54f}
+#history button{padding:8px 12px;border:1px solid #8fa0ae;border-radius:10px;font-size:13px;font-weight:700;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;cursor:pointer;box-shadow:0 2px 0 #7d8e9c;margin:0}
+#history button.ghost{background:#33465c;border-color:#26374a;box-shadow:0 2px 0 #22303f;color:#dfe9f5;width:100%;margin-top:12px;padding:11px}
+#history .hsrow{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #22344d;padding:9px 2px}
+#history .hsrow:first-of-type{border-top:none}
+#history .hsinfo{font-size:13px;color:#e8f1fb;line-height:1.45}
+#history .hsdim{font-size:11px;color:#7fa3c8;margin-top:2px}
+#history .hsbtns{display:flex;gap:6px;flex:none}
+#history .hstag{font-size:11px;color:#ffd54f;border:1px solid rgba(212,175,55,.5);border-radius:8px;padding:1px 6px;margin-left:6px}
+/* 回放里的建议区：当时的完整理由 + 最新引擎的复算，给足高度可滚 */
+#rpNote{max-height:36vh;overflow-y:auto}
+.rp-note .ln.adv{color:#ffd54f;border-top:1px dashed #46597a;margin-top:4px;padding-top:4px;font-weight:700}
+.rp-note .ln.advd{color:#a9c6e4;padding-left:12px;font-size:11px}
+.rp-note .ln.nowgood{color:#7de2a0;border-top:1px dashed #46597a;margin-top:4px;padding-top:4px}
+.rp-note .ln.nowdiff{color:#ffb060;border-top:1px dashed #46597a;margin-top:4px;padding-top:4px}
 /* ── 牌局结束页（桌面上）：各家剩牌条 + 结算面板 ── */
 .seatleft{display:none;align-items:center;flex-wrap:wrap;max-width:320px;min-height:32px;background:rgba(6,14,26,.66);border:1px solid rgba(212,175,55,.35);border-radius:9px;padding:3px 8px;gap:0}
 .seatleft.on{display:flex}
@@ -381,6 +401,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
     <select id="level"><option value="0" selected>打 2</option><option value="1">打 3</option><option value="2">打 4</option><option value="3">打 5</option><option value="4">打 6</option><option value="5">打 7</option><option value="6">打 8</option><option value="7">打 9</option><option value="8">打 10</option><option value="9">打 J</option><option value="10">打 Q</option><option value="11">打 K</option><option value="12">打 A</option></select>
   </label>
   <button onclick="start()">开 始 对 局</button>
+  <p style="text-align:center;margin-top:8px"><button onclick="openHistory()" style="background:none;border:1px solid #3d5a80;color:#9fc4e8;font-size:13px;font-weight:600;padding:7px 14px;border-radius:10px;cursor:pointer">📂 历史对局（每局自动存档，可回放）</button></p>
   <p style="text-align:center">教学：提示不只给结论——下面会按 ①数牌 ②定位 ③为什么这手 ④为什么不用另一手 逐句讲推理过程，说的都是引擎真算过的数。红桃级牌为逢人配（★）。<br>选牌和边锋一致：<b>单击</b>选中/取消这一张，<b>双击</b>选中全部同点数（已理牌时优先选组牌里它所在的整组——比如三个8带对的双击 8 选三个 8；对子/三张/炸弹，同点数只有一张时选它所在的整组），<b>按住拖动</b>可连着选一串；"提示"再点一次可收回；"⚡一键理牌"优先把同花顺理出来，并列出逢人配配法。右上角"📖 技巧"是本 AI 实际在用的全部掼蛋技巧详解。<br><b>首局抽签决定谁先出</b>；之后进贡者先出（抗贡则由上游先出），赢方按 1/2/3 级升级，打 A 需双上才算过 A；头游的对家接风。<b>你出完牌而对家还没出完，就能看到对家的牌</b>；一局打完，<b>桌面上会亮出名次和各家剩牌</b>，点"本局复盘"看逐手点评。</p>
 </div>
 
@@ -444,6 +465,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
     <div id="overBtns">
       <button class="main" onclick="openReview()">📋 本局复盘</button>
       <button onclick="openReplay(0)">🎬 回放</button>
+      <button onclick="openHistory()">📂 历史对局</button>
       <button id="btnNext" onclick="nextRound()">下一局</button>
       <button class="ghost" onclick="backToSetup()">重新设置</button>
     </div>
@@ -474,6 +496,14 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
   </div>
 </div>
 <div id="review"></div>
+<!-- 历史对局（fix98）：每局自动存档，可随时回放复盘 -->
+<div id="history"><div class="panel">
+  <h3><span>📂 历史对局</span><button class="rv-x" onclick="closeHistory()">✕</button></h3>
+  <p class="dim">每局自动存档（含<b>每一步 AI 当时的建议原文</b>）。点「回放」逐步重看；轮到你出牌的那一步，回放页会同时列出
+    <b>当时建议</b> 和 <b>最新代码在同一局面重算的建议</b>——两者不一样，就说明引擎改过头了。</p>
+  <div id="hsBody"></div>
+  <button class="ghost" onclick="closeHistory()">关 闭</button>
+</div></div>
 
 <!-- 技巧页：所有引用的掼蛋技巧详细说明 -->
 <div id="tipsBox">
@@ -511,8 +541,9 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
       <button onclick="rpGo(1)" id="rpNext">▶</button>
       <button onclick="rpGo(9999)" title="跳到结尾">⏭</button>
       <button class="speed" id="rpSpeed" onclick="rpCycleSpeed()">1×</button>
+      <button class="speed" id="rpDiff" onclick="rpDiffAll()" title="把本局我出的每一手都拿最新引擎重算，看建议变了没有">🆚 全步对比</button>
     </div>
-    <div id="rpFoot">红字 = 你这步有问题，绿字 = 这步合理；也可以点复盘里的逐手点评跳到这里</div>
+    <div id="rpFoot">红字 = 你这步有问题，绿字 = 这步合理；轮到你出牌的步会列出「当时建议 + 最新引擎重算」，可以直接看 AI 有没有变</div>
   </div>
 </div>
 
@@ -536,6 +567,7 @@ import { readPartner } from './guandan-partner.js';
 import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
 import { trackerLines } from './coach/tracker.js';
 import { tipsByCat } from './coach/tips.js';
+import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice } from './guandan-archive.js';
 window.__modulesReady = true;
 
 let game, selected = new Set(), busy = false;
@@ -718,6 +750,8 @@ function onEvent(e) {
       playSfx(t === 'saturn' ? 'saturn' : (t === 'bomb' || t === 'tonghua') ? (t === 'tonghua' ? 'tonghua' : 'bomb') : 'play');
       if (t === 'bomb' || t === 'tonghua' || t === 'saturn') playFx(t);
       if ($('hRound')) $('hRound').textContent = game.trickNo || 1;   // fix97：第几轮牌
+      /* fix98：我每出一手就落一次存档（同 id 覆盖）——刷新/关页也不丢局，能回来复盘 */
+      if (e.seat === 0) { try { touchGame(game); } catch { /* 存档失败不挡出牌 */ } }
       arranged = null;
       break;
     }
@@ -787,11 +821,25 @@ function onEvent(e) {
     case 'settle':
       $('hRank0').textContent = e.ranks[0]; $('hRank1').textContent = e.ranks[1];
       lastSettle = e;                       // 回放关闭后要能回到同一份复盘
+      try { saveGame(game, e); } catch { /* 存档失败不影响结算 */ }   // fix98：每局打完必存档
       playSfx(e.winTeam === 0 ? 'win' : 'lose');
       setTimeout(() => showOver(e), 300);   // 结束页：桌面上亮名次 + 各家剩牌
-      // 测试钩子：?replay=N 打完自动打开回放到第 N 步
+      // 测试钩子：?replay=N 打完自动打开回放到第 N 步（&rpfirst=1 跳到"我出牌"第一步，&rpdiff=1 跑全步对比）
       if (typeof qs !== 'undefined' && qs.get('replay')) {
-        setTimeout(() => { try { openReplay(+qs.get('replay') || 0); } catch (err) { document.title = 'RP FAIL: ' + err.message; } }, 700);
+        setTimeout(() => {
+          try {
+            openReplay(+qs.get('replay') || 0);
+            if (qs.get('rpfirst')) {
+              const k = rp.tl.findIndex(s => s.kind === 'play' && s.seat === 0);
+              if (k >= 0) { rp.i = k; rpRender(); }
+            }
+            if (qs.get('rpdiff')) rpDiffAll();
+          } catch (err) { document.title = 'RP FAIL: ' + err.message; }
+        }, 700);
+      }
+      // 测试钩子：?history=1 结算后自动打开历史对局列表
+      if (typeof qs !== 'undefined' && qs.get('history')) {
+        setTimeout(() => { try { openHistory(); } catch (err) { document.title = 'HIST FAIL: ' + err.message; } }, 900);
       }
       // 测试钩子：?next=1 结算后自动进下一局（验证进贡公示条）
       if (typeof qs !== 'undefined' && qs.get('next')) {
@@ -1587,7 +1635,7 @@ function notesHtml() {
 }
 
 /* ══════════════ 回放系统（上帝视角：四家手牌全亮，逐步看怎么出的） ══════════════ */
-const rp = { i: 0, timer: null, tl: [], miss: [], speed: 0 };
+const rp = { i: 0, timer: null, tl: [], miss: [], speed: 0, level: null, notes: null, arch: null, cache: new Map() };
 const RP_SPEEDS = [1800, 3200, 900];          // 1× / 0.5×（更慢）/ 2×
 const RP_SPEED_LABEL = ['1×', '0.5×', '2×'];
 
@@ -1597,15 +1645,69 @@ window.openReplay = (startStep) => {
   rp.from = $('review').style.display === 'flex' ? 'review' : 'over';   // 关闭时回到打开前的页面
   rp.tl = game.buildTimeline();
   rp.miss = game.mistakes();
+  rp.level = game.level;                 // fix98：回放不再硬绑 game，历史存档也能放
+  rp.notes = null;                       // null = 现算（game.stepNotes）
+  rp.arch = null;
+  rp.cache = new Map();
+  myPowerCache = null;
   rp.i = Math.max(0, Math.min(rp.tl.length - 1, startStep ?? 0));
   $('replay').classList.add('on');
   $('review').style.display = 'none';
   const sp = $('rpSpeed'); if (sp) sp.textContent = RP_SPEED_LABEL[rp.speed];
   rpRender();
 };
+
+/* ── 历史对局（fix98）────────────────────────────────────────── */
+function rankCn(r) { return ['头游', '二游', '三游', '末游'][r - 1] || '—'; }
+function fmtTime(ts) {
+  const d = new Date(ts), p = (n) => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+window.openHistory = () => {
+  try { if (game && game.phase === '出牌') touchGame(game); } catch { /* 存档失败不影响看历史 */ }
+  const box = $('hsBody');
+  const list = listGames();
+  box.innerHTML = list.length ? list.map(g => {
+    const upTxt = !g.done ? '进行中'
+      : (g.myRank && g.myRank <= 2 ? `我方升 ${g.up ?? '?'} 级` : `对方升 ${g.up ?? '?'} 级`);
+    const badge = g.done ? `<span class="hstag">${rankCn(g.myRank)}</span>` : '<span class="hstag">未打完</span>';
+    return `<div class="hsrow">
+      <div class="hsinfo"><b>${fmtTime(g.ts)}</b> · 打 ${levelName(g.levelIdx ?? 0)} · ${upTxt}${badge}
+        <div class="hsdim">${g.plays} 手 / ${g.steps} 步 · 第 ${g.roundNo} 副 · 存档 ${g.id.slice(0, 6)}</div></div>
+      <div class="hsbtns">
+        <button onclick="openArchive('${g.id}')">回放</button>
+        <button class="ghost" onclick="delArchive('${g.id}')" style="width:auto">删除</button>
+      </div></div>`;
+  }).join('') : '<p class="dim">还没有存档——打完一局（或中途退出）就会自动保存。</p>';
+  $('history').style.display = 'flex';
+};
+window.closeHistory = () => { $('history').style.display = 'none'; };
+window.delArchive = (id) => {
+  deleteGame(id);
+  window.openHistory();      // 重画列表
+};
+/** 打开一条历史存档的回放：时间线来自存档，评级用最新引擎实时重算 */
+window.openArchive = (id) => {
+  const rec = loadGame(id);
+  if (!rec || !rec.steps?.length) return;
+  rpStop();
+  rp.from = 'history';
+  rp.arch = rec;
+  rp.level = rec.level;
+  rp.notes = new Map();          // 存档没有当时的逐步评级：不伪造，只做"建议对比"
+  rp.tl = rec.steps;
+  rp.i = 0;
+  rp.cache = new Map();
+  myPowerCache = null;
+  $('history').style.display = 'none';
+  $('replay').classList.add('on');
+  const sp = $('rpSpeed'); if (sp) sp.textContent = RP_SPEED_LABEL[rp.speed];
+  rpRender();
+};
 window.closeReplay = () => {
   rpStop();
   $('replay').classList.remove('on');
+  if (rp.from === 'history') { window.openHistory(); return; }   // fix98：从历史存档进的回放，关掉回历史列表
   if (rp.from === 'review' && lastSettle) {
     $('review').style.display = 'flex';
     showReview(lastSettle);        // 从复盘进的回放：回到复盘（分数/逐手点评不丢）
@@ -1644,7 +1746,9 @@ function rpRender() {
   const step = rp.tl[rp.i];
   if (!step) return;
   const N = rp.tl.length - 1;
-  const notes = game.stepNotes ? game.stepNotes() : new Map();
+  const LV = rp.level ?? game.level;                       // fix98：历史存档回放不依赖 game
+  const LVIDX = rp.arch ? (rp.arch.levelIdx ?? 0) : game.levelIdx;
+  const notes = rp.notes || (game.stepNotes ? game.stepNotes() : new Map());
   const myNote = notes.get(rp.i);
   const tail = myNote ? `　·　你这手 ${GRADE[myNote.grade].cn}` : '';
   $('rpStep').textContent = `第 ${rp.i} / ${N} 步　·　${NAMES[step.seat] ?? ''}${step.kind === 'deal' ? '' : ' 行动'}${tail}`;
@@ -1670,7 +1774,7 @@ function rpRender() {
      * 展示，块间留隙；理牌失败（异常手牌）退回旧排序。 */
     let rpBlocks = null;
     try {
-      const ra = arrangeHand([...hand], game.level);
+      const ra = arrangeHand([...hand], LV);
       rpBlocks = ra.groups.map(g => g.cards);
       if (ra.left && ra.left.length) rpBlocks.push(ra.left);
     } catch { /* 退回排序 */ }
@@ -1680,7 +1784,7 @@ function rpRender() {
         for (const c of b) wrap.appendChild(cardEl(c, { xs: true }));
       });
     } else {
-      const sorted = [...hand].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level));
+      const sorted = [...hand].sort((a, b) => orderOfCard(b, LV) - orderOfCard(a, LV));
       for (const c of sorted) wrap.appendChild(cardEl(c, { xs: true }));
     }
     box.appendChild(wrap);
@@ -1694,14 +1798,14 @@ function rpRender() {
   cardsBox.innerHTML = ''; note.className = 'rp-note'; note.textContent = '';
   const who = `<span class="who">${NAMES[step.seat] ?? ''}</span>`;
   if (step.kind === 'deal') {
-    act.innerHTML = `开局发牌　本局打 <span class="who">${levelName(game.levelIdx)}</span>`;
+    act.innerHTML = `开局发牌　本局打 <span class="who">${levelName(LVIDX)}</span>`;
     note.textContent = `你的起手 ${step.rest[0]} 张，牌力 ${myPowerText()}`;
   } else if (step.kind === 'tribute') {
-    act.innerHTML = `${who} 进贡 <span class="who">${cardName(step.cards[0], game.level)}</span> 给 ${NAMES[step.to]}`;
+    act.innerHTML = `${who} 进贡 <span class="who">${cardName(step.cards[0], LV)}</span> 给 ${NAMES[step.to]}`;
   } else if (step.kind === 'return') {
-    act.innerHTML = `${who} 还贡 <span class="who">${cardName(step.cards[0], game.level)}</span> 给 ${NAMES[step.to]}`;
+    act.innerHTML = `${who} 还贡 <span class="who">${cardName(step.cards[0], LV)}</span> 给 ${NAMES[step.to]}`;
   } else if (step.kind === 'play') {
-    act.innerHTML = `${who} 出 <span class="who">${comboText(step.combo, game.level)}</span>`;
+    act.innerHTML = `${who} 出 <span class="who">${comboText(step.combo, LV)}</span>`;
     // 2026-11-11 修复"明明出了五张只显示4张"：回放 step.cards 与手牌快照可能不一致
     // （如癞子参与的组合，旧数据/异常数据会漏牌）。出牌 = 上一步快照手牌 − 本步快照手牌，
     // 这个差集永远完整（含癞子），与 step.cards 对不上时以差集为准自愈。
@@ -1715,7 +1819,7 @@ function rpRender() {
       for (const [c, n] of cnt) for (let k = 0; k < n; k++) diff.push(c);
       if (diff.length && diff.length !== showCards.length) showCards = diff;
     }
-    for (const c of [...showCards].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level))) {
+    for (const c of [...showCards].sort((a, b) => orderOfCard(b, LV) - orderOfCard(a, LV))) {
       cardsBox.appendChild(cardEl(c, { sm: true }));
     }
     if (step.finish != null && !myNote) note.textContent = `🏁 这一手出完，${NAMES[step.seat]} 走了`;
@@ -1739,17 +1843,82 @@ function rpRender() {
     note.innerHTML = `<b>${GRADE[myNote.grade].cn}</b>`
       + (step.finish != null && step.seat === 0 ? `<span class="ln">· 🏁 这一手出完，你走了</span>` : '')
       + myNote.lines.map(l => `<span class="ln ${l.g}">· ${l.t}</span>`).join('')
-      + (myNote.fix ? `<span class="ln good">✔ ${myNote.fix.text}</span>` : '')
-      // 2026-11-11：回放逐步显示出牌那一刻 AI 给的建议（playHuman 时记录在 step.hint）
-      + (step.seat === 0 && step.hint ? `<span class="ln hint">🤖 AI 当时建议：${step.hint}</span>` : '');
+      + (myNote.fix ? `<span class="ln good">✔ ${myNote.fix.text}</span>` : '');
+  }
+  /* fix98（用户 2026-12-15）：轮到我出牌的每一步，把"AI 当时的建议原文"完整摊开，
+   * 再用最新代码在同一局面重算一遍做对比——同一道题两版答案，才看得出引擎进没进步。 */
+  if (step.seat === 0 && (step.advice || step.hint)) {
+    if (!myNote) { note.className = 'rp-note'; note.innerHTML = ''; }
+    note.innerHTML += adviceCompareHtml(step, LV);
   }
 }
 
-/** 开局那一刻我的手牌牌力（回放首步用） */
+/** 回放里的"当时建议 vs 最新引擎"对照块 */
+function adviceCompareHtml(step, LV) {
+  const a = step.advice || { text: step.hint || '', story: [], cards: step.hintCards || null, label: '' };
+  let h = `<span class="ln adv">🤖 AI 当时建议：${a.text || '—'}</span>`;
+  for (const line of (a.story || []).slice(0, 8)) h += `<span class="ln advd">· ${line}</span>`;
+  if (!a.story?.length) h += `<span class="ln advd">· （这步是旧存档，只留了一行结论，没有逐句理由）</span>`;
+  let now = null;
+  try {
+    /* 重算一次可能几十毫秒（残局穷举更久），播放时每步只算一次，缓存住 */
+    const src = rp.arch || { level: LV, steps: rp.tl };
+    if (rp.cache.has(rp.i)) now = rp.cache.get(rp.i);
+    else { now = recomputeAdvice(src, rp.i); rp.cache.set(rp.i, now); }
+  } catch (e) { now = { error: e?.message || '未知错误' }; }
+  if (!now) return h;                       // 旧存档没存判定快照 → 只显示当时的
+  if (now.error) return h + `<span class="ln nowdiff">🧠 最新引擎：这个局面重算失败（${now.error}）</span>`;
+  const wasLabel = a.label || (a.cards ? '出牌' : '不要');
+  h += `<span class="ln ${now.same ? 'nowgood' : 'nowdiff'}">🧠 最新引擎（同一局面重算）：${now.text}</span>`;
+  for (const line of (now.story || []).slice(0, 6)) h += `<span class="ln advd">· ${line}</span>`;
+  h += now.same
+    ? `<span class="ln nowgood">✅ 两版建议一致——这手 AI 的判断没变</span>`
+    : `<span class="ln nowdiff">⚠ 建议变了：当时「${wasLabel}」→ 现在「${now.comboText}」——这段判据被改过，留意是变准还是变偏</span>`;
+  return h;
+}
+
+/** 全步对比：把本局"我出的每一手"都拿最新引擎重算，统计一致/变化（观察 AI 是否进步） */
+window.rpDiffAll = () => {
+  const LV = rp.level ?? game?.level;
+  const rec = rp.arch || { level: LV, steps: rp.tl };
+  const idxs = [];
+  for (let i = 0; i < rp.tl.length; i++) {
+    const s = rp.tl[i];
+    if (s.seat === 0 && s.kind === 'play' && s.advice?.snap) idxs.push(i);
+  }
+  if (!idxs.length) { setTip('这局没有可对比的步（旧存档缺判定快照）'); return; }
+  let same = 0, diff = 0, err = 0; const diffs = [];
+  for (const i of idxs) {
+    let r = null;
+    try {
+      if (rp.cache.has(i)) r = rp.cache.get(i);
+      else { r = recomputeAdvice(rec, i); rp.cache.set(i, r); }
+    } catch { r = { error: 'x' }; }
+    if (!r) continue;
+    if (r.error) err++;
+    else if (r.same) same++;
+    else { diff++; diffs.push(`第 ${i} 步：当时「${rp.tl[i].advice.label || '出牌'}」→ 现在「${r.comboText}」`); }
+  }
+  const head = `🆚 全步对比：我的 ${idxs.length} 手 · 一致 ${same} · 有变化 ${diff}${err ? ` · 算不出 ${err}` : ''}`;
+  setTip(head);
+  const box = $('rpNote');
+  if (box) {
+    box.className = 'rp-note';
+    box.innerHTML = `<span class="ln adv">${head}</span>`
+      + (diffs.length
+        ? diffs.map(d => `<span class="ln nowdiff">· ${d}</span>`).join('')
+          + '<span class="ln advd">· 用 ◀ ▶ 跳到这些步，能同时看到"当时建议"和"最新引擎"的完整理由</span>'
+        : '<span class="ln nowgood">· 所有手的两版建议完全一致：这局的局面里，引擎判断没有漂移</span>');
+  }
+};
+
+/** 开局那一刻我的手牌牌力（回放首步用；历史存档用存档里的发牌） */
 function myPowerText() {
-  if (!game?.initialHands?.[0]) return '';
+  const hands = rp.arch ? rp.arch.deal : game?.initialHands;
+  const LV = rp.level ?? game?.level;
+  if (!hands?.[0]) return '';
   if (!myPowerCache) {
-    const p = handPower(game.initialHands[0], game.level);
+    const p = handPower(hands[0], LV);
     myPowerCache = { ...p, roleCn: p.role === 'lead' ? '强牌·你是主攻' : p.role === 'support' ? '弱牌·你该助攻' : '中牌·看情况' };
   }
   return `${myPowerCache.score} 分（${myPowerCache.roleCn}，${myPowerCache.hands} 手能走完）`;
