@@ -17,6 +17,9 @@ test/shots62/
 # 临时诊断脚本（不进包也不入库）
 test/diag-*.mjs
 
+# 临时截图裁剪目录（分析用户反馈时用，不入库）
+.tmpshots/
+
 # 依赖与系统文件
 node_modules/
 .DS_Store
