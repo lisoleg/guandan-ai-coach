@@ -43,6 +43,24 @@
       "layer": "B",
       "title": "拆大对必须真的减手数",
       "rule": "拆 K/A 对出单张，只有把手数压下去（至少赚 2 手）并且拿得到牌权才值得；只赚 1 手等于白拆。"
+    },
+    {
+      "id": "P-LEDGER-COVERS-EVERY-DELTA",
+      "layer": "A",
+      "title": "决策证书必须覆盖每一笔加减",
+      "rule": "凡是进总分的加减都必须 add(类目, d) 记账；restScore≠0 就说明有理由藏在账外（提示讲不出来、复盘对不上）。探针按随机手牌批量核残差为 0。"
+    },
+    {
+      "id": "P-RECAP-CARD-MUST-BE-FREE",
+      "layer": "A",
+      "title": "回收牌权的大牌必须是能单独打出的",
+      "rule": "'留小三头先抛、等大牌收牌权'的前提是大牌还能单独打出（王/级牌/>=A 且手里该点剩 1~2 张）。三个A 已绑成三张时不算——拿它压就是拆大三头，反而白扔带出去的对子。"
+    },
+    {
+      "id": "P-BOMB-BAIT-BEFORE-TONGHUA",
+      "layer": "C",
+      "title": "先出小炸诱敌再同花顺压回",
+      "rule": "只剩小炸+同花顺时，先出小炸可诱对手浪费一个炸、再用同花顺压回；但依赖对手跟炸，属博弈风格。引擎当前先走同花顺（fix49-H），同原则攒满 3 例再决定是否升级。"
     }
   ],
   "cases": [
@@ -56,9 +74,17 @@
       "status": "fixed",
       "fix": "ctx 新增 lastWon（我这轮拿到牌权的那手）→ brain 里 lastWonBomb + 领小单（比较序 ≤J）/小对（≤10）、对手 >2 张、留 4 张以上 → add('misc',-50) + fact bombThenFeed；explain 补文案并挂 TIP_REF→bomb-then-feed。",
       "evidence": [
-        { "file": "test/probe-v93.mjs", "item": "S1" },
-        { "file": "test/probe-v93.mjs", "item": "S2" },
-        { "file": "test/audit-tips-v93.mjs" }
+        {
+          "file": "test/probe-v93.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v93.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/audit-tips-v93.mjs"
+        }
       ]
     },
     {
@@ -71,8 +97,13 @@
       "status": "fixed",
       "fix": "tips.js 增 engine 标注（默认 rule）：block-ten-nine 标 advice，页面上不再暗示引擎按它执行；同一原则攒满 3 例才升级成规则。",
       "evidence": [
-        { "file": "test/probe-v93.mjs", "item": "S5" },
-        { "file": "test/audit-tips-v93.mjs" }
+        {
+          "file": "test/probe-v93.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/audit-tips-v93.mjs"
+        }
       ]
     },
     {
@@ -85,8 +116,13 @@
       "status": "fixed",
       "fix": "tactics.js 注释更正为 62/9.5；新增 audit-tips-v93 从源码正则提取 8 个常量与技巧文本逐项比对，改数字不改说明即红。",
       "evidence": [
-        { "file": "test/probe-v93.mjs", "item": "S5" },
-        { "file": "test/audit-tips-v93.mjs" }
+        {
+          "file": "test/probe-v93.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/audit-tips-v93.mjs"
+        }
       ]
     },
     {
@@ -99,9 +135,17 @@
       "status": "fixed",
       "fix": "tactics.bombLedger：天然部分按 thNat.usedCnt 扣占位，配补/坯子另用 thAll.usedCnt；文案报『天然/配补/准炸』分账并点名。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B1-b" },
-        { "file": "test/probe-v91.mjs", "item": "B1-c" },
-        { "file": "test/audit-ledger-v91.mjs" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B1-b"
+        },
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B1-c"
+        },
+        {
+          "file": "test/audit-ledger-v91.mjs"
+        }
       ]
     },
     {
@@ -114,8 +158,14 @@
       "status": "fixed",
       "fix": "同上；配补同花顺由 wildBuilt 单独计数并标出花色（suitOfRange 推定花色，不再显示 -1）。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B1-a" },
-        { "file": "test/probe-v91.mjs", "item": "B1-d" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B1-a"
+        },
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B1-d"
+        }
       ]
     },
     {
@@ -128,8 +178,14 @@
       "status": "fixed",
       "fix": "新增 pairRunUsage：钢板（连续两门各 3 张）→ 三连对（连续三门各 2 张）先占位，再数三张坯子。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B2-a" },
-        { "file": "test/probe-v91.mjs", "item": "B2-b" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B2-a"
+        },
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B2-b"
+        }
       ]
     },
     {
@@ -142,7 +198,10 @@
       "status": "fixed",
       "fix": "brain 增 lianduiRare +10（与 gangbanRare +14 同思路：外面要正好凑出更大同型才压得住）。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B3" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B3"
+        }
       ]
     },
     {
@@ -155,7 +214,10 @@
       "status": "fixed",
       "fix": "brain 增 levelTrio2Waste：级牌三带二 + 外面还有人 + 配能补成 4 张炸 → add('misc', -200) 且 keep=false（候选剪枝，不是软罚）。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B4" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B4"
+        }
       ]
     },
     {
@@ -168,7 +230,94 @@
       "status": "fixed",
       "fix": "keepBigPair 门槛由 after >= before 收紧为 after + 1 >= before。",
       "evidence": [
-        { "file": "test/probe-v91.mjs", "item": "B5" }
+        {
+          "file": "test/probe-v91.mjs",
+          "item": "B5"
+        }
+      ]
+    },
+    {
+      "id": "C-0094-01",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-TIP-MUST-BE-REAL",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "技巧页《双贡局首攻出单张》必须在引擎里真生效：双贡局首攻出单张要算账、首攻出王要被压；而且不能被'开局领最小牌探路'冒名引用。",
+      "status": "fixed",
+      "fix": "ctx 新增 tributeCount（对局从 tributes 统计）→ brain 双贡（≥2）且首攻（四家共 108 张）领单张 +30 / 领王 −30，fact doubleTributeLead / doubleTributeNoJoker；guandan-ai.js 同一判据（+26/−30）；explain 补两条文案；TIP_REF.leadSmallest 改回 order-clear-junk。《单贡不出 2》与'先清累赘'取向冲突，拆成 advice 条目不写规则。",
+      "evidence": [
+        {
+          "file": "test/probe-v94.mjs",
+          "item": "S4"
+        },
+        {
+          "file": "test/probe-v94.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/probe-v94.mjs",
+          "item": "S6"
+        },
+        {
+          "file": "test/probe-v94.mjs",
+          "item": "S8"
+        }
+      ]
+    },
+    {
+      "id": "C-0094-02",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-LEDGER-COVERS-EVERY-DELTA",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "'决策证书'的注释写着每一笔加减都记进 parts，就不能留裸 s±=：残差 restScore 必须是 0，理由是讲得出来的。",
+      "status": "fixed",
+      "fix": "11 处裸 s±=（现成的组/残局大牌/领最大单张/收牌位/对手快走完/残局空炸/长套等）全部改成 add('misc', …)；探针把'所有候选 restScore 恒 0'变成断言，撤掉改动立刻红。",
+      "evidence": [
+        {
+          "file": "test/probe-v94.mjs",
+          "item": "S7"
+        }
+      ]
+    },
+    {
+      "id": "C-0095-01",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-RECAP-CARD-MUST-BE-FREE",
+      "say": "三个4拆的是三带二，关键是拿不到牌权还多出一对7不值,三个A好像可以考虑",
+      "expect": "dumpTinyTrio2（极小三头先抛）的前提是手里有能单独打出的回收牌权大牌；三个A锁在三张里不算——拿它压就是拆自己的大三头，收不回牌权还白扔对7。这种情况应改出三个A带对。",
+      "status": "fixed",
+      "fix": "brain.js dumpTinyTrio2 的回收大牌判据从 rankOf(c)>=14 改为：王 或 (>=A/级牌点数里手里剩 1~2 张的独立单/对)。probe-v80 S6 只测'完全没大牌'，漏掉'有大牌但锁死'中间态——probe-v95 S1/S2 补盲区并反验（撤掉修复即红）。fix80 真场景（小王/单2）由 S3 保住。",
+      "evidence": [
+        {
+          "file": "test/probe-v95.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v95.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v95.mjs",
+          "item": "S3"
+        }
+      ]
+    },
+    {
+      "id": "C-0095-02",
+      "date": "2026-12-14",
+      "layer": "C",
+      "principle": "P-BOMB-BAIT-BEFORE-TONGHUA",
+      "say": "手上剩下一个4个的炸弹和同花顺，应该先出炸弹，诱惑对方炸，浪费对方一个炸弹，再用同花顺压它",
+      "expect": "只剩小炸+同花顺时先出小炸诱敌，浪费对手一个炸再用同花顺压回——博弈取向，依赖对手真跟炸，单例不改规则。",
+      "status": "deferred",
+      "fix": "技巧页《小炸及时用，大炸留收官》本来就写了小炸先用；引擎 fix49-H 在残局整组同花顺先走（endTonghuaLead +70）。两种打法都是合理取舍，C 层同原则满 3 例再升级；probe-v95 S4 锁住当前行为防误改。",
+      "evidence": [
+        {
+          "file": "test/probe-v95.mjs",
+          "item": "S4"
+        }
       ]
     }
   ]

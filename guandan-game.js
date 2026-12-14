@@ -454,6 +454,10 @@ export class GuandanGame {
       /* fix93：我是当前最大时上面把 last 置 null（当领出用），但"这轮牌权是靠
        * 什么拿到的"要单独告诉引擎——技巧页《炸完不送小单——白炸》靠它判断。 */
       lastWon: this.lastPlayer === seat ? this.last : null,
+      /* fix94：本局进贡数（1=单贡 / 2=双贡）。技巧页《双贡局首攻出单张》讲的是
+       * "双方都进过贡＝都弱势"这个局面，以前引擎完全读不到进贡状态，
+       * 那条技巧只能被"开局领最小牌探路"冒名引用（假引用）。 */
+      tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,
       lastPlayer: this.lastPlayer, nextSeat: this._nextAlive(seat),
       nextCount: this.handCountOf(this._nextAlive(seat)),
       counts: [0, 1, 2, 3].map(s => this.handCountOf(s)),
@@ -1032,6 +1036,7 @@ export class GuandanGame {
     const r = brainAdvise({
       myHand: this.hands[0], mySeat: 0, last: free ? null : this.last, lastPlayer: this.lastPlayer,
       lastWon: this.lastPlayer === 0 ? this.last : null,   // fix93：这轮牌权是不是我上一手炸出来的
+      tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,   // fix94：1=单贡 2=双贡
       partnerSeat: 2, counts: [0, 1, 2, 3].map(s => this.hands[s].length), totalLeft: total,
       log: this.matchLog, mem: this.mem, seen: this.seen, level: this.level,
       passes: this.passLog,

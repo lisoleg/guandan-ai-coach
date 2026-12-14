@@ -17,7 +17,7 @@ import { readPartner, buildWindow, shouldYield, shapeCn } from '../guandan-partn
 import { brokeWhat, structuralHit } from './hand-view.js';
 import { arrangeHand } from './arrange.js';
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './protect.js';
-import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger } from './tactics.js';
+import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger, PARTNER_TABLE } from './tactics.js';
 import { outsideCount } from './tracker.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
@@ -201,7 +201,7 @@ export function unseenBeaterCount(combo, myHand, seen, lv) {
  * @returns {{ combo:object|null, text:string, reasons:string[], window:object|null, yield:object|null, pass:boolean, altText:string }}
  */
 export function advise(ctx) {
-  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [], lastWon = null } = ctx;
+  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [], lastWon = null, tributeCount = 0 } = ctx;
   const isFree = !last || lastPlayer === mySeat;
   /* fix93（2026-12-14）：牌桌上"我是当前最大"时，调用方会把 last 置 null（领出），
    * 于是引擎看不到"我这轮是靠什么拿到的牌权"。技巧页《炸完不送小单——白炸》
@@ -212,6 +212,12 @@ export function advise(ctx) {
    * 座位按活人轮转，不能写死 mySeat+1（有人走完就跳过）。 */
   const nextAliveSeat = [1, 2, 3].map(k => (mySeat + k) % 4).find(s => (counts[s] ?? 27) > 0);
   const feedNextPartner = nextAliveSeat === partnerSeat;
+  /* fix94（2026-12-14，用户"把各种掼蛋技巧实现彻底到位"）：进贡状态与"首攻"。
+   * 技巧页《双贡局首攻出单张》讲的是双贡局（两次进贡＝双方都是弱势方）首攻
+   * 递单张给搭档；老引擎 ctx 里根本没有进贡字段，这条只能是"写着没做"。
+   * 首攻判定：四家都还是 27 张（进贡只是换手、不改总数），说明一手都还没出。 */
+  const doubleTribute = Number(tributeCount) >= 2;
+  const firstLead = isFree && totalLeft >= 108;
   const plays = legalPlays(myHand, isFree ? null : last, lv);
   const coop = [];                    // 本手的"配合对家"细化动作（UI 原样展示）
   const pack = (o) => ({ coop, ...o });
@@ -1418,7 +1424,7 @@ export function advise(ctx) {
      * 一对级牌6 当小牌 +16 分并劝"先走现成的"（文案口径与 mx 的比较序矛盾）。 */
     const natural = !brk && !st.penalty && p.cards.every(c => !isJoker(c) && !isWildCard(c, lv)
       && rankOf(c) !== lv && (rankOf(c) < 13 || rankOf(c) === 15));
-    if (natural && (isFree || gain >= 0)) { s += 16; if (isFree) why.push('这是手上现成的组，不拆不借，先把现成的走掉'); facts.push({ k: 'natural' }); }
+    if (natural && (isFree || gain >= 0)) { add('misc', 16); if (isFree) why.push('这是手上现成的组，不拆不借，先把现成的走掉'); facts.push({ k: 'natural' }); }
 
     // 领出"先小后大"：小牌先清干净，大牌留控场（比较序：2 最小 → 最该先走）
     if (isFree && TIER(p) === 0) {
@@ -1429,7 +1435,7 @@ export function advise(ctx) {
        * 节奏攥在自己手里。小牌加成乘 0.35、大牌（mx>10）反而加分。 */
       const lateGame = liveOppMin() <= 8;
       add('misc', Math.max(0, 12 - mx) * (early ? 2 : 1.5) * (lateGame ? 0.35 : 1));
-      if (lateGame) s += Math.max(0, mx - 8) * 6;
+      if (lateGame) add('misc', Math.max(0, mx - 8) * 6);
       if (natural && mx <= 9 && !lateGame) why.push('小牌先走干净，别留到残局被卡死');
 
       /* fix45-I（2026-11-25，审计局14/17/39：对手只剩 1 张还领小单，手里明明
@@ -1458,7 +1464,7 @@ export function advise(ctx) {
           add('misc', 16);
           why.push(`对手只剩${liveOppMin()}张也别怕这张小单——他压上来，我手里的封顶单张正好压回去，最后一张跟着走完；先把封顶打掉才是真送`);
           facts.push({ k: 'endBait', rank: rankOf(p.cards[0]) });
-        } else s += 30;
+        } else add('misc', 30);
       }
 
       /* fix44-B（2026-11-24，用户截图"不理解为什么不出对4，小的为什么要后面走"）：
@@ -1572,7 +1578,7 @@ export function advise(ctx) {
           .sort((a, b) => orderOfRank(rankOf(b), lv) - orderOfRank(rankOf(a), lv))[0];
         const bigPair = !!bigPairCard;
         if (bigPair) {
-          if (!brk && !st.penalty) s += 10;
+          if (!brk && !st.penalty) add('misc', 10);
           /* fix77：把这门"能收牌权的大对"具体是哪一门带出去——玩家说的是
            * "对3可以用对2级牌收"，文案里写死"对A/对级牌"就不准了。 */
           facts.push({ k: 'recapturePair', soft: !!(brk || st.penalty), rank: rankOf(bigPairCard) });
@@ -1604,6 +1610,21 @@ export function advise(ctx) {
         add('misc', 18);
         why.push('领中单张探路——被压了下一手大王把牌权收回来，有打有收；连对/整组留着有牌权时整走');
         facts.push({ k: 'recapture' });
+      }
+      /* fix94（2026-12-14）：技巧页《双贡局首攻出单张》——双贡局（两家都进过贡）
+       * 双方都是弱势方，首攻出单张把牌权递给搭档让他先走；但王别首攻——双贡局
+       * 王是全场最大的控制张，先出等于把收牌权的手段交出去。
+       * 以前 ctx 里连进贡字段都没有，这条技巧只能被"开局领最小牌探路"冒名引用。 */
+      if (isFree && firstLead && doubleTribute && p.t === 'single') {
+        if (p.cards.some(c => isJoker(c))) {
+          add('misc', -(30));
+          why.push('双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去；出小单张把牌权递给对家');
+          facts.push({ k: 'doubleTributeNoJoker', rank: rankOf(p.cards[0]) });
+        } else {
+          add('doubleTributeLead', 30);
+          why.push('双贡局（两家都进过贡、都是弱势方）首攻出单张——对家随便一张大牌就能接走，先把牌权递给他');
+          facts.push({ k: 'doubleTributeLead', rank: rankOf(p.cards[0]) });
+        }
       }
       /* fix58-12（2026-12-01，用户截图"对家已经走完……101010jjj和qqkkaa都比5
        * 合适"）：对家已走完＝单主打法，对手还都一把牌（≥10张）时领最小的
@@ -1769,8 +1790,8 @@ export function advise(ctx) {
             myRole: roles.mine,
           });
           // 我是主攻：压对家的普通牌可以接受（只要接得回来），不再是"纯抢牌权"
-          if (roles.mine === 'lead') s += (brk || !back) ? -70 : -6;
-          else s += (brk || !back) ? -60 : -25;
+          if (roles.mine === 'lead') add('misc', (brk || !back) ? -70 : -6);
+          else add('misc', (brk || !back) ? -60 : -25);
           if (y.yield) why.push(y.text);
           else if (roles.mine === 'lead' && back) why.push('你是主攻、压完还能接回来：这手接过去，节奏就归你');
         } else {
@@ -2016,9 +2037,9 @@ export function advise(ctx) {
         // 对面有人快走完了，必须管——牌权一交他可能直接走完（上家/下家剩牌数是硬约束）
         const oppMin2 = liveOppMin();
         const near2 = liveOppNear();
-        if (oppMin2 <= 1) { s += 45; why.push(`对手只剩 ${oppMin2} 张：这手必须顶住，压不住他接了牌权就直接走完`); facts.push({ k: 'oppMust', seat: near2.seat, n: oppMin2 }); }
-        else if (oppMin2 <= 2) { s += 25; why.push(`对手只剩 ${oppMin2} 张：能压就压，别把牌权再交回去`); facts.push({ k: 'oppClose', seat: near2.seat, n: oppMin2 }); }
-        else if (oppMin2 <= 3) { s += 18; why.push(`对手只剩 ${oppMin2} 张：他随时可能一手走完，能压就压`); facts.push({ k: 'oppClose', seat: near2.seat, n: oppMin2 }); }
+        if (oppMin2 <= 1) { add('misc', 45); why.push(`对手只剩 ${oppMin2} 张：这手必须顶住，压不住他接了牌权就直接走完`); facts.push({ k: 'oppMust', seat: near2.seat, n: oppMin2 }); }
+        else if (oppMin2 <= 2) { add('misc', 25); why.push(`对手只剩 ${oppMin2} 张：能压就压，别把牌权再交回去`); facts.push({ k: 'oppClose', seat: near2.seat, n: oppMin2 }); }
+        else if (oppMin2 <= 3) { add('misc', 18); why.push(`对手只剩 ${oppMin2} 张：他随时可能一手走完，能压就压`); facts.push({ k: 'oppClose', seat: near2.seat, n: oppMin2 }); }
         /* 2026-11-17（用户配合原则）：我剩的全是硬牌、头游基本稳了——
          * 对手快走完时把牌权用来压住他，帮对家拿二游（双上直接赢局，
          * 比自己抢先冲头游、让对手拿二游强得多）。 */
@@ -2115,8 +2136,16 @@ export function advise(ctx) {
             && top.some(q => q !== p && q.t === 'trio2' && q.trio != null
               && orderOfRank(q.trio, lv) > orderOfRank(p.trio, lv)
               && (afterCache.get(q) ?? 99) <= after)
-            && myHand.some(c => isJoker(c) || rankOf(c) === lv
-              || orderOfRank(rankOf(c), lv) >= 14)) {
+            /* fix95-A（用户截图"三个4拆三带二、多出一对7不值"）：旧判据
+             * rankOf(c)>=14 把"锁在三张里的三个A"也算成回收牌权的大牌——
+             * 但三个A 已经绑成三张，拿它去压就等于拆自己的大三头，收不回牌权，
+             * 只剩多带出去的一对7 白扔。回收牌权必须是**还能单独打出的**单张/对子：
+             * 王、级牌、>=A 的点数里，手里该点剩牌 1~2 张才算（3 张＝已锁三张）。 */
+            && (myHand.some(c => isJoker(c))
+              || [...new Set(myHand.filter(c => !isJoker(c) && !isWildCard(c, lv)
+                    && (rankOf(c) === lv || orderOfRank(rankOf(c), lv) >= 14))
+                    .map(c => rankOf(c)))].some(r =>
+                    myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r).length <= 2))) {
           add('misc', 60);
           facts.push({ k: 'dumpTinyTrio2', trio: p.trio, nbT });
           why.push(`三个${rn(p.trio, lv)}这么小、外面 ${nbT} 门能压，留着拿不到牌权——先抛掉，大的三带二留着等牌权收回来整组走`);
@@ -2401,7 +2430,7 @@ export function advise(ctx) {
           weak: f.weak.slice(0, 2).join('、'), isTh: p.t === 'tonghua', counter: !!f.counter,
           bigJ: f.bigJ });
       }
-      else if (!must) { s -= 200; keep = false; why.push(`炸弹先留着——现在开只是换一次牌权，收不回来：炸完还剩 ${after} 手牌要走，这一手牌权买不回那些手`); facts.push({ k: 'keepBomb', after }); }
+      else if (!must) { add('misc', -200); keep = false; why.push(`炸弹先留着——现在开只是换一次牌权，收不回来：炸完还剩 ${after} 手牌要走，这一手牌权买不回那些手`); facts.push({ k: 'keepBomb', after }); }
       else if (bombRedundant) {
         add('misc', -(80)); keep = false;
         why.push('普通牌型同样能走成"剩一手"——炸弹留作后手殿后更稳，别提前烧掉');
@@ -2582,7 +2611,7 @@ export function advise(ctx) {
       }
     }
     // 长套优先走
-    if (['shunzi', 'liandui', 'gangban', 'tonghua'].includes(p.t)) s += 6;
+    if (['shunzi', 'liandui', 'gangban', 'tonghua'].includes(p.t)) add('misc', 6);
     /* fix61-C4（2026-12-02，img4"不存在两个同花顺，逢人配都是按大的算，算同花顺→Q"）：
      * 癞子凑的同花顺，顶牌越大越值钱——把癞子往小里用（→3 结尾）的候选要让位
      * 给顶大牌的（→Q 结尾）。这样"两条癞子同花顺"里只有按大算的那条浮上来。 */

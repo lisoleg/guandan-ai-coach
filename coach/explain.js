@@ -130,6 +130,9 @@ export const TIP_REF = {
   },
   /* 送牌 / 配合 */
   feedPartner: 'endgame-feed-table',
+  /* fix94：双贡局首攻出单张（正例 + 首攻出王的反例），两条都挂同一张技巧页 */
+  doubleTributeLead: 'double-tribute-single',
+  doubleTributeNoJoker: 'double-tribute-single',
   yieldPartner: 'dont-block-partner',
   teamDouble: 'role-lead-or-support',  // 硬牌收官帮对家拿二游＝定角色打主攻
   guard: 'block-lower-seat',           // 牌权的意义＝下一手谁先动
@@ -152,7 +155,10 @@ export const TIP_REF = {
   thirdSeat: 'top-upper-block-lower',   // 卡上家：顶不动先过
   probe: 'strong-play-weak',            // 探路＝探虚实定节奏
   bombFakeSplit: (f, tr) => (tr && /同花顺/.test(tr.brk || '') ? 'break-tonghua-for-small-bomb' : 'break-bomb-weak'),
-  leadSmallest: 'double-tribute-single',// 首攻出单张
+  /* fix94（2026-12-14）：这条原来挂《双贡局首攻出单张》——但 leadSmallest 只是
+   * "开局领最小牌探路"，跟进贡局面毫无关系，等于拿一张不相关的技巧页给结论
+   * 背书（假引用）。真正的双贡首攻规则见 doubleTributeLead 两条。 */
+  leadSmallest: 'order-clear-junk',// 开局先清最小那张（"两个小单张，不打不健康"）
   bombCounter: (f, tr) => (tr && tr.lastT === 'straight' ? 'order-gun-first' : 'bomb-small-early-big-late'),
   /* fix90-B3（2026-12-13）：只有 K/A 对才算"封顶对子、拆它要防守"。
    * 判大小必须用 fact.ord（比较序）而不是裸 rank：打6 的"对级牌6"ord=16、
@@ -403,6 +409,10 @@ function sent(f, tr) {
       return `前面 ${f.seats} 连更大的${f.t}都没要，这一门他是空的——出它最省，牌权还留得住`;
     case 'feedPartner':
       return `对家只剩 ${f.n} 张，${f.t}正好他能一手接住，等于把牌递到他手上`;
+    case 'doubleTributeLead':
+      return '双贡局（两家都进过贡、都是弱势方）——首攻出单张，对家随便一张大牌就能接走，牌权先递给他';
+    case 'doubleTributeNoJoker':
+      return '双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去，改出小单张递牌';
     case 'yieldPartner':
       return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
     case 'oneLeft':

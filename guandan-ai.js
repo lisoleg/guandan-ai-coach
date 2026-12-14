@@ -394,6 +394,18 @@ export function createAI(seat, level, skill = 'normal') {
           why.push(`敌方只剩 ${enemyMin} 张——领非单牌他接不走（一张牌跟不了对子/多张），先磨掉他的机会`);
         }
       }
+      /* fix94（2026-12-14）：技巧页《双贡局首攻出单张》——双贡局（两家都进过贡）
+       * 双方都是弱势方，首攻出单张把牌权递给对家；王别首攻，王是最大的控制张。
+       * 提示引擎（coach/brain.js）用同一条判据，两个引擎不许各说一套。 */
+      if ((ctx.tributeCount || 0) >= 2 && (ctx.totalLeft || 0) >= 108 && play.t === 'single') {
+        if (play.cards.some(c => isJoker(c))) {
+          s -= 30;
+          why.push('双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去');
+        } else {
+          s += 26;
+          why.push('双贡局（两家都进过贡）首攻出单张，把牌权递给对家');
+        }
+      }
       /* 清散张（v0.14）：散牌先走、越小越先走——开牌第一原则 */
       const ln = looseUsed(ctx.guard, play.cards);
       if (ln && TIER(play) === 0) {
