@@ -140,6 +140,10 @@ export class GuandanGame {
     this.history = [];
     this.passLog = [];       // 谁在哪一手上"不要"（公开信息，AI 用它推断某家压不住什么牌）
     this.last = null; this.lastPlayer = null; this.passCount = 0;
+    /* fix97（用户图3"页面上增加这是第几轮牌的提示"）：轮次 = 领出手数。
+     * 每次新一墩（last 被清空后的第一手）算新一轮，接风后的领出也计一轮。
+     * 与 roundNo（第几副牌，跨局累加）区分。 */
+    this.trickNo = 0;
     this.finished = [];
     this.phase = PHASE.PLAY;
     this.revealPartner = false;      // 我头游后亮出对家手牌
@@ -588,6 +592,9 @@ export class GuandanGame {
     const forced = this.lastPlayerBefore === seat || (this.last && this.lastPlayerBefore !== seat && seat !== this.lastPlayerBefore && false);
     const voluntary = !!this.last && this.lastPlayerBefore !== seat;   // 主动越牌上手
     this.matchLog.play({ seat, cards: cs, combo, voluntary, flags });
+    /* fix97：全新一墩的第一手出牌（上一手被过完、last 已清空）→ 轮次 +1。
+     * 跟牌（last 还在）不递增；接风后 last=null，下一手领出自然算新一轮。 */
+    if (!this.last) this.trickNo++;
     this.last = combo; this.lastPlayer = seat; this.passCount = 0;
     /* 报牌（官方规则）：出完一手后剩 10 张及以下，应报出牌张数——
      * 这是公开信息，对手据此判断"该管了"（口诀"五要管，六必治"的前提）。 */

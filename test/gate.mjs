@@ -102,6 +102,10 @@ run('实战反馈第三轮（fix95）', 'probe-v95.mjs');
  * 同类的第二处——recapturePair 把同花顺里的 ♥A 和散 ♠A 当"对A能收"。
  * 另外给 TIP_REF 的 7 组重复 key 加 @@OVERRIDE 卫生锁，防覆盖顺序反转。 */
 run('技巧到位第四轮（fix96）', 'probe-v96.mjs');
+/* ③j 八图反馈（fix97）：图1 炸弹账本漏算 A2345/23456 同花顺（枚举器认、
+ * 账本不认）→ probe-v97；图3 页面"第几轮牌"提示 → probe-round。 */
+run('八图反馈账本（fix97）', 'probe-v97.mjs');
+run('轮次提示（fix97）', 'probe-round.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

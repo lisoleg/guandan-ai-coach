@@ -343,6 +343,102 @@
           "item": "S2"
         }
       ]
+    },
+    {
+      "id": "C-0097-01",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-BOMB-ONE-LEDGER",
+      "say": "应该是两个炸弹啊——一个同花顺+5个Q",
+      "expect": "♦A♦2♦3♦4♦5 同花顺 + 5张Q 应报 2 个炸弹；解释只报『1个炸弹(天然1)：5张Q』，把同花顺吞了。",
+      "status": "fixed",
+      "fix": "tonghuaAssets 旧实现按裸 rank 数值排序找连续段，A(14)、2(15) 与 3/4/5 断成 [3,4,5]+[14,15]，认不出 A2345/23456 同花顺——而枚举器 enumerateCombos.runCombos（fix85）早就认这两段，于是候选标签有『同花顺-5』、账本却少报一门。改为与枚举器同口径的逐点数窗口（普通 high=7..14 + A2345 + 23456）贪心不重叠取段。probe-v97 S1~S6 锁住（撤掉修复即红），audit-ledger-v91 仍绿。",
+      "evidence": [
+        { "file": "test/probe-v97.mjs", "item": "S1" },
+        { "file": "test/probe-v97.mjs", "item": "S2" },
+        { "file": "test/probe-v97.mjs", "item": "S4" }
+      ]
+    },
+    {
+      "id": "C-0097-02",
+      "date": "2026-12-14",
+      "layer": "C",
+      "principle": "P-BOMB-BAIT-BEFORE-TONGHUA",
+      "say": "另一个选择是对6吧，空炸没价值啊是损失",
+      "expect": "对手剩 6 张时别领出 5张Q 空炸，出对6/顺子更划算。",
+      "status": "deferred",
+      "fix": "引擎已有 hardLeadEarly（brain.js 2306：领出硬牌且打完还剩≥2手、对手≥5张 → -170 + fact），行为与『别空炸』一致。截图手牌被选中弹起遮挡、无法可靠还原去证伪更深边界；按 C 层同原则攒例，不改打分。",
+      "evidence": []
+    },
+    {
+      "id": "C-0097-03",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-TIP-MUST-BE-REAL",
+      "say": "页面上增加这是第几轮牌的提示",
+      "expect": "顶部状态栏显示『第 N 轮牌』，随出牌推进更新。",
+      "status": "fixed",
+      "fix": "guandan-game.js 加 trickNo（新局归零、全新一墩领出 +1、跟牌不增），index.html header 加 #hRound 徽章并在 mem/play 事件读取。probe-round S1~S9 锁住（含整局 auto 交叉核对与 UI 接线检查）。",
+      "evidence": [
+        { "file": "test/probe-round.mjs", "item": "S1" },
+        { "file": "test/probe-round.mjs", "item": "S3" },
+        { "file": "test/probe-round.mjs", "item": "S7" }
+      ]
+    },
+    {
+      "id": "C-0097-04",
+      "date": "2026-12-14",
+      "layer": "C",
+      "principle": "P-RARE-PATTERN-FIRST",
+      "say": "手上有3个2为什么要打对2不理解",
+      "expect": "残局领出时手握 ♠2♦2 + 级牌3 + A + J + 8，不该拆对2。",
+      "status": "deferred",
+      "fix": "复现（level=3, hand=[♠A ♦2 ♠2 ♦3 ♣J ♠8], 领出, 对手剩3张）引擎推『对2』86.3分，理由=OPP_TABLE[3] avoid single/prefer pair——对手剩3张别出单张（送他走），出对子卡住。这是既定残局规则而非 bug；用户数的『3个2』实为2张自然2+1张级牌3。C 层理解差异，入账不改。",
+      "evidence": []
+    },
+    {
+      "id": "C-0097-05",
+      "date": "2026-12-14",
+      "layer": "C",
+      "principle": "P-BOMB-BAIT-BEFORE-TONGHUA",
+      "say": "这里不对，唯一剩下的左手AI也是三张牌，而手里级牌最大，应该先出小单张8再用3压，再打J就走完了，这种推理你怎么没有啊",
+      "expect": "残局3张(级牌3/J/8)、左手3张，先出小8诱左手出牌、再用级牌3压回、打J走完。",
+      "status": "deferred",
+      "fix": "用户要的是『先小牌诱敌再用最大级牌收牌权』的博弈推理。引擎的 endgameRule/leadSmallRisk 禁止残局领小单张（对手剩≤3张时出单张=送他走），这是既定技巧规则；用户的诱导路线依赖左手AI出牌且压得住，属博弈风格。C 层同原则攒例，不改规则。",
+      "evidence": []
+    },
+    {
+      "id": "C-0097-06",
+      "date": "2026-12-14",
+      "layer": "B",
+      "principle": "P-HANDCOUNT-MUST-PAY",
+      "say": "这里又在拆同花顺而手数没变，拿不到牌权还损失同花顺，根本不值得啊",
+      "expect": "跟牌时不该拆现成同花顺去凑三带二（手数没减、牌权也拿不到）。",
+      "status": "deferred",
+      "fix": "P-HANDCOUNT-MUST-PAY 已 fixed（fix61-A2/fix63-B：tearTonghuaNoGain → assetTear -800 + keep=false），既有探针 probe-v21/v39/v44/v47 覆盖。本图手牌被选中弹起严重遮挡、无法可靠还原到能在探针里证伪的程度；按纪律不用猜测手牌改打分（fix91 审计器自身构造错误的教训）。留档待用户给确切手牌或可复现局面再查。",
+      "evidence": []
+    },
+    {
+      "id": "C-0097-07",
+      "date": "2026-12-14",
+      "layer": "B",
+      "principle": "P-HANDCOUNT-MUST-PAY",
+      "say": "这里拆了三连对有必要吗，又拿不到牌权",
+      "expect": "跟牌时不该拆三连对（六张整组硬牌），牌权也拿不到。",
+      "status": "deferred",
+      "fix": "fix63-E（brain.js 1391）已处理『跟小单/小对从连对钢板抽牌且对手还深 → 不值，宁可过』，probe-v41/v47 覆盖。本图手牌同样无法可靠还原；留档待确切局面复现，不猜改。",
+      "evidence": []
+    },
+    {
+      "id": "C-0097-08",
+      "date": "2026-12-14",
+      "layer": "B",
+      "principle": "P-HANDCOUNT-MUST-PAY",
+      "say": "这里也没有打三带二，拆了三连对，直接打同花顺压就好了",
+      "expect": "跟三个10带对K时，应出同花顺压，不该拆三连对。",
+      "status": "deferred",
+      "fix": "同 C-0097-06/07：拆资产保护规则已在（tearTonghuaNoGain/fix63-E），手牌遮挡无法可靠还原证伪。留档待确切局面。与 06/07 构成同原则连续反馈，若后续能确证是规则漏洞，按 P-HANDCOUNT-MUST-PAY 升级修复。",
+      "evidence": []
     }
   ]
 }

@@ -387,6 +387,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 <header>
   <span class="badge">本局打 <b id="hLevel">2</b></span>
   <span class="badge"><small>逢人配</small> <b id="hWild">0</b>★</span>
+  <span class="badge" title="当前第几轮牌（每次领出算新一轮）">第 <b id="hRound">1</b> 轮</span>
   <span id="memline">—</span>
   <span class="badge"><span class="lv-dot" style="color:#43c978;background:#43c978"></span>我方 <b id="hRank0">0</b></span>
   <span class="badge"><span class="lv-dot" style="color:#e57373;background:#e57373"></span>对方 <b id="hRank1">0</b></span>
@@ -716,6 +717,7 @@ function onEvent(e) {
       const t = e.combo?.t;
       playSfx(t === 'saturn' ? 'saturn' : (t === 'bomb' || t === 'tonghua') ? (t === 'tonghua' ? 'tonghua' : 'bomb') : 'play');
       if (t === 'bomb' || t === 'tonghua' || t === 'saturn') playFx(t);
+      if ($('hRound')) $('hRound').textContent = game.trickNo || 1;   // fix97：第几轮牌
       arranged = null;
       break;
     }
@@ -747,7 +749,7 @@ function onEvent(e) {
       break;
     }
     case 'teach': setTip(e.text); break;
-    case 'mem': $('memline').textContent = e.line || ''; lastTracker = e.tracker || lastTracker; renderTracker(); renderCheat(); break;
+    case 'mem': $('memline').textContent = e.line || ''; if ($('hRound')) $('hRound').textContent = (game.trickNo || 0) + 1; lastTracker = e.tracker || lastTracker; renderTracker(); renderCheat(); break;
     case 'turn': {
       // 关键修复：此前轮次变化不重绘，轮到玩家时按钮全是禁用态 → 看起来"卡死"
       if (game.phase === '出牌') $('tribBar').style.display = 'none';

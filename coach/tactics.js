@@ -495,21 +495,47 @@ export function tonghuaAssets(hand, level, opts = {}) {
   let count = 0;
   const items = [];                                // fix91：每条同花顺的段（供炸弹账本列名）
   const rems = [];                                 // 各极大顺段的余张（可配癞子补顺）
+  /* fix97（A 层，用户图1"同花顺+5个Q应是2个炸弹"）：旧实现把 rank 数值直接
+   * 排序找连续段，A(14)、2(15) 与 3/4/5 断成 [3,4,5]+[14,15]，认不出
+   * A2345 / 23456 同花顺——而枚举器 enumerateCombos.runCombos 早就认这两段
+   * （fix85 顺牌口径），于是候选标签写"同花顺-5"、炸弹账本却少报一门。
+   * 改为与枚举器同口径：逐点数窗口（普通 high=7..14 + A2345 + 23456），
+   * 贪心取不重叠的整段，占住的牌记入 usedCnt。 */
+  const WINDOWS = [];
+  for (let high = 7; high <= 14; high++) {
+    WINDOWS.push({ ranks: [high - 4, high - 3, high - 2, high - 1, high], low: high - 4, high });
+  }
+  WINDOWS.push({ ranks: [14, 15, 3, 4, 5], low: 14, high: 5, lowAce: true });  // A2345（A 作最小）
+  WINDOWS.push({ ranks: [15, 3, 4, 5, 6], low: 15, high: 6, high2: true });    // 23456（2 作最小）
+  // 段序：特殊段（A2345/23456）排前占位，普通段从大到小
+  const ordered = [WINDOWS[8], WINDOWS[9], ...WINDOWS.slice(0, 8).reverse()];
   for (const [suitKey, set] of bySuit.entries()) {
-    const ranks = [...set].sort((a, b) => a - b);
+    const availCount = new Map();                // 本花色每点数剩几张可用（同名牌两副）
+    for (const r of set) availCount.set(r, 1);
+    const take = (r) => {
+      if ((availCount.get(r) || 0) <= 0) return false;
+      availCount.set(r, availCount.get(r) - 1);
+      markUsed(r);
+      return true;
+    };
+    for (const w of ordered) {
+      if (!w.ranks.every(r => (availCount.get(r) || 0) > 0)) continue;
+      w.ranks.forEach(take);
+      count++;
+      items.push({ suit: suitKey, low: w.low, high: w.high, wild: 0,
+        ...(w.lowAce ? { lowAce: true } : {}), ...(w.high2 ? { high2: true } : {}) });
+    }
+    /* 剩余的同花连续段（长度≥3）仍可记余张，交给下面的癞子补顺逻辑。
+     * 这里按顺子序（2 当最小）排，把 A2345/23456 的余张也纳入。 */
+    const seqOrd = (r) => r === 15 ? 2 : r === 14 ? 14 : r; // 2→2, A→14, 其余原值
+    const left = [...availCount.entries()].filter(([, k]) => k > 0).map(([r]) => r);
+    left.sort((a, b) => seqOrd(a) - seqOrd(b));
     let i = 0;
-    while (i < ranks.length) {
+    while (i < left.length) {
       let j = i;
-      while (j + 1 < ranks.length && ranks[j + 1] === ranks[j] + 1) j++;
+      while (j + 1 < left.length && seqOrd(left[j + 1]) === seqOrd(left[j]) + 1) j++;
       const L = j - i + 1;
-      const base = Math.floor(L / 5);
-      count += base;
-      for (let k = 0; k < base * 5; k++) markUsed(ranks[i + k]);
-      for (let b = 0; b < base; b++) {
-        items.push({ suit: suitKey, low: ranks[i + b * 5], high: ranks[i + b * 5 + 4], wild: 0 });
-      }
-      const rem = L - base * 5;
-      if (rem > 0) rems.push({ rem, hi: ranks[j] });
+      if (L >= 3) rems.push({ rem: L, hi: left[j] });
       i = j + 1;
     }
   }
