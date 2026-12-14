@@ -1571,9 +1571,14 @@ export function advise(ctx) {
         /* fix62-D（2026-12-02，img6"出对2…有对级牌可能可以收"）：对级牌的
          * 本钱可能是"天然级牌+逢人配"——癞子本身 rankOf 就是级牌，算进大对
          * 计数（它当级牌用收牌权正是本职，不算浪费）。 */
+        /* fix96-A（用户"把技巧实现彻底到位"继续审计）："手里有对A能收"必须是
+         * **两张都能单独/成对打出**的真对子。旧判据只数点数：一张 ♥A 锁在同花顺
+         * （♥10JQKA）里、另一张 ♠A 散着，也被当"对A"加 +10 并讲"用对A收回来"——
+         * 真要收就得拆同花顺，根本收不回。与 fix95 的"锁死三A"同一个盲区。 */
+        const bigInHard = (c) => guard.hard.some(g => g.cards.includes(c));
         const bigPairCard = rest
-          .filter(c => !isJoker(c) && orderOfRank(rankOf(c), lv) >= 14
-            && rest.filter(x => !isJoker(x)
+          .filter(c => !isJoker(c) && !bigInHard(c) && orderOfRank(rankOf(c), lv) >= 14
+            && rest.filter(x => !isJoker(x) && !bigInHard(x)
               && orderOfRank(rankOf(x), lv) === orderOfRank(rankOf(c), lv)).length >= 2)
           .sort((a, b) => orderOfRank(rankOf(b), lv) - orderOfRank(rankOf(a), lv))[0];
         const bigPair = !!bigPairCard;

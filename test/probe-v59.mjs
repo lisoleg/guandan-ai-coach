@@ -96,7 +96,8 @@ const combo = (r) => r.combo;
 
 /* ── S5（img2/img6）：领小对有对A收 → recapturePair fact ── */
 {
-  const hand = [mk(4,0),mk(4,1),mk(14,0),mk(14,1),mk(5,0),mk(6,0),mk(7,0),mk(8,0),
+  /* fix96：原 ♠A 与 ♠5-K 组成同花顺被锁死，'对A能收'本就是假账——改用 ♣A 让对A真散着 */
+  const hand = [mk(4,0),mk(4,1),mk(14,2),mk(14,1),mk(5,0),mk(6,0),mk(7,0),mk(8,0),
     mk(9,0),mk(10,0),mk(11,0),mk(12,0),mk(13,0),mk(3,0),mk(3,1),mk(5,1),mk(6,1),mk(7,1),mk(8,1)];
   const r = advise1({ hand, lv:15, counts:[18,18,18,18] });
   const txt = (r.text||'') + (r.story||[]).join('') + (r.why||[]).join('');

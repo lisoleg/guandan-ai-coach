@@ -319,6 +319,30 @@
           "item": "S4"
         }
       ]
+    },
+    {
+      "id": "C-0096-01",
+      "date": "2026-12-14",
+      "layer": "A",
+      "principle": "P-RECAP-CARD-MUST-BE-FREE",
+      "say": "继续修复bug和提升AI能力，把各种掼蛋技巧实现彻底到位",
+      "expect": "recapturePair（'手里有对A能收'）的前提必须是两张都真能打出；♥A锁在同花顺里、只有♠A散着时不算对A，不能加分也不能讲'用对A收回来'。",
+      "status": "fixed",
+      "fix": "brain.js bigPairCard 候选过滤加 !bigInHard(c)（guard.hard 识别同花顺/天王/真炸占住的牌），数同点张数时也排除锁死牌。probe-v96 S1/S3 锁盲区（fix95 同类的第二处），S2 保住真散对A（fix59-6）、S4 核证书、S5 给 TIP_REF 7 组重复键加 @@OVERRIDE 防覆盖反转。",
+      "evidence": [
+        {
+          "file": "test/probe-v96.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v96.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v96.mjs",
+          "item": "S2"
+        }
+      ]
     }
   ]
 }

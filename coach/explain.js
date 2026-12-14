@@ -53,8 +53,8 @@ export const TIP_REF = {
   bigTrio2Clear: 'order-clear-junk',
   earlyComboHold: 'order-clear-junk',
   deadPairClear: 'order-clear-junk',   // fix57-E：三带二带死料小对＝清两门最难走的料
-  leadSmallest: 'order-pair-probe',
-  probe: 'order-pair-probe',
+  leadSmallest: 'order-pair-probe',  // @@OVERRIDE ↓ 本表后有新版（fix94 改用 order-clear-junk）
+  probe: 'order-pair-probe',  // @@OVERRIDE ↓ 本表后有新版（strong-play-weak）
   /* 收得回：领小单手里有王 / 领小对手里有大对（fix59-6） */
   recapture: 'order-recapture',
   recapturePair: 'order-recapture',
@@ -68,8 +68,8 @@ export const TIP_REF = {
   worthBreak: 'break-for-effect',
   leadBreak: 'break-for-effect',
   softRegroup: 'break-for-effect',
-  bombFakeSplit: 'break-for-effect',
-  pairBreakRisky: 'break-for-effect',
+  bombFakeSplit: 'break-for-effect',  // @@OVERRIDE ↓ 本表后有按牌型分支的新版
+  pairBreakRisky: 'break-for-effect',  // @@OVERRIDE ↓ 本表后有新版
   pairFromTrio: 'break-for-effect',   // "三张拆散不值"＝判断标准是效果不是拆没拆
   pairFromTrioFollow: 'break-for-effect', // fix47-A：跟对拆三张同理
   kickerFree: 'break-for-effect',     // fix47-B：同花顺占一张、散两张正好带＝白捡
@@ -79,9 +79,9 @@ export const TIP_REF = {
   feedRisk: 'endgame-123',            // fix45-I：对手剩1张禁领小单
   structHit: (f, tr) =>
     (tr && tr.brk && /同花顺|炸弹/.test(tr.brk)) ? 'break-never-three' : 'break-for-effect',
-  softSplit: (f) => (f && f.wildAssist ? 'wild-is-booster' : 'break-never-three'),
+  softSplit: (f) => (f && f.wildAssist ? 'wild-is-booster' : 'break-never-three'),  // @@OVERRIDE ↓ 新版细分 wildDrawn
   keepTonghua: 'break-never-three',
-  keepLiandui: 'break-never-three',   // fix63-E：三连对/钢板是整组资产，别为小牌拆
+  keepLiandui: 'break-never-three',   // @@OVERRIDE ↓ 本表后有同值新条（fix63-E：整组资产别拆）
   /* 炸弹使用 */
   bombStopBig: 'bomb-three-places',
   winNext: 'bomb-three-places',
@@ -91,7 +91,7 @@ export const TIP_REF = {
   bombBlock: 'bomb-three-places',
   hardLeadEarly: 'bomb-small-early-big-late',
   bombPress: 'bomb-small-early-big-late',
-  bombCounter: 'bomb-small-early-big-late',
+  bombCounter: 'bomb-small-early-big-late',  // @@OVERRIDE ↓ 本表后有按 lastT 分支的新版
   saturnSplit: 'bomb-small-early-big-late',
   tonghuaKeepEarly: 'bomb-small-early-big-late',  // fix48-A：同花顺开局省着用＝大炸留收官
   tonghuaHoldMid: 'bomb-small-early-big-late',    // fix62-B：中盘领同花顺没托底＝再观察一下
