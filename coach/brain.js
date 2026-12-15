@@ -674,6 +674,13 @@ export function advise(ctx) {
       .slice(0, 3);
     for (const b of bigs) top.push(b.p);
   }
+  /* fix99（图2 用户截图"左手AI只剩9张…我有两个炸弹，应该考虑拿炸弹换牌权"）：
+   * 炸弹/同花顺/天王候选也会被 est 粗排挤出精算池——本局 bombLedger 点名的
+   * "三张J+配"和"4张2炸"连分都没打（scored 12 个候选里没有它们），玩家问
+   * "两个炸弹怎么不炸"，引擎其实只算过一个。跟牌时"能压的牌必须算过才有资格
+   * 说压不住"此前只放行普通牌型（TIER===0），把最该算的炸弹漏了；这里把
+   * 所有能压的炸弹类候选统一送进精算池（领出同理：bombLedger 里的炸都得算过）。 */
+  for (const p of cands) if (isBoom(p) && !top.includes(p)) top.push(p);
 
   /* ── fix34（2026-11-21，用户截图③"出三个J带对7才是对的，没拆什么J三带二"）──
    * 三头/三带二候选取牌此前按枚举顺序拿同点前 3 张，可能拿走同花顺/顺子里
@@ -866,7 +873,34 @@ export function advise(ctx) {
             if (arrangeHand(rest, lv).groups.some(g => g.kind === 'tonghua' || g.kind === 'bomb' || g.kind === 'saturn')) return true;
             /* 2026-11-16（图14 收尾原则）：剩 1~2 张且全是王/级牌——单张王、
              * 级牌、对级牌外面基本压不住，同样算"硬牌收官" */
-            return rest.length <= 2 && rest.every(c => isJoker(c) || rankOf(c) === lv);
+            if (rest.length <= 2 && rest.every(c => isJoker(c) || rankOf(c) === lv)) return true;
+            /* fix99（用户截图：手上 KKK+777、外面 A/级牌/王已出完，AI 却让出
+             * "三个K带对7"只留单7——"这里还是走777保险，可以用KKK收，走KKK77
+             * 剩下一张小7不好走"）：剩的一手与所出这手**同型**、且外面已经凑不出
+             * 更大的同型牌（封顶）——先走这手就算被压，剩下的封顶同型也能反压
+             * 回去收官；反过来先烧大的、只剩小7，被炸一下再也接不回来。
+             * 旧口径只认炸弹/同花顺/王级牌，把"封顶三张/对子/单张"当普通牌，
+             * 于是 trio2 靠 endgameBig/pairFromTrio 压过了留 KKK 的三张 7。 */
+            if (p.t === 'single' || p.t === 'pair' || p.t === 'triple') {
+              const gs = arrangeHand(rest, lv).groups;
+              if (gs.length === 1 && gs[0].kind === p.t && gs[0].cards.length === rest.length) {
+                if (unseenBeaterCount({ t: gs[0].kind, cards: gs[0].cards }, myHand, seen, lv) === 0) {
+                  /* 同点同型也要外面凑不出——对手用"和剩下这手同点"的三张/对子压我的
+                   * 第一手时，我的同点牌压不回去（canBeat 要比它大）。单张不用管：
+                   * 平点单张本来就不算压。 */
+                  if (gs[0].kind === 'single') return true;
+                  const c0 = gs[0].cards.find(c => !isJoker(c));
+                  if (c0 !== undefined) {
+                    const r0 = rankOf(c0);
+                    const need = gs[0].kind === 'triple' ? 3 : 2;
+                    const mineN = myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0).length;
+                    const seenN = seen.reduce((n, cnt, c) => n + (cnt && !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0 ? 1 : 0), 0);
+                    if (8 - mineN - seenN < need) return true;
+                  }
+                }
+              }
+            }
+            return false;
           } catch { return false; }
         })()
       : false;
@@ -3256,6 +3290,19 @@ export function advise(ctx) {
     const altBomb = (o.combo && TIER(o.combo) < 1)
       ? scored.find(x => TIER(x.p) >= 1 && !x.p.cards.some(c => (o.combo.cards || []).includes(c)))
       : null;
+    /* fix99（图2）：pass 路径也要交代"手上的炸为什么没动"——旧代码 altBomb 只在
+     * 选中普通牌（o.combo 非炸）时才找，劝"不要"时炸弹的账一个字没有；玩家手里
+     * 2 个炸（4张7、三张J+配），读到的却是"不能出"，自然以为引擎没算过。
+     * 这里按分数挑最值得考虑的那门炸（scored 里已经打过分），把它的罚分事实
+     * 带给 explain（explain.js 负责出人话，不在这里拼句子）。 */
+    const altBombPass = (!o.combo && lastPlayer !== partnerSeat) ? (() => {
+      const bc = scored.filter(x => TIER(x.p) >= 1);
+      if (!bc.length) return null;
+      const b = bc.slice().sort((a, b2) => b2.s - a.s)[0];
+      return { name: comboText(b.p, lv), after: b.after,
+        facts: (b.facts || []).filter(f => ['keepTonghua', 'bigBombEarly', 'keepBomb',
+          'bombRisk', 'handsBlowup', 'assetTear'].includes(f.k)) };
+    })() : null;
     /* fix48-B（2026-11-26）：同花顺被"开局省弹药"规则留下时，无论最后选中的
      * 是炸弹还是"不要"，都要把这个决定交代出来——同花顺是最贵的资产，
      * "为什么不用它"不能只字不提。
@@ -3339,6 +3386,10 @@ export function advise(ctx) {
       altBomb: altBomb
         ? { name: comboText(altBomb.p, lv), after: altBomb.after,
             facts: (altBomb.facts || []).filter(f => f.k !== 'up') }
+        : null,
+      /* fix99（图2）：劝"不要"时手里能压的炸——名字/手数/罚分事实一起带过去 */
+      altBombPass: altBombPass
+        ? { name: altBombPass.name, after: altBombPass.after, facts: altBombPass.facts }
         : null,
       altKeepTonghua: altKeepTonghua
         ? { name: comboText(altKeepTonghua.p, lv),
@@ -3690,8 +3741,13 @@ export function advise(ctx) {
     /* fix90：候选的"最后一句理由"可能是**加分**理由（G5 onlyFollow：「这是唯一
      * 压得住的一手…不出就是白送牌权」）——拿它当"不要"的理由就是自己打自己。
      * 劝不要只认出牌方向的负面陈述；一条都没剩下时给一句真话兜底，不硬凑。 */
-    const negWhy = best.why.filter(w => !/唯一压得住|白送牌权/.test(w));
-    const passWhy = negWhy.length ? negWhy[negWhy.length - 1]
+    /* fix99（图2）：同类残留——末句是 gangbanRare/paybackBigPair 这类**加分句**
+     * （本局："钢板是全场最罕见的型……整组走大概率直接拿牌权"），拼进早退文案
+     * 就成了"这手不能出——因为出它很好"。fix90 只滤了两句；这里把整类加分语气
+     * 滤掉，只剩罚分/中性句可用。 */
+    const GAIN_WHY = /账划算|赚得回来|拿回牌权|大概率直接拿牌权|大概率拿牌权|最罕见|一手牌走得掉|好棋|能自己拿回/;
+    const negWhy = best.why.filter(w => !/唯一压得住|白送牌权/.test(w) && !GAIN_WHY.test(w));
+    const passWhy = negWhy.length ? negWhy[negWhy.length - 1].replace(/^这一手/, '')
       : '这手出了也守不住下一轮，压了等于把牌权再送回去';
     return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
       text: `这手不能出——${passWhy}。宁可不要，等下一轮换个牌型`,

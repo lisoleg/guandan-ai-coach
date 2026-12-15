@@ -1013,12 +1013,40 @@ export function explainDecision(tr) {
     const nx = tr.passNext
       || (near && near.left <= 5 ? `过完之后盯住 ${seatCn(near.seat)}：他只剩 ${near.left} 张，下一次他一出牌就得顶住。` : null);
     if (nx) lines.push(nx);
+    /* fix99（图2"我有两个炸弹，应该考虑拿炸弹换牌权的"）：劝"不要"也要交代
+     * 手上的炸算过、为什么不动——旧版一个字不提，玩家以为引擎没算。
+     * 放在 pass 分支最后一行：620 硬护栏从尾部 pop 时这条增量最先让位，
+     * 绝不挤掉"所以建议不要""最省跟法是哪张"这两条玩家点名要的答案。
+     * 数字全部来自 bombLedger 与 scored 里那门炸自己的事实，一句出账。 */
+    if (tr.altBombPass) {
+      const bp = tr.altBombPass;
+      const fs2 = bp.facts || [];
+      const kt = fs2.find(f => f.k === 'keepTonghua');
+      const hb2 = fs2.find(f => f.k === 'handsBlowup');
+      const bb = fs2.find(f => f.k === 'bigBombEarly');
+      const kb2 = fs2.find(f => f.k === 'keepBomb');
+      const led2 = tr.bombLedger;
+      const names2 = led2 && led2.items && led2.items.length
+        ? led2.items.slice(0, 3).map(it => it.label).join('、')
+        : bp.name;
+      const bits = [];
+      if (kt) bits.push('拆同花顺');
+      if (Number.isFinite(bp.after) && Number.isFinite(tr.handsBefore) && bp.after > tr.handsBefore)
+        bits.push(`手数从 ${tr.handsBefore} 涨到 ${bp.after}`);
+      else if (hb2 && hb2.after > hb2.before) bits.push(`手数从 ${hb2.before} 涨到 ${hb2.after}`);
+      if (!bits.length && bb) bits.push('大炸留收官');
+      if (!bits.length && kb2) bits.push('留着抢关键牌权');
+      if (!bits.length) bits.push(`炸完还剩 ${bp.after ?? '几'} 手`);
+      const near2 = (tr.opps || []).filter(o => o.seat !== 2 && o.left > 0).sort((a, b) => a.left - b.left)[0];
+      const nearTxt2 = near2 ? `对手最少还有 ${near2.left} 张、没到必须管的线` : '对手没到必须管的线';
+      lines.push(cite(`还有 ${tr.bombsLeft ?? 0} 个炸（${names2}）没动——${bits.join('、')}；${nearTxt2}，开炸只换一次牌权，先忍`, 'bomb-three-places', cited));
+    }
   }
   // 最多 4 句（fix45-B：带"单X有打有收"备选时放宽到 5 句——用户要更详细的推理）
   /* fix68：反事实账本作为独立一行，句数上限相应 +1（长度护栏另有 620 把关） */
   /* fix73：账本行 / 第二张单牌的账都算"增量"，句数上限必须把它们算进去——
    * 否则账本行排在第 6 位被 cap=5 直接截掉（probe-v68 C1 凭空消失）。 */
-  const cap = (tr.altSingle || tr.altBomb || tr.altKeepTonghua || tr.structKeep
+  const cap = (tr.altSingle || tr.altBomb || tr.altBombPass || tr.altKeepTonghua || tr.structKeep
     || tr.altPairKeep || tr.ledger || tr.altAsk) ? 7 : 5;
   let out = lines.filter(Boolean).slice(0, cap);
   /* fix68：620 是硬护栏。先撤反事实账本（增量信息），仍超则从尾部撤增量行

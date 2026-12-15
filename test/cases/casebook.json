@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-15",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
     "A": "事实错误：牌型名、点数比较、炸弹数、手数与规则原文不一致——容忍度为 0，发现即修。",
@@ -61,6 +61,18 @@
       "layer": "C",
       "title": "先出小炸诱敌再同花顺压回",
       "rule": "只剩小炸+同花顺时，先出小炸可诱对手浪费一个炸、再用同花顺压回；但依赖对手跟炸，属博弈风格。引擎当前先走同花顺（fix49-H），同原则攒满 3 例再决定是否升级。"
+    },
+    {
+      "id": "P-CAPPED-REST-IS-HARD",
+      "layer": "A",
+      "title": "封顶的同型剩牌就是回收牌权",
+      "rule": "残局只剩一手、且与所出这手同型、外面已凑不出更大的同型（连\"同点够数\"也凑不出）——这手剩牌就是硬牌：先走小的、留它收官；先出大的只剩小牌，被压就再也接不回来。"
+    },
+    {
+      "id": "P-BOMB-ACCOUNT-MUST-BE-SHOWN",
+      "layer": "A",
+      "title": "能压的炸必须算过、并亮出账",
+      "rule": "跟牌时所有能压的炸弹/同花顺/天王都必须进精算池（不得被 est 粗排挤掉）；劝\"不要\"的理由只能取罚分句，不得拿加分句当\"不能出\"的理由；pass 且手里有能压的炸时，story 必须按 bombLedger 点名几门炸 + 炸了会怎样（拆什么/手数变化/对手剩几张）。"
     }
   ],
   "cases": [
@@ -354,9 +366,18 @@
       "status": "fixed",
       "fix": "tonghuaAssets 旧实现按裸 rank 数值排序找连续段，A(14)、2(15) 与 3/4/5 断成 [3,4,5]+[14,15]，认不出 A2345/23456 同花顺——而枚举器 enumerateCombos.runCombos（fix85）早就认这两段，于是候选标签有『同花顺-5』、账本却少报一门。改为与枚举器同口径的逐点数窗口（普通 high=7..14 + A2345 + 23456）贪心不重叠取段。probe-v97 S1~S6 锁住（撤掉修复即红），audit-ledger-v91 仍绿。",
       "evidence": [
-        { "file": "test/probe-v97.mjs", "item": "S1" },
-        { "file": "test/probe-v97.mjs", "item": "S2" },
-        { "file": "test/probe-v97.mjs", "item": "S4" }
+        {
+          "file": "test/probe-v97.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v97.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v97.mjs",
+          "item": "S4"
+        }
       ]
     },
     {
@@ -380,9 +401,18 @@
       "status": "fixed",
       "fix": "guandan-game.js 加 trickNo（新局归零、全新一墩领出 +1、跟牌不增），index.html header 加 #hRound 徽章并在 mem/play 事件读取。probe-round S1~S9 锁住（含整局 auto 交叉核对与 UI 接线检查）。",
       "evidence": [
-        { "file": "test/probe-round.mjs", "item": "S1" },
-        { "file": "test/probe-round.mjs", "item": "S3" },
-        { "file": "test/probe-round.mjs", "item": "S7" }
+        {
+          "file": "test/probe-round.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-round.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-round.mjs",
+          "item": "S7"
+        }
       ]
     },
     {
@@ -439,6 +469,78 @@
       "status": "deferred",
       "fix": "同 C-0097-06/07：拆资产保护规则已在（tearTonghuaNoGain/fix63-E），手牌遮挡无法可靠还原证伪。留档待确切局面。与 06/07 构成同原则连续反馈，若后续能确证是规则漏洞，按 P-HANDCOUNT-MUST-PAY 升级修复。",
       "evidence": []
+    },
+    {
+      "id": "C-0099-01",
+      "date": "2026-12-15",
+      "layer": "A",
+      "principle": "P-CAPPED-REST-IS-HARD",
+      "say": "这里还是走777保险，可以用KKK收，走KKK77剩下一张小7不好走",
+      "expect": "手牌 KKK+777（6 张、2 手），外面 A/级牌/王已出完：应先出三个7、把封顶的 KKK 留作回收牌权；不应出 KKK77 只留单7。",
+      "status": "fixed",
+      "fix": "restIsHard 只认炸/同花顺/天王与 1~2 张王/级牌，封顶的普通同型被当普通牌 → trio2 靠 endgameBig(+26)+pairFromTrio(+56) 压过留 KKK 的三张7。新增分支：rest 与所出同型、arrangeHand 只有一组、unseenBeaterCount===0（封顶）、且同点同型外面也凑不够（8-mine-seen<need，防\"对手同点平压我压不回去\"）→ restIsHard=true → hardFinisher +90。probe-v99 S1~S6（含 A 未断对照、同点守卫）。",
+      "evidence": [
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S1b"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S4"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S6"
+        }
+      ]
+    },
+    {
+      "id": "C-0099-02",
+      "date": "2026-12-15",
+      "layer": "A",
+      "principle": "P-BOMB-ACCOUNT-MUST-BE-SHOWN",
+      "say": "这里左手AI只剩9张，AI没有建议我开炸，其实我可以考虑炸，我有两个炸弹，应该考虑拿炸弹换牌权的",
+      "expect": "我 24 张（5 手）手握两个炸（4张7、三张J+配），左手AI 剩 9 张领钢板5-6：引擎必须把两门炸都算过分、并交代炸了会怎样的账；不能拿加分句当\"不能出\"的理由。",
+      "status": "fixed",
+      "fix": "三处 A 层缺口：①跟牌强制进池只放行普通牌型（TIER===0），bombLedger 点名的\"三张J+配\"\"4张2\"被 est 粗排挤出 scored（12 个候选里没它们）→ 补所有 isBoom(p) 候选进池；②早退文案取 best.why 末句，拿到的是 gangbanRare 加分句（\"钢板是全场最罕见的型……整组走大概率直接拿牌权\"）→ 加 GAIN_WHY 滤掉整类加分语气；③pass 路径的 altBomb 只在出了普通牌时才有，劝\"不要\"时炸账一字未提 → 新增 altBombPass + explain 渲染（点名 bombLedger 两门炸、拆同花顺、手数 5→7、对手最少 9 张未到六必治线、📖《炸弹只花在三个地方》）。决策仍是\"不要\"（对手 9 张 > 六必治线，炸只换一次牌权收不回本，符合技巧页）——修的是\"没算过/没交代\"，不是硬改结论。probe-v99 S7~S11（含随机 160 局通用护栏）。",
+      "evidence": [
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S7"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S8"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S9"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S10"
+        },
+        {
+          "file": "test/probe-v99.mjs",
+          "item": "S11"
+        }
+      ]
     }
   ]
 }
