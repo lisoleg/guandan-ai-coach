@@ -408,36 +408,13 @@ export class GuandanGame {
     if (this.lastPlayer === 2 && !iFinishNow && this.hands[2].length <= 2 && combo.cards.length) flags.stolePartnerWin = true;
     if (this.lastPlayer !== 2 && this.hands[2].length <= 2 && !legalPlays(this.hands[2], combo, this.level).length) flags.fedPartner = true;
     // 记录出牌那一刻的 AI 建议（2026-11-11：回放页要能逐步显示"AI 当时给的提示"）
+    /* v100：advice 快照抽成共享方法——出牌/不要两条路径同一口径（fix91 老规矩），
+     * 否则 pass 步的"当时建议"会和出牌步长得不一样。 */
     try {
       const adv = this.teach();
       if (adv && adv.text) flags.hint = adv.text;
-      // 2026-11-15：连建议对应的牌一起记——复盘判定要用（按 AI 建议出牌不该判"不合理"）
       if (adv && adv.combo && adv.combo.cards) flags.hintCards = [...adv.combo.cards];
-      /* fix98（用户 2026-12-15："回放页要把 AI 当时的建议完整显示出来，同时给出
-       * 最新代码实现的建议对比，以便观察 AI 是否进步了"）：
-       * 光存一行 headline 不够——story 是逐句理由，也要存；再存一份"判定快照"
-       * （手牌/桌面/各家张数/已见牌），这样一年后用最新引擎在**同一局面**重算，
-       * 才谈得上"同一题、两版答案"。快照只存数据，不存行为 → 不随代码版本腐烂。 */
-      flags.advice = {
-        text: adv?.text || '',
-        full: adv?.text || '',
-        story: Array.isArray(adv?.story) ? [...adv.story] : [],
-        reasons: Array.isArray(adv?.reasons) ? [...adv.reasons] : [],
-        pass: !!adv?.pass,
-        label: adv?.combo ? comboText(adv.combo, this.level) : '不要',
-        cards: adv?.combo?.cards ? [...adv.combo.cards] : null,
-        snap: {
-          hand: [...this.hands[0]],
-          last: this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
-          lastPlayer: this.lastPlayer,
-          lastWon: this.lastPlayer === 0 && this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
-          counts: [0, 1, 2, 3].map(s => this.hands[s].length),
-          totalLeft: this.hands.reduce((a, h) => a + h.length, 0),
-          passes: this.passLog.map(p => ({ ...p })),
-          seen: [...this.seen],
-          tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,
-        },
-      };
+      flags.advice = this._captureAdvice(adv);
     } catch { /* 建议算不出来不影响出牌 */ }
     this._apply(0, combo, flags);
     return { ok: true };
@@ -447,6 +424,11 @@ export class GuandanGame {
     if (this.phase !== PHASE.PLAY || this.turn !== 0) return { ok: false, reason: '还没轮到你' };
     if (!this.last || this.lastPlayer === 0) return { ok: false, reason: '你是当前最大，必须出牌' };
     const t = this.teach();
+    /* v100 图6：不要这一步也要把"当时 AI 建议什么"存进回放（旧版只有出牌步存）。
+     * 快照必须在 _pass 之前抓——过了之后 last/passes 就变了，抓到的是下一手局面。 */
+    let passFlags = {};
+    try { if (t && t.text) passFlags = { advice: this._captureAdvice(t) }; }
+    catch { /* 建议算不出来不影响不要 */ }
     // 让牌判定 V2：过牌也可能是对的
     if (this.matchLog && this.lastPlayer === 2 && this.last && this.turn === 0) {
       this.matchLog.yield(judgeYieldResult({
@@ -459,7 +441,7 @@ export class GuandanGame {
         myHandCount: minHands(this.hands[0], this.level, { budget: 80 }),
       }, 'pass'));
     }
-    this._pass(0);
+    this._pass(0, passFlags);
     return { ok: true };
   }
 
@@ -487,6 +469,7 @@ export class GuandanGame {
        * "双方都进过贡＝都弱势"这个局面，以前引擎完全读不到进贡状态，
        * 那条技巧只能被"开局领最小牌探路"冒名引用（假引用）。 */
       tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,
+      tributeToPartner: this.tributes.filter(t => t.kind === 'tribute' && t.to === 2).map(t => t.card),
       lastPlayer: this.lastPlayer, nextSeat: this._nextAlive(seat),
       nextCount: this.handCountOf(this._nextAlive(seat)),
       counts: [0, 1, 2, 3].map(s => this.handCountOf(s)),
@@ -562,7 +545,34 @@ export class GuandanGame {
     if (tip && seat !== 0) this.emit('teach', { text: tip });
   }
 
-  _pass(seat) {
+  /** v100：把"轮到我那一刻"的 AI 建议连同判定快照存成可回查的数据。
+   *  出牌步与不要步共用——同一口径不许两套实现（fix91）。快照只存数据不存行为，
+   *  一年后用最新引擎在同一局面重算才不会被版本绑死（fix98）。 */
+  _captureAdvice(adv) {
+    return {
+      text: adv?.text || '',
+      full: adv?.text || '',
+      story: Array.isArray(adv?.story) ? [...adv.story] : [],
+      reasons: Array.isArray(adv?.reasons) ? [...adv.reasons] : [],
+      pass: !!adv?.pass,
+      label: adv?.combo ? comboText(adv.combo, this.level) : '不要',
+      cards: adv?.combo?.cards ? [...adv.combo.cards] : null,
+      snap: {
+        hand: [...this.hands[0]],
+        last: this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
+        lastPlayer: this.lastPlayer,
+        lastWon: this.lastPlayer === 0 && this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
+        counts: [0, 1, 2, 3].map(s => this.hands[s].length),
+        totalLeft: this.hands.reduce((a, h) => a + h.length, 0),
+        passes: this.passLog.map(p => ({ ...p })),
+        seen: [...this.seen],
+        tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,
+        tributeToPartner: this.tributes.filter(t => t.kind === 'tribute' && t.to === 2).map(t => t.card),
+      },
+    };
+  }
+
+  _pass(seat, flags = {}) {
     this.passCount++;
     this.addLog(`${this._name(seat)} 过`);
     // 记下"谁在哪一手上不要"：这是公开信息，AI 靠它推断"这家压不住这一型的这一档"
@@ -573,7 +583,9 @@ export class GuandanGame {
       });
     }
     this.matchLog.pass({ seat, last: this.last });
-    this._rec({ kind: 'pass', seat });
+    /* v100 图6：玩家"不要"也要存当时的 AI 建议——旧版只有出牌步记 advice，
+     * 回放 pass 步只有"你不要"、看不到当时引擎建议什么（用户点名要补全）。 */
+    this._rec({ kind: 'pass', seat, advice: seat === 0 ? (flags.advice ?? null) : null });
     this.emit('pass', { seat });
     // 一圈要不要结束：数"还没表态的活人"。lastPlayer 可能已出完（不在 _alive 里），
     // 所以他出完后的最后一手要等所有活人都表态过才算一圈走完。
@@ -1059,6 +1071,9 @@ export class GuandanGame {
       myHand: this.hands[0], mySeat: 0, last: free ? null : this.last, lastPlayer: this.lastPlayer,
       lastWon: this.lastPlayer === 0 ? this.last : null,   // fix93：这轮牌权是不是我上一手炸出来的
       tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,   // fix94：1=单贡 2=双贡
+      /* v100 图4：贡牌明示——对家收到的贡牌（他手里确定有）、对家贡出的牌（他确定没有），
+       * 是记牌器拿不到的硬信息，必须让引擎和解释层看到，才能讲"对家有大牌能收"。 */
+      tributeToPartner: this.tributes.filter(t => t.kind === 'tribute' && t.to === 2).map(t => t.card),
       partnerSeat: 2, counts: [0, 1, 2, 3].map(s => this.hands[s].length), totalLeft: total,
       log: this.matchLog, mem: this.mem, seen: this.seen, level: this.level,
       passes: this.passLog,

@@ -206,7 +206,9 @@ export function recomputeAdvice(rec, idx) {
   const steps = rec?.steps || [];
   const st = steps[idx];
   const snap = st?.advice?.snap;
-  if (!st || st.kind !== 'play' || st.seat !== 0 || !snap) return null;
+  /* v100 图6：pass 步也存了 advice.snap——"当时建议不要"同样要能在同一局面重算，
+   * 否则复盘时玩家选"不要"的步恰恰看不到 AI 当时建议什么（用户点名的缺口）。 */
+  if (!st || (st.kind !== 'play' && st.kind !== 'pass') || st.seat !== 0 || !snap) return null;
   const lv = rec.level;
   try {
     /* 1) 重建记牌器：createMemory 的 seen 就是"我的手牌 + 别人打出的牌"，
@@ -228,6 +230,7 @@ export function recomputeAdvice(rec, idx) {
       myHand: [...snap.hand], mySeat: 0,
       last: snap.last || null, lastPlayer: snap.lastPlayer,
       lastWon: snap.lastWon || null, tributeCount: snap.tributeCount || 0,
+      tributeToPartner: snap.tributeToPartner || [],   // v100：贡牌明示，重算口径与实时一致
       partnerSeat: 2, counts: snap.counts, totalLeft: snap.totalLeft,
       log: makeLog(done), mem, seen: snap.seen || [],
       level: lv, passes: snap.passes || [], endgame,

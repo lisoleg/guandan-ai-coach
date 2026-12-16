@@ -61,6 +61,7 @@ export const TIP_REF = {
   recaptureTrio2: 'order-recapture',  // fix78：先用小三带二压、留级牌三带二收牌权
   dumpTinyTrio2: 'order-clear-junk',  // fix80：极小三头是死牌、先抛，大的留下等收牌权
   hardFinisher: 'order-recapture',    // fix78：先走可压的、硬牌殿后收官
+  reserveBigger: 'order-recapture',   // v100：先走小的同型、留更大的收官
   tonghuaKeepForCounter: 'bomb-three-places', // fix78：同花顺留作反制/收官
   hardFinisherFirst: 'bomb-three-places',
   bombBackup: 'bomb-three-places',    // fix45-A：反制资产也算进"被压/被炸"的风险账
@@ -272,7 +273,11 @@ function sent(f, tr) {
     case 'lvPairKicker':
       return `带对${rn(f.pair)}太奢侈——级牌要留着压牌/配炸，是后面抢牌权的本钱`;
     case 'recapture':
-      return '领小单被压也不怕——手里有王，下一手就能把牌权收回来，有打有收';
+      /* v100 图4："出单10是因为还贡后知道对家有大王可以收"——贡牌是明示信息，
+       * 对家手里确定有那张大牌时能靠他收，不该只讲"自己手里有王"。 */
+      return (tr.partnerTributeBig && tr.partnerTributeBig.length)
+        ? `领小单被压也不怕——贡牌明示对家有${tr.partnerTributeBig[0]}，下一手靠他把牌权收回来，有打有收`
+        : '领小单被压也不怕——手里有王，下一手就能把牌权收回来，有打有收';
     case 'recapturePair': {
       /* fix77（2026-12-09，用户"对子3可以用对2级牌收"）：说清是哪一门大对
        * ——写死"对A/对级牌"在手上只有对2时会显得对不上号。
@@ -432,6 +437,10 @@ function sent(f, tr) {
       return '桌上只是普通一手，普通牌压得住、手数也不差——同花顺留着，等对手开炸反压或收官冲游时再用';
     case 'hardFinisherFirst':
       return '出完都只剩一手——先走能被压的，压不住的硬牌留最后收官';
+    case 'reserveBigger':
+      /* v100 图1："出88833保险，再用JJJ44收"——两手同型、大的不封顶，
+       * 但留大的在最后仍多一次收牌权的机会，先烧大的只剩小的就接不回。 */
+      return '先走这手小的：留更大的一手在最后——被压了还能抢回牌权收官，先把大的烧了只剩小的就接不回来';
     case 'endgameRule':
       return `残局口诀管到这一手：${f.why}`;
     case 'bombBlock':
@@ -504,9 +513,11 @@ function stateLine(tr, cited) {
    * 别指望他压对手的大牌，也别把牌权全押在"对家有大王接应"上。 */
   /* fix77：这句压到 23 字——620 护栏下，一行数牌占 177 字会把后面的备选账全挤掉。
    * 关键词"对家到现在没出过大王"必须保留（probe-v69 按它断言）。 */
-  const mateBig = (tr.partnerBigOut === false && tr.partnerLeft > 0)
-    ? '；对家到现在没出过大王，别指望他压对手的大牌'
-    : '';
+  const mateBig = (tr.partnerTributeBig && tr.partnerTributeBig.length)
+    ? `；贡牌明示对家手里有${tr.partnerTributeBig.slice(0, 2).join('、')}，被压了能靠他收牌权`
+    : (tr.partnerBigOut === false && tr.partnerLeft > 0)
+      ? '；对家到现在没出过大王，别指望他压对手的大牌'
+      : '';
   const guess = tr.guessText ? cite(`。猜牌：${tr.guessText}`, 'count-four-things', cited) : '';
   return `我先把牌数一遍：${mine}，${opp}${mate}${dead}${jk}${lvl}${ace}${mateBig}${guess}。`;
 }
@@ -539,7 +550,13 @@ function goalLine(tr, cited = new Set()) {
     ? `对家还有 ${tr.partnerLeft} 张、没到喂牌线——先走自己牌不亏，但下一手记得用小对/小单给他留接口。`
     : null;
   if (tr.roleMine === 'lead') {
-    const base = cite(cite(`按牌力和剩牌算，这局该你打主攻（牌力 ${tr.power ?? '—'} 分）：判断标准只有一个——能不能让你自己更快走完，喂对家排第二位。`, 'role-lead-or-support', cited), 'power-formula', cited);
+    /* v100 图5："单牌不少，牌力满分不至于吧"——满分档把构成账摊开：
+     * 几手走完、几门炸、几张强牌、几张散牌（小孤张另计），数字来自 handPower。 */
+    const pp = tr.powerParts;
+    const fullBit = (Number(tr.power) >= 95 && pp)
+      ? ` 盘一下：${pp.hands} 手能走完、${pp.bombs} 个炸、${pp.bigs} 张强牌，小孤张只扣 ${pp.loose} 张——满分是手数+炸弹顶上来的，不是散牌也算强。`
+      : '';
+    const base = cite(cite(`按牌力和剩牌算，这局该你打主攻（牌力 ${tr.power ?? '—'} 分）：判断标准只有一个——能不能让你自己更快走完，喂对家排第二位。${fullBit}`, 'role-lead-or-support', cited), 'power-formula', cited);
     return teamBit ? `${base} ${teamBit}` : base;
   }
   if (tr.roleMine === 'support') {
@@ -599,6 +616,7 @@ function whyLines(tr, cited = new Set()) {
   const rt = facts.find(f => f.k === 'recaptureTrio2');
   const dt = facts.find(f => f.k === 'dumpTinyTrio2');
   const hf = facts.find(f => f.k === 'hardFinisher');
+  const rb = facts.find(f => f.k === 'reserveBigger');
   const ol = facts.find(f => f.k === 'oneLeft');
   /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
   const kb = facts.find(f => f.k === 'kickerAltBig');
@@ -608,6 +626,7 @@ function whyLines(tr, cited = new Set()) {
   if (rt) pick(rt);
   if (dt) pick(dt);
   if (hf) pick(hf);
+  if (rb) pick(rb);
   if (ol) pick(ol);
   if (co) pick(co);
   if (bn) pick(bn);
@@ -615,7 +634,7 @@ function whyLines(tr, cited = new Set()) {
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || rp || rt || dt || hf || ol || co || bn || rk || sb || tb || kb) ? 3 : 2;
+  const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;
@@ -892,6 +911,14 @@ export function explainDecision(tr) {
       && tr.altAsk.cards.some(c => (tr.runnerUp.cards || []).includes(c)));
     const alt = altSameTiles ? null : altLine(tr, cited);
     if (alt) lines.push(alt);
+    /* v100 图3："另一个选择明明是444555，为什么不出"——另一个同手数的整组
+     * 被按住时，把它的账也亮出来：手数一样，但对手快走完必须先出大的挡住，
+     * 或这手含级牌更适合留着后手收牌权。不写这条，玩家以为引擎没算过那手。 */
+    if (tr.altWholeKeep) {
+      const aw = tr.altWholeKeep;
+      const whyBit = aw.why ? `——${aw.why}` : '——它更适合留到后面抢牌权';
+      lines.push(cite(`另一个整组${aw.name}手数也一样（${aw.after} 手）${whyBit}，所以先出${name}。`, 'endgame-123', cited));
+    }
     /* fix72-B（2026-12-07，img1"还有一个选择是单牌9，为什么不出单牌9没解释"
      * / img2"不理解为什么不出K"）：备选只回答了一条，玩家心里想到的第二张
      * 单牌必须也有账——手数省没省 + 外面几张压得住，两样都给数字。 */
@@ -1003,9 +1030,9 @@ export function explainDecision(tr) {
      * 对子小牌多、这一轮不够大、留到后面抢牌权更合适。 */
     if (tr.altPairKeep) {
       const ap = tr.altPairKeep;
-      const brk = (ap.facts || []).some(f => f.k === 'keepTonghua' || f.k === 'structHit');
+      const brk = (ap.facts || []).some(f => ['keepTonghua', 'structHit', 'keepBomb', 'assetTear'].includes(f.k));
       lines.push(cite(brk
-        ? `${ap.name}能压，但它要拆手上的同花顺/顺子（终结资产），换一次小牌权不值——留着整组走更划算。`
+        ? `${ap.name}能压，但它要拆手上的同花顺/炸弹（终结资产），换一次小牌权不值——留着整组走更划算。`
         : `${ap.name}确实能压这一手，但手上对小牌多、这一轮它还不算大——压上去容易被更大的对子反压；先留着，等它够大或需要抢牌权的关键手再出更合适。`,
         'order-recapture', cited));
     }

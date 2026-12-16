@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-16",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
     "A": "事实错误：牌型名、点数比较、炸弹数、手数与规则原文不一致——容忍度为 0，发现即修。",
@@ -73,6 +73,18 @@
       "layer": "A",
       "title": "能压的炸必须算过、并亮出账",
       "rule": "跟牌时所有能压的炸弹/同花顺/天王都必须进精算池（不得被 est 粗排挤掉）；劝\"不要\"的理由只能取罚分句，不得拿加分句当\"不能出\"的理由；pass 且手里有能压的炸时，story 必须按 bombLedger 点名几门炸 + 炸了会怎样（拆什么/手数变化/对手剩几张）。"
+    },
+    {
+      "id": "P-RESERVE-BIGGER-CLOSE",
+      "layer": "A",
+      "title": "残局两手同型，先走小的留大的收官",
+      "rule": "出完这手只剩一手、两手都是现成同型整组（无从三张借对子凑的拆结构）、且大的那手不封顶时：先出小的、留大的在最后——被压了还能用大的抢回牌权；先烧大的只剩小的就接不回来。封顶同型走 P-CAPPED-REST-IS-HARD（hardFinisher +90），本原则管不封顶但\"留大更稳\"这一档（reserveBigger +45）。"
+    },
+    {
+      "id": "P-ALT-CAND-MUST-BE-SHOWN",
+      "layer": "A",
+      "title": "玩家点名的那手备选必须点名出账",
+      "rule": "劝\"不要\"时要讲\"为什么不出对K\"就别只讲对J（按点数降序挑玩家最会问的最大那门）；自由出牌有另一个同手数整组（钢板/三连对）时也要讲它为什么不出；手握炸弹时拆炸候选要能被算到并否决。回放\"我不要\"的步必须存当时AI建议快照（与出牌步同口径），否则复盘看不到当时建议。"
     }
   ],
   "cases": [
@@ -539,6 +551,114 @@
         {
           "file": "test/probe-v99.mjs",
           "item": "S11"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-01",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-RESERVE-BIGGER-CLOSE",
+      "say": "这里还是出88833保险，再用JJJ44收啊",
+      "expect": "手握 888+33+JJJ+44（10 张 2 手，两组现成三带二）：先出小的 88833、留 JJJ44 收官；不该先出 JJJ44 只留 88833。",
+      "status": "fixed",
+      "fix": "fix99 的 restIsHard 封顶判据只覆盖\"外面凑不出更大同型\"，JJJ44 外面压1门、不算硬牌，于是 endgameBig/pairFromTrio 先走大的。新增 reserveBigger：out-of-scoped 非封顶情形，若出完只剩一手、剩牌与所出**严格同型**且都是现成整组（无 structHit/pairFromTrioFollow 拆结构）、剩牌点数更大 → +45 + fact。仅对 trio2 生效、且剩牌三头 <A（A/级牌/王是控场牌，按 fix95 该主动拿牌权，不能当普通留大）（避免把 fix99 S2 的 triple 情形带偏）。story 首句讲\"留更大一手收官\"+📖《能收回来再出牌》。probe-v100 S1/S2。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S2"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-02",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-ALT-CAND-MUST-BE-SHOWN",
+      "say": "这里该解释为什么不出对K",
+      "expect": "跟对10不要时，手里对K（♣K锁在同花顺、♥K散）能压却没出：story 要点名\"对K为什么不出\"，而不是只讲对J。",
+      "status": "fixed",
+      "fix": "altPairKeep 旧版 scored.find 取第一个符合的对子（对J拆三连对），玩家问的却是最大的对K。改为按 orderOfRank 降序挑，罚分事实扩到 keepBomb/assetTear；explain 的 brk 分支同步扩到这两类，文案讲\"拆同花顺/炸弹（终结资产）换一次小牌权不值\"。probe-v100 S3。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S3"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-03",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-ALT-CAND-MUST-BE-SHOWN",
+      "say": "另一个选择明明是444555，为什么不出，我理解是5是级牌，万一顺子被炸后面还有级牌比较大可以获得牌权",
+      "expect": "自由出牌推荐顺子10-A、手里另有整组钢板4-5（同手数）时：story 要讲清\"另一个整组钢板4-5为什么不出\"（对手剩2张、必须先出大牌挡住）。",
+      "status": "fixed",
+      "fix": "新增 altWholeKeep：free 出牌且选中普通牌时，挑一个同手数、不拆结构、带 endgameRule/oppMust 的 gangban/liandui/trio2 整组候选带进 explain，渲染一句\"另一个整组X手数也一样（N手）——<原因>，所以先出Y\"，挂📖《对手剩1/2/3张的死规矩》。probe-v100 S4。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S4"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-04",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-ALT-CAND-MUST-BE-SHOWN",
+      "say": "这里我出单牌10时是因为还贡后知道对家有大王可以收-这个计算你没有给出",
+      "expect": "贡牌是规则强制明示的硬信息：对家收到的那张A/大牌确定在他手里，出小单/对被压时能靠他收——story 要给这条账，不能只说\"对家到现在没出过大王\"。",
+      "status": "fixed",
+      "fix": "game.js 的 teach/存档/重算三处统一传 tributeToPartner（对家收到的贡牌明细）；brain 解析出 partnerTributeBig（≥A 的点数），explain 的 stateLine 当它非空时讲\"贡牌明示对家手里有X，被压了能靠他收牌权\"，recapture 文案也改用对家而非\"手里有王\"。快照与重算口径一致（fix98 老坑：存档字段漏一个就是假差异）。probe-v100 S5。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S5"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-05",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-ALT-CAND-MUST-BE-SHOWN",
+      "say": "单牌不少，牌力满分不至于吧",
+      "expect": "牌力 100 分不能只是一个数字：要摊开手数/炸弹/强牌/散张的构成，让玩家能复核满分从哪来。",
+      "status": "fixed",
+      "fix": "复核 handPower 公式：满分来自 7 手 + 多炸顶上来，公式本身未发现错（审计先证伪）。按用户\"要精细算牌\"的一贯要求，把 myPower 的 hands/playableBombs/bigs/loose 传进 explain，满分档（≥95）在 goalLine 补一句\"盘一下：N手能走完、M个炸、K张强牌，小孤张只扣S张——满分是手数+炸弹顶上来的\"。probe-v100 S6。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S6"
+        }
+      ]
+    },
+    {
+      "id": "C-0100-06",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-ALT-CAND-MUST-BE-SHOWN",
+      "say": "我不要，但AI当时建议拆AAAA炸弹出AAA我认为不对啊，不要拆炸弹啊，此外复盘时对于我不要的情况也要给出当时的AI建议",
+      "expect": "①当前引擎不该建议从 AAAA 炸拆 AAA（用户明确不要拆炸弹）；②\"我不要\"的回放步必须显示当时AI建议，并能同局面重算。",
+      "status": "fixed",
+      "fix": "①复现确认当前引擎手握 AAAA+散牌时 PICK 不从炸拆 AAA（只作整炸且被 keepBomb/bigBombEarly 否掉）——是回放里的旧版建议，回放对比正好显示\"建议变了\"；probe-v100 S7 锁住行为不回退。②真 bug：advice 快照只在 playHuman 出牌步记，passHuman 的 _rec 没有 advice → 回放 pass 步只有\"你不要\"。把判定快照抽成 _captureAdvice(adv) 共享方法（fix91 同口径），passHuman 在 _pass 前抓快照（过了 last/passes 就变了），_pass 接 flags 写入 replay；recomputeAdvice 放行 pass 步，rpDiffAll 纳入 pass 步，页脚文案改为\"出牌/不要\"。probe-v100 S8/S9（实跑一局 7 个 pass 步全部有 advice 且重算一致）。",
+      "evidence": [
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S7"
+        },
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S8"
+        },
+        {
+          "file": "test/probe-v100.mjs",
+          "item": "S9"
         }
       ]
     }

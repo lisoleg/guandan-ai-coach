@@ -201,7 +201,16 @@ export function unseenBeaterCount(combo, myHand, seen, lv) {
  * @returns {{ combo:object|null, text:string, reasons:string[], window:object|null, yield:object|null, pass:boolean, altText:string }}
  */
 export function advise(ctx) {
-  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [], lastWon = null, tributeCount = 0 } = ctx;
+  const { myHand, mySeat, last, lastPlayer, partnerSeat, counts = [], totalLeft = 0, log, mem, seen = [], level: lv, passes = [], lastWon = null, tributeCount = 0, tributeToPartner = [] } = ctx;
+  /* v100 图4（用户"出单10是因为还贡后知道对家有大王可以收，这个计算没给出"）：
+   * 贡牌是规则强制明示的硬信息——对家收到的那张牌确定在他手里，记牌器只记
+   * "已出牌"看不到。取其中比较序 ≥A 的（A/级牌/王），作为"对家有确定的大牌
+   * 能收牌权"的依据；没有就不臆测。 */
+  const partnerTributeBig = (Array.isArray(tributeToPartner) ? tributeToPartner : [])
+    .map(c => (Number.isFinite(c) ? c : -1))
+    .filter(c => c >= 0 && !isWildCard(c, lv) && orderOfRank(rankOf(c), lv) >= orderOfRank(14, lv))
+    .map(c => RANK_NAME[rankOf(c)] ?? (isJoker(c) ? '王' : ''))
+    .filter(Boolean);
   const isFree = !last || lastPlayer === mySeat;
   /* fix93（2026-12-14）：牌桌上"我是当前最大"时，调用方会把 last 置 null（领出），
    * 于是引擎看不到"我这轮是靠什么拿到的牌权"。技巧页《炸完不送小单——白炸》
@@ -881,18 +890,28 @@ export function advise(ctx) {
              * 回去收官；反过来先烧大的、只剩小7，被炸一下再也接不回来。
              * 旧口径只认炸弹/同花顺/王级牌，把"封顶三张/对子/单张"当普通牌，
              * 于是 trio2 靠 endgameBig/pairFromTrio 压过了留 KKK 的三张 7。 */
-            if (p.t === 'single' || p.t === 'pair' || p.t === 'triple') {
+            /* v100 图1：三带二也要算封顶硬牌——"出88833保险，再用JJJ44收"：
+             * 剩 JJJ44（更大的三带二）封顶时，先走小的 88833、留 JJJ44 收官。
+             * fix99 只放行 single/pair/triple，trio2 不在列 → 两个三带二都是
+             * after=1 时，JJJ44 靠 endgameBig/pairFromTrio 先走、只剩 88833
+             * 接不回来。三带二能否被压只看三头，故按 trio 点数做同点守卫。 */
+            const capKind = p.t === 'trio2' ? 'trio2' : p.t;
+            if (capKind === 'single' || capKind === 'pair' || capKind === 'triple' || capKind === 'trio2') {
               const gs = arrangeHand(rest, lv).groups;
-              if (gs.length === 1 && gs[0].kind === p.t && gs[0].cards.length === rest.length) {
-                if (unseenBeaterCount({ t: gs[0].kind, cards: gs[0].cards }, myHand, seen, lv) === 0) {
+              if (gs.length === 1 && gs[0].kind === capKind && gs[0].cards.length === rest.length) {
+                const beaterProbe = capKind === 'trio2'
+                  ? { t: 'trio2', trio: p.trio ?? 0, cards: gs[0].cards }
+                  : { t: gs[0].kind, cards: gs[0].cards };
+                if (unseenBeaterCount(beaterProbe, myHand, seen, lv) === 0) {
                   /* 同点同型也要外面凑不出——对手用"和剩下这手同点"的三张/对子压我的
                    * 第一手时，我的同点牌压不回去（canBeat 要比它大）。单张不用管：
-                   * 平点单张本来就不算压。 */
-                  if (gs[0].kind === 'single') return true;
-                  const c0 = gs[0].cards.find(c => !isJoker(c));
-                  if (c0 !== undefined) {
-                    const r0 = rankOf(c0);
-                    const need = gs[0].kind === 'triple' ? 3 : 2;
+                   * 平点单张本来就不算压。三带二看三张（need=3），跟带牌对子无关。 */
+                  if (capKind === 'single') return true;
+                  const r0 = capKind === 'trio2'
+                    ? (gs[0].trio ?? (gs[0].cards.find(c => !isJoker(c)) ? rankOf(gs[0].cards.find(c => !isJoker(c))) : 0))
+                    : rankOf(gs[0].cards.find(c => !isJoker(c)) ?? 0);
+                  if (r0) {
+                    const need = (capKind === 'triple' || capKind === 'trio2') ? 3 : 2;
                     const mineN = myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0).length;
                     const seenN = seen.reduce((n, cnt, c) => n + (cnt && !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0 ? 1 : 0), 0);
                     if (8 - mineN - seenN < need) return true;
@@ -2542,6 +2561,37 @@ export function advise(ctx) {
         why.push('这手先走：就算被压，剩下的硬牌也能抢回牌权收官——压不住的牌留最后最稳');
         facts.push({ k: 'hardFinisher' });
       }
+      /* v100 图1（用户"这里还是出88833保险，再用JJJ44收啊"）：残局两手同型、
+       * 都不封顶时，先出小的、把大的留作最后一手收官——被压了还有更大的一手
+       * 能抢回牌权；反过来先烧大的、只剩小的，被压就再也接不回来。
+       * fix99 的 hardFinisher 只管"剩下的是封顶硬牌"，这里补"剩下的同型但更大"
+       * 这一档，避免两个三带二/三张/对子被 endgameBig 带偏先走大的。 */
+      if (!restIsHard && p.t === 'trio2') {
+        const restG = arrangeHand(rest, lv).groups;
+        /* v100 收紧：只奖励"两手都是现成整组、谁都没拆结构"的先小后大——
+         * 从三张里借对子凑的三带二（777 带 KK 借 KKK 的对）不算：那手已经在
+         * 拆结构，留大的那手没意义（probe-v99 S2 靠这条守住 A 未断的旧行为）。 */
+        const clean = !(facts || []).some(f =>
+          ['structHit', 'pairFromTrioFollow', 'pairBreakRisky', 'softSplit', 'trio2BreaksBomb'].includes(f.k));
+        const sameShape = clean && restG.length === 1 && restG[0].cards.length === rest.length
+          && restG[0].kind === p.t;
+        if (sameShape) {
+          const ordRest = restG[0].kind === 'trio2'
+            ? orderOfRank(restG[0].trio ?? rankOf(restG[0].cards.find(c => !isJoker(c)) ?? 0), lv)
+            : orderOfRank(rankOf(restG[0].cards.find(c => !isJoker(c)) ?? 0), lv);
+          const ordPlay = p.t === 'trio2'
+            ? orderOfRank(p.trio ?? 0, lv)
+            : orderOfRank(rankOf(p.cards.find(c => !isJoker(c)) ?? 0), lv);
+          /* A/级牌/王是控场牌——按 fix95/技巧页该在关键手主动拿牌权，不是单纯
+           * "留最后收官"的普通大牌（v95 S2：三个A锁死，出它才拿牌权）。这里只
+           * 让比 A 小的三头吃"留大收官"，避免把控场牌也按普通次序留着。 */
+          if (ordRest > ordPlay && ordRest < orderOfRank(14, lv)) {
+            add('misc', 45);
+            why.push('这手先走小的：留更大的一手在最后——被压了还能用它抢回牌权收官，先把大的烧了只剩小的就接不回来');
+            facts.push({ k: 'reserveBigger', restOrd: ordRest, playOrd: ordPlay });
+          }
+        }
+      }
       /* 残局决胜（v0.16 修）：同样"出完剩一手"，优先一次多走几张——
        * 用户实例：手里 222+7（打8），旧版被"清散张"加分带偏去先出单张 7；
        * 先出成把的赢回一次牌权就能领着最后一张直接上岸，先出单张则多半交出牌权。 */
@@ -3167,6 +3217,20 @@ export function advise(ctx) {
   } : null;
   const narrate = (o) => {
     const near = liveOppNear();
+    /* v100 图3（用户"另一个选择明明是444555，为什么不出"）：自由出牌时另一个
+     * 整组（钢板/三连对/三带二）和选中手数一样却被按住，story 只讲"拆它不行"、
+     * 不讲"整组出为什么不行"，玩家以为引擎没算过。挑一个同手数、不拆结构、
+     * 被残局/控张规则压住（endgameRule/oppMust）的整组候选带过去出账。 */
+    const altWholeKeep = (o.combo && isFree && TIER(o.combo) === 0) ? (() => {
+      const self = scored.find(q => q.p === o.combo);
+      const selfAfter = self ? self.after : undefined;
+      const w = scored.find(x => x.p !== o.combo && !x.brk
+        && ['gangban', 'liandui', 'trio2'].includes(x.p.t)
+        && Number.isFinite(selfAfter) && x.after === selfAfter
+        && (x.facts || []).some(f => ['endgameRule', 'oppMust', 'bombStopBig'].includes(f.k)));
+      return w ? { name: comboText(w.p, lv), after: w.after,
+        why: (w.facts || []).find(f => ['endgameRule', 'oppMust', 'bombStopBig'].includes(f.k)).why || '' } : null;
+    })() : null;
     /* fix60-C（img4）：跟对子/三张时，手上有一个"能压却没推荐"的对子候选，
      * 把这条路线讲出来——用户要看 AI 算过对Q、并说明为什么留着后面抢牌权。
      * 只挑被 keep=false 或被压低分、且不拆硬牌（同花顺/炸弹）的普通对子。 */
@@ -3176,13 +3240,17 @@ export function advise(ctx) {
       const wantT = last.t;
       /* 优先找"能压却因拆结构/守不住被否"的对子——即使它占着同花顺的牌，
        * 也要把"为什么不出"讲出来（img4 用户就是要听对Q为什么留着）。 */
-      altPairKeep = scored.find(x => x.p.t === wantT && TIER(x.p) === 0
+      /* v100 图2（用户"该解释为什么不出对K"）：旧版 scored.find 取第一个符合的，
+       * 结果讲的是"对J拆三连对"，而玩家真正要问的是"最大的对K为什么不出"。
+       * 两手同型都压得住时，玩家点名的必然是最大的那门——按点数降序挑，
+       * 让理由落在对K上（对K拆同花顺/炸弹的账最贵，也最该交代）。 */
+      const pairCands = scored.filter(x => x.p.t === wantT && TIER(x.p) === 0
         && !x.p.cards.some(c => isWildCard(c, lv) || isJoker(c))
-        && orderOfRank(x.p.rank ?? 0, lv) > orderOfRank(last.rank ?? 0, lv)
-        && (x.facts || []).some(f => ['keepTonghua', 'structHit', 'cantHoldPair', 'up', 'softSplit'].includes(f.k)))
-        || scored.find(x => x.p.t === wantT && TIER(x.p) === 0
-          && !x.p.cards.some(c => isWildCard(c, lv) || isJoker(c))
-          && orderOfRank(x.p.rank ?? 0, lv) > orderOfRank(last.rank ?? 0, lv));
+        && orderOfRank(x.p.rank ?? 0, lv) > orderOfRank(last.rank ?? 0, lv))
+        .sort((a, b) => orderOfRank(b.p.rank ?? 0, lv) - orderOfRank(a.p.rank ?? 0, lv));
+      altPairKeep = pairCands.find(x => (x.facts || []).some(f =>
+        ['keepTonghua', 'structHit', 'cantHoldPair', 'up', 'softSplit', 'keepBomb', 'assetTear'].includes(f.k)))
+        || pairCands[0] || null;
     }
     /* fix45-B（2026-11-25，用户"没解释为什么没出单牌5，单5有打有收-大王"）：
      * 领出非单张、而手里有一个"大王兜底的小单张"候选时，把这个备选讲出来
@@ -3325,6 +3393,11 @@ export function advise(ctx) {
       lv, mode: o.combo ? 'play' : 'pass', free: isFree,
       myLeft: myHand.length, handsBefore: before, handsAfter: o.after ?? 0,
       roleMine: roles ? roles.mine : null, power: myPower ? myPower.score : null,
+      /* v100 图5："单牌不少，牌力满分不至于吧"——把满分档的构成账带过去：
+       * 手数/炸/强牌/散张，让"100 分"能被复核，不是一个拍脑袋的数字。 */
+      powerParts: myPower ? { hands: myPower.hands, bombs: myPower.playableBombs,
+        bigs: myPower.bigs, singles: myPower.singles, loose: myPower.loose,
+        caps: myPower.caps } : null,
       opps: [1, 2, 3].map(s2 => ({ seat: s2, left: counts[s2] ?? 27 })),
       partnerLeft: partner ? partner.left : 0,
       chosen: o.combo || null, runnerUp: o.runnerUp || null, runnerUpWhy: o.runnerUpWhy || '',
@@ -3401,6 +3474,8 @@ export function advise(ctx) {
         ? { name: comboText(altPairKeep.p, lv), rank: rankOf(altPairKeep.p.cards[0]),
             facts: (altPairKeep.facts || []).map(f => ({ ...f })) }
         : null,
+      /* v100 图3：另一个同手数整组为什么不出（如 444555 钢板 vs 顺子10-A） */
+      altWholeKeep: altWholeKeep,
       /* fix73：账本行不再依赖各分支自己传（早开局/让牌等分支漏传就整行消失，
        * probe-v68 C1 就是这么丢的）——这里统一从 scored 里按选中牌面反查。 */
       ledger: o.ledger || (() => {
@@ -3425,6 +3500,7 @@ export function advise(ctx) {
       quasiBombs: bombsQuasi,
       quasiDraft: bombsDraft, quasiDraftRanks: bombsDraftRanks,   // fix70：配被占的准炸坯子
       deadText, bombsLeft, bombLedger: myBombs, jokersOut, levelOut, acesOut, guessText, partnerBigOut,
+      partnerTributeBig,   // v100：贡牌明示，对家手里确定有的大牌（"被压了他能收"的账）
       /* fix53：外面的王出完而我手里还有王时，①行要点明"手里这张是最后一张" */
       mineJokers: myHand.filter(isJoker).length,
       headline: o.headline || '', passHeadline: o.passHeadline || '', passNext: o.passNext,

@@ -543,7 +543,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
       <button class="speed" id="rpSpeed" onclick="rpCycleSpeed()">1×</button>
       <button class="speed" id="rpDiff" onclick="rpDiffAll()" title="把本局我出的每一手都拿最新引擎重算，看建议变了没有">🆚 全步对比</button>
     </div>
-    <div id="rpFoot">红字 = 你这步有问题，绿字 = 这步合理；轮到你出牌的步会列出「当时建议 + 最新引擎重算」，可以直接看 AI 有没有变</div>
+    <div id="rpFoot">红字 = 你这步有问题，绿字 = 这步合理；轮到你的步（出牌/不要）会列出「当时建议 + 最新引擎重算」，可以直接看 AI 有没有变</div>
   </div>
 </div>
 
@@ -1884,7 +1884,8 @@ window.rpDiffAll = () => {
   const idxs = [];
   for (let i = 0; i < rp.tl.length; i++) {
     const s = rp.tl[i];
-    if (s.seat === 0 && s.kind === 'play' && s.advice?.snap) idxs.push(i);
+    /* v100：pass 步也纳入全步对比——玩家"不要"的步同样有当时建议可重算。 */
+    if (s.seat === 0 && (s.kind === 'play' || s.kind === 'pass') && s.advice?.snap) idxs.push(i);
   }
   if (!idxs.length) { setTip('这局没有可对比的步（旧存档缺判定快照）'); return; }
   let same = 0, diff = 0, err = 0; const diffs = [];
