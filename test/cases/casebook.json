@@ -85,6 +85,12 @@
       "layer": "A",
       "title": "玩家点名的那手备选必须点名出账",
       "rule": "劝\"不要\"时要讲\"为什么不出对K\"就别只讲对J（按点数降序挑玩家最会问的最大那门）；自由出牌有另一个同手数整组（钢板/三连对）时也要讲它为什么不出；手握炸弹时拆炸候选要能被算到并否决。回放\"我不要\"的步必须存当时AI建议快照（与出牌步同口径），否则复盘看不到当时建议。"
+    },
+    {
+      "id": "P-NEVER-BOMB-PARTNER-ORDINARY",
+      "layer": "A",
+      "title": "对家出普通牌不许用炸/同花顺压（除非自己出完即赢）",
+      "rule": "对家正在出牌时，用炸弹/同花顺/天王压他的普通牌既抢自己人节奏又白耗终结资产——对家越接近走完（≤2张）越要喂不能抢；唯一例外=自己出完这手就走完。旧版压对家炸弹罚分 -80/-10 压不住炸候选的手数+整组加分，且对家快走完只罚 -10 符号反了。"
     }
   ],
   "cases": [
@@ -659,6 +665,46 @@
         {
           "file": "test/probe-v100.mjs",
           "item": "S9"
+        }
+      ]
+    },
+    {
+      "id": "C-0101-01",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-NEVER-BOMB-PARTNER-ORDINARY",
+      "say": "（随机审计发现）对家出三个7、对手3张，AI 却拿4张8炸去压对家——炸到手数-1+整组+natural 合计 +75，把 -80 的\"别压对家\"罚分顶成全场最高分",
+      "expect": "对家出普通牌时不该用炸弹压他（宁可过/出普通牌跟），炸候选必须被剪枝 keep=false 并挂 bombOverPartner 账。",
+      "status": "fixed",
+      "fix": "压对家分支 TIER(p)>0：原 add(-80) 压不住 → 改为 add(bombOverPartner, partner.aboutToWin ? -400 : -260) + keep=false（winsNow 单独 -30 走\"出完即赢\"例外）；explain 补 sent 文案 + TIP_REF→dont-block-partner；audit-behavior-v90 加 ②b 常驻硬约束；probe-v101 S1/S3/S4/S6。",
+      "evidence": [
+        {
+          "file": "test/probe-v101.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v101.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/probe-v101.mjs",
+          "item": "S6"
+        }
+      ]
+    },
+    {
+      "id": "C-0101-02",
+      "date": "2026-12-16",
+      "layer": "A",
+      "principle": "P-NEVER-BOMB-PARTNER-ORDINARY",
+      "say": "（随机审计发现）对家只剩2张快走完时，旧版 `partner.aboutToWin ? -10 : -80` 把重罚写成轻罚（符号反了）——越该让对家走，越敢炸他",
+      "expect": "对家剩 ≤2 张时绝不能炸他的牌，应喂他走完；炸候选挂 urgent=1 的 bombOverPartner 并剪掉。",
+      "status": "fixed",
+      "fix": "aboutToWin 分支改 -400（并改 explain 文案\"对家只剩 N 张马上走完——拿炸压他的牌等于抢走他这手牌权\"）；probe-v101 S2 锁 urgent=1 + 文案。",
+      "evidence": [
+        {
+          "file": "test/probe-v101.mjs",
+          "item": "S2"
         }
       ]
     }

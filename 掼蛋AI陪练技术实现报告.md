@@ -1633,6 +1633,36 @@ Chrome headless + `python -m http.server` 实测：`?autostart=1&auto=1&replay=0
 
 **边界补记**：`reserveBigger` 只让"比 A 小的三头"吃"留大收官"——A/级牌/王是控场牌，按 fix95/技巧页该在关键手主动拿牌权，不能当普通大牌留着（probe-v95 S2 三个A锁死的场景靠这条守住）。
 
+## 十之三十三、fix101 变更清单（2026-12-16 随机审计：不许拿炸/同花顺压对家的普通牌）
+
+本轮不是截图反馈，是 4000 局随机白盒审计 + 常驻行为审计各自捞出的同一类 A 层违规：对家出三个7/单A/对子这类**普通牌**，我手里有四张炸就压上去。
+
+### 1. 根因：软罚被"手数+整组"顶穿，且对家快走完时罚分反向
+
+压对家分支原本只有一句软罚 `add('misc', partner.aboutToWin ? -10 : -80)`。随机审计抓到的典型场景：对家剩 2 张、出三个7，我 8888 炸 + KKK + 一堆散牌，炸候选的"手数-1 + 整组 + natural 花色"合计约 +75，把 -80 顶成全场最高分；更糟的是 `aboutToWin` 时罚分从 -80 **降到** -10——对家越接近走完，越敢炸他，符号完全反了。技巧页《慎接对家牌，不挡自家路》只认可一个例外：自己出完这手就走完。
+
+### 2. 修复：资产级成本走剪枝，不走软罚
+
+`lastPlayer === partnerSeat` 且 `TIER(p) > 0`（炸弹/同花顺/天王）单独成支：
+
+- **例外**：`winsNow`（出完这手就走完）保留 `add('misc', -30)` 与原文案——这是技巧页认可的唯一情形。
+- **其余**：`add('bombOverPartner', partnerHard ? -420 : (partner.aboutToWin ? -400 : -260))`，并 `keep = false` 直接把炸候选剪出候选池。对家出的是硬牌（他的炸/大牌/路线）罚最重 -420；对家快走完 -400；普通情形 -260。延续 fix91 的纪律：资产级成本一律剪枝，不用软罚去跟"手数/整组"加分对冲。
+- 普通跟牌（`TIER(p) === 0`）仍走原来的"是否硬牌 / 我是主攻能否接回"逻辑，不受影响。
+
+解释层 `sent()` 加 `bombOverPartner` 两档文案（`urgent=1` 讲"对家只剩 N 张、马上走完——拿炸压他等于抢走他这手牌权"），`TIP_REF` 指向 `dont-block-partner`。
+
+### 3. 防回退：三道锁
+
+- `probe-v101` 6/0：对家普通牌 + 我持炸，断言选中项不是炸/同花顺、炸候选 `keep=false` 且挂 `bombOverPartner`；对家剩 2 张断言 `urgent=1` 与抢牌权文案；`winsNow` 例外仍可炸；对手领出时正常炸（不误伤）；源码锁罚分值。
+- 差分自证：`git checkout` 回旧版 brain/explain 后 probe-v101 立刻红，恢复后绿——探针确实锁的是本次行为，不是空转。
+- `audit-behavior-v90` 加常驻硬约束 ②b：「对家出普通牌时不许用炸/同花顺/天王压他（除非出完即赢）」，每次闸门都扫；`test-certificate` 的 KNOWN 账本类别补 `bombOverPartner`。
+
+牌例账本入 `C-0101-01/02` + 原则 `P-NEVER-BOMB-PARTNER-ORDINARY`，累计 32 例 / 14 原则。
+
+### 4. 验证
+
+`probe-v101` **6/0**；`gate --full` **112 关全绿**（86 探针 + 强度 80 局），无 ❌；`test-explain`/`test-tip-refs`/`test-certificate`/`casebook`/`audit-behavior-v90` 全绿。稳定性 `diag-feng-progress.mjs 120` **120/120、seat0 零出牌 0、卡死/异常 0、用时 1607s**（与 gate 严格串行不并发）。全部改动文件 LF 0 CRLF。
+
 ## 十一、附录：关键命令
 
 ```bash

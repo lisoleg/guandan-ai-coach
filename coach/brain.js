@@ -1837,10 +1837,30 @@ export function advise(ctx) {
     if (!isFree) {
       if (lastPlayer === partnerSeat) {
         // ── 压对家的牌：先看这手是不是"他的硬牌"（炸弹/大牌/他的路线）──
-        if (isPartnerHardPlay(last, lv)) {
+        if (TIER(p) > 0) {
+          /* fix101（2026-12-16，随机审计 + 行为审计：压对家分支炸弹罚分 -80 压不住
+           * "手数/整组"加分，AI 会拿 4 张炸去压对家的三个7/单A；对家只剩 ≤2 张时
+           * 旧版还只罚 -10——符号反了：对家越接近走完越不能抢他牌权）。技巧页
+           * 《慎接对家牌，不挡自家路》只留一个例外：自己出完这手就赢（winsNow）。
+           * 用炸/同花顺/天王压对家的牌（不管他的牌硬不硬）都是白耗终结资产——直接剪掉。 */
+          if (winsNow) {
+            add('misc', -30);
+            why.push('出完这手你就走完了——用炸收掉直接上岸，值');
+          } else {
+            const partnerHard = isPartnerHardPlay(last, lv);
+            add('bombOverPartner', partnerHard ? -420 : (partner.aboutToWin ? -400 : -260));
+            keep = false;
+            why.push(partnerHard
+              ? `${whyNotBeatPartner(last, lv)}——拿${p.t === 'tonghua' ? '同花顺' : '炸'}压上去更是白耗终结资产，这手放给对家`
+              : partner.aboutToWin
+                ? `搭档只剩 ${partner.left} 张、马上就走完了——用${p.t === 'tonghua' ? '同花顺' : '炸'}压他的牌等于抢走他这手牌权，绝不能这么打`
+                : `搭档在出牌——用${p.t === 'tonghua' ? '同花顺' : '炸'}压他既抢他的节奏，又白耗一个终结资产，这手让他走，宁可先过`);
+            facts.push({ k: 'bombOverPartner', partnerLeft: partner.left ?? 99, urgent: partner.aboutToWin ? 1 : 0 });
+          }
+        } else if (isPartnerHardPlay(last, lv)) {
           add('beatPartnerHard', -240);
           why.push(whyNotBeatPartner(last, lv));
-        } else if (TIER(p) === 0) {
+        } else {
           const back = canGetBack(myHand, p, lv);
           const y = shouldYield({
             myHand, myPlay: { cards: p.cards, breaks: brk }, partner, mem,
@@ -1852,9 +1872,6 @@ export function advise(ctx) {
           else add('misc', (brk || !back) ? -60 : -25);
           if (y.yield) why.push(y.text);
           else if (roles.mine === 'lead' && back) why.push('你是主攻、压完还能接回来：这手接过去，节奏就归你');
-        } else {
-          add('misc', partner.aboutToWin ? -10 : -80);
-          why.push('搭档在出牌，用炸弹压他是抢他的节奏');
         }
       } else {
         // 压对手

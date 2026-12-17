@@ -116,6 +116,7 @@ run('对局存档与对比（fix98）', 'probe-archive.mjs');
  * pass 路径不交代炸账（"我有两个炸弹，应该考虑拿炸弹换牌权"）。 */
 run('两张新截图（fix99）', 'probe-v99.mjs');
 run('六张截图/回放反馈（fix100）', 'probe-v100.mjs');
+run('压对家：不拿炸/同花顺压对家普通牌（fix101）', 'probe-v101.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

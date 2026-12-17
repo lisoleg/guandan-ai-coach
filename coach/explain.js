@@ -135,6 +135,7 @@ export const TIP_REF = {
   doubleTributeLead: 'double-tribute-single',
   doubleTributeNoJoker: 'double-tribute-single',
   yieldPartner: 'dont-block-partner',
+  bombOverPartner: 'dont-block-partner',   // fix101：炸/同花顺压对家普通牌＝白耗资产+抢节奏（对家快走完更不行）
   teamDouble: 'role-lead-or-support',  // 硬牌收官帮对家拿二游＝定角色打主攻
   guard: 'block-lower-seat',           // 牌权的意义＝下一手谁先动
   /* fix93：炸完领小单＝把炸弹换来的牌权原样还回去（技巧页《炸完不送小单——白炸》） */
@@ -420,6 +421,10 @@ function sent(f, tr) {
       return '双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去，改出小单张递牌';
     case 'yieldPartner':
       return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
+    case 'bombOverPartner':
+      return f && f.urgent
+        ? `对家只剩 ${f.partnerLeft} 张、马上走完——拿炸压他的牌等于抢走他这手牌权，绝不能这么打`
+        : '对家正在出牌——拿炸弹/同花顺压他既抢节奏又白耗终结资产，这手让他走';
     case 'oneLeft':
       return '打完这手只剩最后一把，离上游就差一次牌权';
     case 'hardFinisher':

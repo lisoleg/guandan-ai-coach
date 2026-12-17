@@ -23,7 +23,7 @@ const KNOWN = new Set([
   'probe', 'beatPartnerHard', 'tinyPair', 'tinyPairTear', 'saturnSplit',
   'hardChainLead', 'bigLead', 'keepLevelBomb',
   'bigBombEarly', 'emptyBombEnd', 'onlyFollow', 'misc', 'bombWinNext',
-  'paybackBigPair', 'handsBlowup',
+  'paybackBigPair', 'handsBlowup', 'bombOverPartner',
 ]);
 const rnd = (n) => Math.floor(Math.random() * n);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
