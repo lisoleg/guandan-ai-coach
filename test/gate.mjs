@@ -117,6 +117,7 @@ run('对局存档与对比（fix98）', 'probe-archive.mjs');
 run('两张新截图（fix99）', 'probe-v99.mjs');
 run('六张截图/回放反馈（fix100）', 'probe-v100.mjs');
 run('压对家：不拿炸/同花顺压对家普通牌（fix101）', 'probe-v101.mjs');
+run('技巧落地审计：枪不打四/逢五必管/读牌避实击虚/技巧页覆盖（fix102）', 'probe-v102.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {
