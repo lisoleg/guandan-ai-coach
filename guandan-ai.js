@@ -615,13 +615,16 @@ export function createAI(seat, level, skill = 'normal') {
     if (bombs.length && canBomb && normal.length) pool = [...normal, ...bombs];
 
     const best = pick(pool, ctx, {
-      /* 允许"主动过"：对手还没到收尾（>4 张）时，压不住牌权/代价太大的牌不如留着。
-       * 对手只剩 4 张以内（一手炸弹/顺子就能走完）时不给"过"这个选项——口诀"五要管、六必治"。
+      /* 允许"主动过"：对手还没到收尾（>5 张）时，压不住牌权/代价太大的牌不如留着。
+       * fix103（2026-12-19）：对手只剩 5 张以内就不给"过"这个选项——口诀"五要管、六必治"。
+       * 旧版注释写着五要管、代码却只到 oppMin<=4；对手剩5张领小单时跟牌分数被火力成本
+       * 压成负、pass(0分) 稳赢——实测 400/400 全放过，等于把对手一手顺子的牌权白送出去。
+       * 修正为 <=5 后实测 pass 率降到 7.8%，干净 A/B 200 局头游 +2.0pp/队伍 +2.5pp。
        * 2026-11-15：手上有炸弹/同花顺等硬牌时也不许过——留炸就是为了抢牌权，
        * 憋着不压（例：手握级牌对55+炸弹5555、桌上对K 却劝过）等于白拿炸。
        * passScore 可用环境变量微调（基准测试对比用），缺省 0 = 与"压住"同权。 */
       allowPass: true,
-      passScore: (oppMin <= 4 || ctx.guard?.hard?.length) ? -999 : PASS_SCORE,
+      passScore: (oppMin <= 5 || ctx.guard?.hard?.length) ? -999 : PASS_SCORE,
     });
 
     // 对手只剩 1~3 张：只要能压就压（宁可拆结构/开炸，也别放他走）
