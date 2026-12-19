@@ -103,6 +103,12 @@
       "layer": "A",
       "title": "实战 AI 对手剩5张领牌必须跟（逢五必管），注释与实现口径必须一致",
       "rule": "技巧页口诀\"五要管、六必治、枪不打四\"。实战 AI 的 passScore 门槛必须覆盖 oppMin<=5；注释写\"五要管\"而代码只到 <=4 属于A层失配——对手剩5张领小牌时跟牌分数被火力成本压成负、pass(0分)稳赢，等于把对手一手顺子的牌权白送。修后需行为探针锁 pass 率，并用干净 A/B（被测=修后、对手=修前）证明头游率/平均名次/队伍胜率不回退。"
+    },
+    {
+      "id": "P-BLOCKED-REDLINE",
+      "layer": "A",
+      "title": "硬牌红线的 blocked 标记必须真正返回；炸类候选门槛要与五要管/六必治对齐",
+      "rule": "scorePlay 必须返回 blocked，否则 pick 的 `!x.blocked` 恒真、红线是死代码——passScore=-999（禁过）时拆炸的 -893 反超 pass(-999)，AI 宁可把 8888 拆成三个 8。另：canBomb 不能只放 4 张小炸进池（oppMin<=5），五要管/六必治下同花顺/大炸被挡在外面时 passScore 的强制跟牌被架空，实测 0% 压、100% pass；但 passScore 门槛强跟到 6 张反而耗大牌掉分（A/B 头游 -0.5~-3.0pp），应停在 <=5，六必治靠炸可入池 + OPP_TABLE[6] 落地。"
     }
   ],
   "cases": [
@@ -760,6 +766,49 @@
         },
         {
           "file": "test/ab-fix103.mjs"
+        }
+      ]
+    },
+    {
+      "id": "C-0104-01",
+      "date": "2026-12-19",
+      "layer": "A",
+      "principle": "P-BLOCKED-REDLINE",
+      "say": "（按 fix103 线索再查同类 passScore 问题）guandan-ai.js 的 scorePlay 只 `return { s, why }` 漏带 blocked —— pick() 的 `filter(x => !x.blocked)` 恒真，硬牌红线整段是死代码。对手剩 7 张领三张、我手里 8888 + 散牌只能拆炸压时：guard.hard 触发 passScore=-999，拆炸 -893 > pass -999，AI 把 8888 拆成三个 8。",
+      "expect": "禁过时若唯一能压的办法是拆炸弹，必须宁可过也不拆炸（硬牌红线按设计生效）。",
+      "status": "fixed",
+      "fix": "scorePlay 返回 `{ s, why, blocked }`。实测 oppMin=7 同场景 拆炸 200/200 → 0/200（全部 pass）；oppMin=6 时炸可入池，直接出 4 张炸而非拆炸。",
+      "evidence": [
+        {
+          "file": "test/probe-v104.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v104.mjs",
+          "item": "S4"
+        }
+      ]
+    },
+    {
+      "id": "C-0104-02",
+      "date": "2026-12-19",
+      "layer": "A",
+      "principle": "P-BLOCKED-REDLINE",
+      "say": "（同上）对手剩 5 张领顺子 34567，我手里只有同花顺 45678 + 散牌能压：实战 AI 100% pass，教练引擎同场景 100% 同花顺→8。根因：canBomb 只放开 `4张炸 && oppMin<=5`，同花顺/大炸在 oppMin=5/6 被挡在候选池外，passScore=-999 的强制跟牌被架空。",
+      "expect": "五要管（≤5）/六必治（≤6）时炸类（含同花顺/5+张炸）应能进候选池，有得压就压；但不强跟 6 张的普通小牌。",
+      "status": "fixed",
+      "fix": "canBomb 改为 `bombs.length && (counter || oppMin <= 6 || ctx.hand.length <= 6)`。同场景压率 0% → 100%（对手剩5张/6张均 100%，与教练一致）。passScore 保持 <=5：拆项 A/B 200 局试过对到 <=6，头游 -0.5~-3.0pp、队伍 -1.0~-2.5pp（强跟六张小牌耗大牌），回退 <=5。干净 A/B（最终版 vs fix103，各 200 局）：头游 23.5%→26.0%(+2.5pp)、名次 2.670→2.540(-0.130)、队伍 49.5%→50.5%(+1.0pp)；同批变体波动约 ±2pp，属噪声内改善。",
+      "evidence": [
+        {
+          "file": "test/probe-v104.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v104.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/ab-fix104.mjs"
         }
       ]
     }

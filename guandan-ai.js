@@ -509,7 +509,11 @@ export function createAI(seat, level, skill = 'normal') {
     // ⑧ 难度：easy 会犯傻，normal 轻微抖动，hard/master 不抖
     if (skill === 'easy') s += (Math.random() - 0.5) * 70;
     else if (skill === 'normal') s += (Math.random() - 0.5) * 14;
-    return { s, why };
+    /* fix104：旧的 `return { s, why }` 漏带 blocked —— pick() 里 `!x.blocked` 永远是 true，
+     * "硬牌红线：blocked 候选默认不进池、全被挡才 relax" 整段是死代码，只剩 -900 数值罚。
+     * 一旦 passScore=-999（禁止过牌），拆炸弹得到的 -893 > pass(-999)，AI 宁可把 4 张炸
+     * 拆成三张也不肯过。这里把标记真正返回，让红线按设计生效。 */
+    return { s, why, blocked };
   }
 
   function ctxOf(ctx) {
@@ -607,10 +611,14 @@ export function createAI(seat, level, skill = 'normal') {
     // v0.16 放宽两处（用户反馈"老是舍不得用炸弹"）：
     //   ① 反制——桌上本来就是炸弹/同花顺，炸回去收一大把是正当用法；
     //   ② 小炸及时用——4 张炸 + 对手剩 ≤5 张（口诀"小炸及时用，大炸留收官"）。
+    // fix104：口诀"四不炸，五要管，六必治"——对手剩 ≤6 张时任何炸（含同花顺/5+张炸）
+    // 都该有资格进候选池（教练引擎 brain.js 同口径：实测 oppMin≤6 会用同花顺/炸压）。
     const bombs = plays.filter(p => TIER(p) > 0);
     const counter = !!(ctx.last && TIER(ctx.last) > 0);
-    const smallBombFree = bombs.some(p => p.t === 'bomb' && p.len === 4 && oppMin <= 5);
-    const canBomb = bombs.length && (counter || oppMin <= 3 || smallBombFree || ctx.hand.length <= 6);
+    /* fix104：旧版只有小炸口径 `t==='bomb' && len===4 && oppMin<=5` 能进池，导致对手
+     * 剩5张领顺子、只有同花顺能压时 100% pass（实测 200/200，教练同场景 100% 同花顺→8）。
+     * 现在 ≤6 张一律放开炸候选；是否真开炸交给打分（passScore 仍保持五要管的 <=5）。 */
+    const canBomb = bombs.length && (counter || oppMin <= 6 || ctx.hand.length <= 6);
     let pool = normal.length ? normal : (canBomb ? bombs : []);
     if (bombs.length && canBomb && normal.length) pool = [...normal, ...bombs];
 
@@ -620,8 +628,12 @@ export function createAI(seat, level, skill = 'normal') {
        * 旧版注释写着五要管、代码却只到 oppMin<=4；对手剩5张领小单时跟牌分数被火力成本
        * 压成负、pass(0分) 稳赢——实测 400/400 全放过，等于把对手一手顺子的牌权白送出去。
        * 修正为 <=5 后实测 pass 率降到 7.8%，干净 A/B 200 局头游 +2.0pp/队伍 +2.5pp。
+       * fix104（2026-12-19）：曾试过同 passScore 门槛对到 <=6（六必治），但拆项 A/B 200 局
+       * 头游 -0.5~-3.0pp、队伍 -1.0~-2.5pp——强跟六张小牌反而耗大牌，保持 <=5；
+       * 六必治由 canBomb 放开炸候选（<=6）+ OPP_TABLE[6] 领出三张来落地。
        * 2026-11-15：手上有炸弹/同花顺等硬牌时也不许过——留炸就是为了抢牌权，
        * 憋着不压（例：手握级牌对55+炸弹5555、桌上对K 却劝过）等于白拿炸。
+       * （fix104 起 blocked 红线真正生效：若"压"只能是拆自己的炸，宁可过也不拆。）
        * passScore 可用环境变量微调（基准测试对比用），缺省 0 = 与"压住"同权。 */
       allowPass: true,
       passScore: (oppMin <= 5 || ctx.guard?.hard?.length) ? -999 : PASS_SCORE,
