@@ -1004,6 +1004,18 @@ export function advise(ctx) {
       : brokeWhat(myHand, p.cards, lv);
     const st = structuralHit(myHand, p.cards, lv, guard);   // 与一键理牌同一口径的结构检查
     const split = bombRisk || splitHard(guard, p.cards);     // 有没有拆炸弹/同花顺/天王（fix29：准炸弹硬拆优先于守卫 soft 判定）
+    /* fix105（2026-12-20，用户截图"这里又在拆炸弹疯了吧，手数没减，损失炸弹，
+     * 不可能拿到牌权，有什么意义"）：拆的到底是"三张+逢人配"的准炸，还是
+     * 天然 4/5 张真炸——旧版下方 trio2LeftBigPair 分支拿同一句"拆准炸…账划算"
+     * 套给 99999 拆三个9：真炸抽 3 张后炸弹就没了（剩对9），既没减手数也
+     * 拿不到牌权，绝不能算"账划算"。只有命中的硬牌组本身含逢人配（准炸）
+     * 或 bombRisk 判准炸时，才走轻罚口径。 */
+    const splitQuasi = !!(split && split.kind === 'bomb' && (() => {
+      if (bombRisk) return bombRisk.total > bombRisk.cntNat;
+      const g = (guard.hard || []).find(g2 => g2.kind === 'bomb'
+        && g2.cards.some(c => p.cards.includes(c)) && g2.cards.some(c => !p.cards.includes(c)));
+      return !!(g && g.cards.some(c => isWildCard(c, lv)));
+    })());
     /* fix51-K（2026-11-28，用户截图"可以考虑出KKK啊"）：对手领小牌
      * （三张/对子/单张 ≤J）、大家都还深（>8 张）时，拆一点结构跟一手
      * 三带二清 5 张是正经选择——"炸弹/同花顺永远别拆"不是铁律，
@@ -1369,11 +1381,14 @@ export function advise(ctx) {
           add('misc', -(150));
           why.push(`${split.text}——不过对手领的是小牌、大家牌都还深，拆炸跟一手整组清牌可以接受；代价是炸弹没了，后面要靠大牌管场面`);
           facts.push({ k: 'bombBreakSmall' });
-        } else if (!isFree && (quasiBomb || (split && split.kind === 'bomb')) && after <= before && leftoverBigPair !== null) {
+        } else if (!isFree && (quasiBomb || splitQuasi) && after <= before && leftoverBigPair !== null) {
           /* fix58-4：拆准炸剩大牌——这组本来就是"三张+大对"的三带二坯子，
            * 出三张剩对K/A 自己是一手大牌走得掉，账划算，不按"拆炸"重罚。
            * （fix58-4b：triple 候选的 bombRiskOf 恒返回 null、quasiBomb 恒 false，
-           * 准炸判定要兜 splitHard 的 split.kind==='bomb'——777+癞子拆出三个7 就是这条路。） */
+           * 准炸判定要兜 splitHard 的 split.kind==='bomb'——777+癞子拆出三个7 就是这条路。）
+           * fix105：只限"准炸"（含逢人配的 3+1/3+2）——天然 4/5 张真炸拆了就是
+           * 真没了（99999 拆三个9 只剩对9），手数不降、牌权也拿不到，归下面
+           * assetTear 重罚；不再拿"准炸账划算"替它开脱。 */
           add('misc', -(50));
           why.push(`拆准炸跟这手——${split ? split.text.replace(/^这手/, '这组').replace('——宁可这手不打', '') : ''}剩下的对${rn(leftoverBigPair, lv)}够大、自己就是一手牌走得掉，这组本来就是三带二的坯子，账划算`);
           facts.push({ k: 'trio2LeftBigPair', pair: leftoverBigPair });
@@ -1555,10 +1570,56 @@ export function advise(ctx) {
        * 收官（对手 ≤8 张）领中小对子（<级牌）多半马上被更大的对反压——
        * 牌权就是命。有同样手数收益的整组顺子/连对/钢板、或大牌候选时，
        * 中小对让位。 */
+      /* fix105（2026-12-20，用户"这里不该推荐出对K吧，后面对9怎么走啊应该
+       * 出对9用对A收，单牌小6更不推荐"）：残局自由领对子——手里还捏着能收
+       * 牌权的大对（A/级牌，未锁在硬牌里）时，先领小对钓、大对留着收；先领
+       * 大对，被更大的对压住后小对就再也走不掉了。旧版 lateGame 的大牌加分
+       * 把对K顶到第一，还让 endPairRisky 反过来罚对9——两头都反了。 */
       if (lateGame && p.t === 'pair' && TIER(p) === 0
           && orderOfRank(rankVal(p, lv), lv) < 16) {
         const pOrd0 = orderOfRank(rankVal(p, lv), lv);
-        const saferEnd = top.some(q => q !== p && (afterCache.get(q) ?? 99) <= after
+        const rest1 = myHand.filter(x => !p.cards.includes(x) && !isJoker(x));
+        const freeRest = rest1.filter(c => !guard.hard.some(g => g.cards.includes(c)));
+        const cntRest = new Map();
+        for (const c of freeRest) {
+          const r0 = rankOf(c);
+          cntRest.set(r0, (cntRest.get(r0) || 0) + 1);
+        }
+        let catcher = null;
+        for (const [r0, n0] of cntRest) {
+          if (n0 >= 2 && orderOfRank(r0, lv) >= 14
+              && (catcher === null || orderOfRank(r0, lv) > orderOfRank(catcher, lv))) catcher = r0;
+        }
+        const catcherOrd = catcher !== null ? orderOfRank(catcher, lv) : -1;
+        const smallerSame = top.some(q => q !== p && q.t === 'pair' && TIER(q) === 0
+          && orderOfRank(rankVal(q, lv), lv) < pOrd0
+          && (afterCache.get(q) ?? 99) <= after);
+        const isBigLead = pOrd0 >= 14 || (catcher !== null && pOrd0 >= catcherOrd);
+        if (isBigLead && smallerSame) {
+          const smallR = top.filter(q => q !== p && q.t === 'pair' && TIER(q) === 0
+            && orderOfRank(rankVal(q, lv), lv) < pOrd0
+            && (afterCache.get(q) ?? 99) <= after)
+            .sort((a, b) => orderOfRank(rankVal(a, lv), lv) - orderOfRank(rankVal(b, lv), lv))[0];
+          const smallRank = smallR ? rankOf(smallR.cards[0]) : rankOf(p.cards[0]);
+          if (catcher !== null && pOrd0 === catcherOrd) {
+            add('misc', -(30));
+            why.push(`对${rn(rankOf(p.cards[0]), lv)}是收牌权的本钱，不该先领掉——先出对${rn(smallRank, lv)}钓对手，对${rn(catcher, lv)}留在手里收回来`);
+            facts.push({ k: 'leadCatcherPair', rank: rankOf(p.cards[0]), smaller: smallRank });
+          } else {
+            add('misc', -(30));
+            why.push(`先出对${rn(rankOf(p.cards[0]), lv)}会把收牌权的大对打早了——对手用更大的对压住后，对${rn(smallRank, lv)}就再也走不掉；先领对${rn(smallRank, lv)}钓，对${rn(catcher !== null ? catcher : rankOf(p.cards[0]), lv)}留着收牌权`);
+            facts.push({ k: 'leadBigPairFirst', rank: rankOf(p.cards[0]), smaller: smallRank,
+              catcher: catcher !== null ? catcher : rankOf(p.cards[0]) });
+          }
+        } else if (catcher !== null && pOrd0 < catcherOrd && !smallerSame) {
+          add('misc', 12);
+          why.push(`先领对${rn(rankOf(p.cards[0]), lv)}钓一手——被压了下一手对${rn(catcher, lv)}收回来，有打有收`);
+          facts.push({ k: 'pairBaitCatch', rank: rankOf(p.cards[0]), catcher });
+        }
+        /* 手里有能收牌权的大对时，小对先出不算"送牌权"（被压了对A收回来），
+         * endPairRisky 不再罚它；没有大对可收才罚。 */
+        const hasCatcher = catcher !== null && pOrd0 < catcherOrd;
+        const saferEnd = !hasCatcher && top.some(q => q !== p && (afterCache.get(q) ?? 99) <= after
           && ((q.t === 'shunzi' || q.t === 'liandui' || q.t === 'gangban')
             || Math.max(...q.cards.map(c2 => ordOf(c2, lv))) >= pOrd0 + 4));
         if (saferEnd) {
@@ -3489,6 +3550,7 @@ export function advise(ctx) {
        * 对Q"讲出来——对子小牌多、这一轮不大、留着后面抢牌权合适。 */
       altPairKeep: altPairKeep
         ? { name: comboText(altPairKeep.p, lv), rank: rankOf(altPairKeep.p.cards[0]),
+            brk: altPairKeep.brk || '', after: altPairKeep.after,
             facts: (altPairKeep.facts || []).map(f => ({ ...f })) }
         : null,
       /* v100 图3：另一个同手数整组为什么不出（如 444555 钢板 vs 顺子10-A） */
@@ -3557,36 +3619,84 @@ export function advise(ctx) {
     /* fix59-3（img1）：被否掉的是"拆真炸凑三带二"时，把这条账讲具体——
      * 炸弹拆了还未必拿得到牌权（外面更大三头没露面）。 */
     const riskyTrio2 = scored.find(x => x.facts.some(f => f.k === 'trio2RiskyBomb'));
-    const head = allSplit ? '能压的都得拆炸弹，这手先不要'
-      : riskyTrio2 ? '拆炸弹凑三带二还未必拿得到牌权，这手先不要'
-      : anySplit ? '能压的都要拆炸弹/准炸弹，这手先不要'
-      : '这手先不要，炸弹还有更要紧的用处';
     /* fix66-A：全被否掉时，如果最高分的候选是"大炸换牌权只够走一手"，
      * 就把它那条账顶上来（不能写死 keepBomb，否则用户看不到同花顺为什么不该烧）。 */
     const lastBP = scored.find(x => (x.facts || []).some(f => f.k === 'lastBombPower'));
     /* fix63-E3：全被否掉时也要点名"最省的跟法为什么不出"——fix63-E 把
-     * 拆连对的单Q设 keep=false 后，这条路径成了新常态，不能把算牌账吞掉。 */
-    const cfAll = scored.filter(x => TIER(x.p) === 0 && x.p.cards.length <= 2)
-      .sort((a, b) => (a.p.cards.length - b.p.cards.length)
-        || ((a.p.rank ?? 0) - (b.p.rank ?? 0)) || (a.after - b.after));
+     * 拆连对的单Q设 keep=false 后，这条路径成了新常态，不能把算牌账吞掉。
+     * fix105（img2）：旧版只找 ≤2 张的普通跟法——桌面三张时普通跟法是三个9
+     * （3 张），账一个字不提；下限放宽到任意张数的普通牌，再没有就空着。 */
+    const cfSort = (a, b) => (a.p.cards.length - b.p.cards.length)
+      || ((a.p.rank ?? a.p.trio ?? 0) - (b.p.rank ?? b.p.trio ?? 0)) || (a.after - b.after);
+    let cfAll = scored.filter(x => TIER(x.p) === 0 && x.p.cards.length <= 2).sort(cfSort);
+    if (!cfAll.length) cfAll = scored.filter(x => TIER(x.p) === 0).sort(cfSort);
+    /* fix105（img1/img2）：最省的普通跟法也是"拆结构、出完手数没减/反涨"
+     * （图1 拆顺子10 出对J，9→13 手；图2 拆炸弹9 出三个9，手数 8 没减）——
+     * 单独点名这一种，不能笼统说"拆哪个都亏"或"拆炸跟一手可接受"。
+     * 注意：split 字段只记硬资产（炸/同花顺），拆顺子/钢板记在 brk 上，别用错。 */
+    const splitNoGain = !riskyTrio2 && cfAll[0] && cfAll[0].brk
+      && (cfAll[0].handsDelta ?? 0) >= 0 ? cfAll[0] : null;
+    const sngGain = splitNoGain ? (splitNoGain.handsDelta ?? 0) : 0;
+    /* fix105（img3）：桌面三带二的三头跟我手里的天然三张同点（例：右手AI 出
+     * JJJ+1010，其中一张是逢人配算进三头成 J）——三带二只比三头，同点压不住，
+     * 必须明确讲出这条规则，别只让玩家看到"拆炸凑三带二"。 */
+    const sameTrio = !isFree && last && last.t === 'trio2' && last.trio != null
+      && myHand.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === last.trio).length >= 3;
+    const samePrefix = sameTrio
+      ? `桌上三头是${rn(last.trio, lv)}（逢人配算进了三头），你手里的三个${rn(last.trio, lv)}同点压不住；`
+      : '';
+    const head = riskyTrio2
+      ? `${sameTrio ? `三个${rn(last.trio, lv)}同点压不住，` : ''}拆炸弹凑三带二还未必拿得到牌权，这手先不要`
+      : splitNoGain ? `这手先不要——出${fmt(splitNoGain.p, lv)}能压，但要拆${splitNoGain.brk}、手数${sngGain > 0 ? `反而涨到 ${splitNoGain.after}` : '没减'}`
+      : allSplit ? '能压的都得拆炸弹，这手先不要'
+      : anySplit ? '能压的都要拆炸弹/准炸弹，这手先不要'
+      : '这手先不要，炸弹还有更要紧的用处';
     const allFacts = [lastBP
       ? (lastBP.facts.find(f => f.k === 'lastBombPower'))
       : { k: 'keepBomb' },
-      ...(riskyTrio2 ? [{ k: 'trio2RiskyBomb', trio: riskyTrio2.p.trio, pair: riskyTrio2.p.pair }] : [])];
+      ...(riskyTrio2 ? [{ k: 'trio2RiskyBomb', trio: riskyTrio2.p.trio, pair: riskyTrio2.p.pair }] : []),
+      ...(sameTrio ? [{ k: 'sameTrioBlocked', rank: last.trio }] : [])];
     if (cfAll.length) {
       const c0 = cfAll[0];
+      const cost = [];
+      if (c0.brk) cost.push(`它要把手上的${c0.brk}拆开`);
+      if ((c0.handsDelta ?? 0) > 0) cost.push(`出完手数从 ${before} 涨到 ${c0.after}（多 ${c0.handsDelta} 手）`);
+      else if (c0.brk && (c0.handsDelta ?? 0) === 0) cost.push(`手数还是 ${before} 手没减`);
       allFacts.push({ k: 'cheapFollow',
-        text: `最省的跟法是${fmt(c0.p, lv)}${c0.brk ? `——它要把手上的${c0.brk}拆开` : `——${c0.why[c0.why.length - 1] || '不占便宜'}`}` });
+        text: `最省的跟法是${fmt(c0.p, lv)}${cost.length ? `——${cost.join('，')}，只换一次牌权，不值` : `——${c0.why[c0.why.length - 1] || '不占便宜'}`}` });
     }
+    /* fix105（img2）：拆真炸、手数没减时，外面还有几门更大的三头/对子能反压要报数；
+     * img1 的"最省跟法"是对J（普通对子），不能说成"更大的三头"。 */
+    const biggerTrioOut = splitNoGain ? (() => {
+      const t0 = splitNoGain.p.t;
+      const trioLike = t0 === 'trio2' || t0 === 'triple';
+      const base = orderOfRank(rankVal(splitNoGain.p, lv), lv);
+      let n = 0;
+      for (let r = 3; r <= 15; r++) {
+        if (orderOfRank(r, lv) <= base) continue;
+        try { if (outsideNatOf(r) >= (trioLike ? 3 : 2)) n++; } catch { /* 记牌缺失不计 */ }
+      }
+      return n;
+    })() : 0;
+    const splitNoGainKind = splitNoGain && (splitNoGain.p.t === 'trio2' || splitNoGain.p.t === 'triple')
+      ? '三头' : '对子';
+    const biggerOutText = biggerTrioOut > 0
+      ? `，外面还有 ${biggerTrioOut} 门更大的${splitNoGainKind}能接` : `，被压了也收不回来`;
+    /* fix99 S10：有炸可压的 pass 必须交代"炸为什么没动"——新 splitNoGain 文案
+     * 只讲拆顺子/同花顺的账，会把"炸弹先忍"那句顶掉；这里按手上真有炸补一句。 */
+    const hasBoomOut = legalPlays(myHand, last, lv).some(x => TIER(x) > 0);
+    const boomHoldText = hasBoomOut ? '手上的炸先忍——开炸只换一次牌权，留着收官或挡人更值' : '';
     const n0 = narrate({ combo: null, facts: allFacts, passHeadline: head });
     return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
       headline: n0.headline,
-      text: riskyTrio2 ? `出${fmt(riskyTrio2.p, lv)}要拆四张炸，而且外面 K/A 的三头都没露面——被更大的三带二压住，炸弹就白拆了。炸弹留着自己开才是稳拿牌权：这手不要，长期收益更好。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开`
-        : allSplit ? '这一手能压的牌都要拆炸弹/同花顺——不值，先过，等换个牌型'
-        : anySplit ? '这一手能压的跟法都要拆炸弹/准炸弹，有的还要动癞子——拆哪个都亏，先过，等换个牌型。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开'
-        : `这手只有炸弹/同花顺压得住，眼下开它只是换一次牌权，通常不划算——先过。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开`,
+      text: riskyTrio2 ? `${samePrefix}出${fmt(riskyTrio2.p, lv)}要拆四张炸，而且外面 K/A 的三头都没露面——被更大的三带二压住，炸弹就白拆了。炸弹留着自己开才是稳拿牌权：这手不要，长期收益更好。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开`
+        : splitNoGain ? `${samePrefix}出${fmt(splitNoGain.p, lv)}能压，但要拆手上的${splitNoGain.brk}——${sngGain > 0 ? `出完手数从 ${before} 涨到 ${splitNoGain.after}（多 ${sngGain} 手）` : `出完手数还是 ${before} 手（没减）`}，${splitNoGain.brk}却没了${biggerOutText}：拆${splitNoGain.brk}换不到牌权，不值，先过，等换个牌型${boomHoldText ? `。${boomHoldText}` : ''}`
+        : allSplit ? `${samePrefix}这一手能压的牌都要拆炸弹/同花顺——不值，先过，等换个牌型`
+        : anySplit ? `${samePrefix}这一手能压的跟法都要拆炸弹/准炸弹，有的还要动癞子——拆哪个都亏，先过，等换个牌型。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开`
+        : `${samePrefix}这手只有炸弹/同花顺压得住，眼下开它只是换一次牌权，通常不划算——先过。但这不是死的：等对手快走完、或你需要抢回牌权的关键手，该开就开`,
       story: n0.story, reasons: [head],
-      altText: riskyTrio2 ? `真要压只能${fmt(riskyTrio2.p, lv)}——拆炸还未必拿得到牌权，不值`
+      altText: riskyTrio2 ? `${sameTrio ? `三个${rn(last.trio, lv)}同点压不住；` : ''}真要压只能${fmt(riskyTrio2.p, lv)}——拆炸还未必拿得到牌权，不值`
+        : splitNoGain ? `真要压只能${fmt(splitNoGain.p, lv)}——拆${splitNoGain.brk}、手数${sngGain > 0 ? `还从 ${before} 涨到 ${splitNoGain.after}` : '没减'}，不值`
         : allSplit ? '硬拆一组炸弹换一次牌权，收不回来'
         : anySplit ? '硬要压只能拆炸弹/准炸弹（或动癞子凑对），不值'
         : '真要压只能用炸弹，代价太大' });

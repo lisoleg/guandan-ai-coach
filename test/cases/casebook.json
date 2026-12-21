@@ -109,6 +109,30 @@
       "layer": "A",
       "title": "硬牌红线的 blocked 标记必须真正返回；炸类候选门槛要与五要管/六必治对齐",
       "rule": "scorePlay 必须返回 blocked，否则 pick 的 `!x.blocked` 恒真、红线是死代码——passScore=-999（禁过）时拆炸的 -893 反超 pass(-999)，AI 宁可把 8888 拆成三个 8。另：canBomb 不能只放 4 张小炸进池（oppMin<=5），五要管/六必治下同花顺/大炸被挡在外面时 passScore 的强制跟牌被架空，实测 0% 压、100% pass；但 passScore 门槛强跟到 6 张反而耗大牌掉分（A/B 头游 -0.5~-3.0pp），应停在 <=5，六必治靠炸可入池 + OPP_TABLE[6] 落地。"
+    },
+    {
+      "id": "P-STRUCT-TEAR-MUST-NAME",
+      "layer": "A",
+      "title": "拆什么就说什么，手数账必须按真实变化报",
+      "rule": "候选的 brk 是拆顺子10时，标题/正文/备选账不许笼统说'拆炸弹/同花顺'；拆真炸且手数没减时，不许用'拆准炸账划算'糊弄。split 字段只记硬资产（炸/同花顺），拆顺子/钢板只记在 brk 上，pass 兜底文案不能用 split 判空而漏算。"
+    },
+    {
+      "id": "P-SAME-TRIO-CANNOT-BEAT",
+      "layer": "A",
+      "title": "逢人配算进三头的三带二只比三头，同点压不住",
+      "rule": "同一组牌有多个同张数合法解时（如 JJJ+♥8(配)+1010 可读成 三个10带对J 或 三个J带对10），_findCombo 必须按能压过对方的最强声明取（canBeat 逐解比较），不能取 exact[0]；同点三头必须明确讲'同点压不住'。"
+    },
+    {
+      "id": "P-ENDGAME-LEAD-PAIR-KEEP-CATCHER",
+      "layer": "B",
+      "title": "残局领对先小后大，留大对收牌权",
+      "rule": "手里还有未锁在硬牌里的大对（A/级牌）能收牌权时，先领小对钓（对9），大对（对K/对A）留着收；先领大对、被更大对压住后小对就再也走不掉。此时 endPairRisky 不能再罚有小对可收的 bait 对子，晚局大牌加分也不许把大对顶到第一。"
+    },
+    {
+      "id": "P-ARRANGE-MIN-HANDS",
+      "layer": "A",
+      "title": "一键理牌按总手数选，不被贪心连对锁死",
+      "rule": "三连对窗口两侧还有散牌能凑两手顺子时（445566 + 2/3/7/8 → 23456 + 45678），若'两顺+余牌'总手数真少于'连对+余牌'就必须拆顺子；不能把所有连对都一刀拆（两边是对子/能另组连对时拆了反而多手），需用余牌手数比较把关。"
     }
   ],
   "cases": [
@@ -809,6 +833,98 @@
         },
         {
           "file": "test/ab-fix104.mjs"
+        }
+      ]
+    },
+    {
+      "id": "C-0105-01",
+      "date": "2026-12-20",
+      "layer": "A",
+      "principle": "P-STRUCT-TEAR-MUST-NAME",
+      "say": "（图1）对家领对10，我 27 张手握 99999/333/444/顺子10-J-Q-K-A/555/JJ/88/AA/10/王王。截图建议写'能压的都要拆炸弹/准炸弹'，旁注又写'最省的是对J——它要把顺子10拆开'。实际拆的是顺子10：对J 出完手数 9→13，根本没动炸弹。",
+      "expect": "pass 标题和正文必须点名'拆顺子10、手数从9涨到13'，对A备选账也要按自身 brk/手数讲，不能再写'同花顺/炸弹（终结资产）'。",
+      "status": "fixed",
+      "fix": "pass 分支 splitNoGain 改以 brk 判定（split 只记硬资产），新增手数涨/没减两档文案；cheapFollow 带 cost；explain 的 altPairKeep 按自身 facts 讲。probe-v105 S1。",
+      "evidence": [
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S1"
+        }
+      ]
+    },
+    {
+      "id": "C-0105-02",
+      "date": "2026-12-20",
+      "layer": "B",
+      "principle": "P-STRUCT-TEAR-MUST-NAME",
+      "say": "（图2）对家出三个5，我 25 张手握真炸 99999。引擎仍劝'不要'但理由是'拆准炸，账划算'——真炸拆三个9、手数 8 没减，外面还有 5 门更大三头，怎么算都不划算。用户：'拆炸弹和同花顺务必要非常小心谨慎-极其有必要才拆'。",
+      "expect": "真炸不能走准炸轻罚分支；pass 必须讲清'拆炸弹9、手数没减、外面还有更大三头'，不许出现'账划算'。",
+      "status": "fixed",
+      "fix": "splitQuasi 只在准炸（含癞子）时生效，真炸走 assetTear -800 keep=false；pass 分支补手数与更大三头门数；partner yield 文案按硬资产分档。probe-v105 S2 + S8。",
+      "evidence": [
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S8"
+        }
+      ]
+    },
+    {
+      "id": "C-0105-03",
+      "date": "2026-12-20",
+      "layer": "A",
+      "principle": "P-SAME-TRIO-CANNOT-BEAT",
+      "say": "（图3）右手AI 出 JJJ+♥8（逢人配算J）+1010，牌面应读成'三个J带对10'；旧 _findCombo 取 exact[0] 读成'三个10带对J'，于是我手上的 JJJ 被误判能压三个J。",
+      "expect": "_findCombo 对同张数多解取能压过对方的最强声明（trio=11/pair=10）；同点三头必须明确 pass 并讲规则。",
+      "status": "fixed",
+      "fix": "_findCombo 在 exact 候选用 canBeat 逐解取最强；pass 分支 sameTrioBlocked 讲'逢人配算进三头、同点压不住'。probe-v105 S3/S4。",
+      "evidence": [
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S4"
+        }
+      ]
+    },
+    {
+      "id": "C-0105-04",
+      "date": "2026-12-20",
+      "layer": "B",
+      "principle": "P-ENDGAME-LEAD-PAIR-KEEP-CATCHER",
+      "say": "（图4）对家已走完，我 10 张 JJJ/AA/KK/99/6 自由领出，对手最少 5 张。引擎首推对K（139 分），对9 被 endPairRisky 罚 -30 排第三；用户：'不该推荐出对K，后面对9怎么走，应该出对9用对A收，单牌小6更不推荐'。",
+      "expect": "首推对9，讲清'被压用对A收回来；对K/对A留着收牌权'；单6 不进前列。",
+      "status": "fixed",
+      "fix": "残局领对前瞻：有未锁大对时小对免 endPairRisky 并加 pairBaitCatch，先领大对/收牌权大对分别扣 leadBigPairFirst/leadCatcherPair。probe-v105 S5。",
+      "evidence": [
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S5"
+        }
+      ]
+    },
+    {
+      "id": "C-0105-05",
+      "date": "2026-12-21",
+      "layer": "A",
+      "principle": "P-ARRANGE-MIN-HANDS",
+      "say": "（图5）25 张手牌 6张9/444/55/66/QQQ/JJ/33/2♠/K♣/8♥7♥4♥/大王。一键理牌给'6张炸 + 连对4→6 + 三带QJ'、2/3/7/8 全散；用户：'这不是最佳组牌，应该是同花顺23456和顺子45678才对'。理成 2 手顺子比 1 手连对 + 4 张散牌省 3 手。",
+      "expect": "理牌给出 顺子2→6 + 顺子4→8（10 张 2 手），且分组全部能被规则引擎复现；不能把 9/10/J+QQKKAA 那种连对也乱拆。",
+      "status": "fixed",
+      "fix": "arrangeHand 连对抽取前做两顺前瞻，用余牌 estimateHands 比较总手数，真省手才换；probe-v105 S6/S7 双向锁。",
+      "evidence": [
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S6"
+        },
+        {
+          "file": "test/probe-v105.mjs",
+          "item": "S7"
         }
       ]
     }

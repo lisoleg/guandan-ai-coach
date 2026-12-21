@@ -297,8 +297,14 @@ export function shouldYield(ctx) {
     // 只有"拆自己的结构去抢对家的小牌"才不值（结构毁了要花更多手数补回来）。
     const canReturn = canGetBack(ctx.myHand, myPlay, mem);
     if (myPlay.breaks) {
+      /* fix105（img2，用户"拆炸弹和同花顺务必要非常小心谨慎-极其有必要才拆"）：
+       * 旧文案笼统说"拆自己的结构"，拆真炸/同花顺这种终结资产也只说"不值"——
+       * 玩家看不到"手数没减、还拿不到牌权"这笔账。这里按拆的是什么分档讲。 */
+      const hard = /炸|同花顺|天王/.test(myPlay.breaks);
       return { yield: true, level: 'soft',
-        text: `这手要拆自己的结构去压对家的小牌——不值，让他继续出，我按自己的路线走` };
+        text: hard
+          ? `这手要拆${myPlay.breaks}去压对家的小牌——拆完手数没减、还拿不到牌权，${myPlay.breaks}留着收官或挡人更值，让他继续出`
+          : `这手要拆${myPlay.breaks}去压对家的小牌——不值，让他继续出，我按自己的路线走` };
     }
     // ①-b 我是主攻、压完接得回来：该抢就抢（谁快谁打主，不是无条件让）
     /* fix39（2026-11-23，用户"对家的牌权就让对家收"）：对家快走完时，

@@ -506,7 +506,17 @@ export class GuandanGame {
     if (!cands.length) return null;
     cands.sort((a, b) => b.cards.length - a.cards.length);
     const exact = cands.filter(c => c.cards.length === cards.length);
-    return exact[0] || cands[0];
+    if (!exact.length) return cands[0];
+    /* fix105（2026-12-20，用户截图"JJJ不能压三个J（其中一张逢人配）"）：
+     * 同一组牌有多个同张数合法解时（例：{J,J,J,10,10,♥8=逢人配} 既可读成
+     * 三个10带对J、也可读成三个J带对10），旧版直接取 exact[0]（枚举序里
+     * 三头最小那解）——牌面显示"三个10带对J"，引擎却按错的三头去比大小，
+     * 反过来以为手上的 JJJ 能压"三个J"。按能压过对方的最强声明取：
+     * canBeat 对同型比点数、跨型比层级，三带二只比三头（逢人配配进三头
+     * 的那解三头更大，才是玩家真正的出法）。 */
+    let best = exact[0];
+    for (const c of exact) if (canBeat(c, best, this.level)) best = c;
+    return best;
   }
 
   _broke(cards) {

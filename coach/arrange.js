@@ -12,7 +12,7 @@
  *    每条建议都带可点选的实体牌，UI 直接选中即可出。
  */
 import {
-  rankOf, suitOf, isJoker, isWildCard, enumerateCombos, comboText, RANK_NAME,
+  rankOf, suitOf, isJoker, isWildCard, enumerateCombos, comboText, RANK_NAME, estimateHands,
 } from '../guandan-core.js';
 
 const SUIT_GLYPH = ['♠', '♥', '♦', '♣'];
@@ -230,7 +230,50 @@ export function arrangeHand(hand, level) {
   }
 
   // ⑥ 连对（三连对）——先于顺子：连对一次 6 张，比拆成顺子 + 散牌划算
+  /* fix105（2026-12-21，用户截图"这不是最佳组牌，应该是同花顺23456和
+   * 顺子45678才对"）：连对窗口 445566 两侧还有 2/3 与 7/8 时，旧版贪心
+   * 抽 445566（6 张 1 手）把 2/3/7/8 留成 4 张散牌（共 5 手）；拆成
+   * 23456 + 45678（10 张 2 手）才省手数。这里在抽连对前做一次前瞻：
+   * 同一窗口的 6 张牌能凑两手顺子就先抽顺子，不能才退回连对。 */
+  const RUN_ORDER = [14, 15, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+  const runAt = (r, d) => RUN_ORDER[RUN_ORDER.indexOf(r) + d] ?? null;
+  const twoStraightRanks = () => {
+    for (let a = 3; a <= 10; a++) {
+      if ([a, a + 1, a + 2].some(r => nAt(m, r) < 2)) continue;
+      const low = [runAt(a, -2), runAt(a, -1), a, a + 1, a + 2];
+      const high = [a, a + 1, a + 2, a + 3, a + 4];
+      if (low.some(r => r == null || nAt(m, r) < 1)) continue;
+      if (high.some(r => r == null || nAt(m, r) < 1)) continue;
+      /* 只有当"两条顺子(2 手)+余牌"总手数真少于"三连对(1 手)+余牌"才换——
+       * 否则像 99 1010 JJ QQ KK AA 这种，拆两条顺子会把原本能组连对的
+       * QQ/KK 拆散，理完反而多手（probe-v66 S2 的回归坑）。 */
+      const totalHands = (rr, ns) => {
+        try {
+          const mm = cloneCntMap(m);
+          rr.forEach((r, i) => { for (let k = 0; k < ns[i]; k++) takeOne(mm, r); });
+          const rest = [...mm.values()].flat().concat(wilds, jokers);
+          return Math.max(0, estimateHands(rest, level));
+        } catch { return 99; }
+      };
+      const hLd = totalHands([a, a + 1, a + 2], [2, 2, 2]);
+      const hTwo = totalHands([...low, ...high], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+      if (2 + hTwo >= 1 + hLd) continue;
+      return [low, high];
+    }
+    return null;
+  };
   for (;;) {
+    const twoStraights = twoStraightRanks();
+    if (twoStraights) {
+      for (const ranks of twoStraights) {
+        const cards = ranks.map(r => takeOne(m, r));
+        const combo = { t: 'shunzi', high: ranks[ranks.length - 1],
+          ...(ranks[0] === 14 ? { lowAce: true } : {}) };
+        push('shunzi', cards, comboText(combo, level));
+        tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——一次走 5 张，手数直接少一手`);
+      }
+      continue;
+    }
     const w = bestWindow(m, 3, 2, 3, 14);
     if (!w) break;
     const cards = [];

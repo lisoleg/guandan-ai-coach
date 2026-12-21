@@ -148,6 +148,12 @@ export const TIP_REF = {
   trio2PairBorrow: 'break-for-effect',   // fix57-F：跟小对拆三带二整组的账
   straightOverPair: 'order-clear-junk',  // fix57-J：同收益顺子 vs 小对，顺子更稳
   endPairRisky: 'hand-count-thinking',   // fix57-H2：收官中小对让位整组/大牌
+  /* fix105（2026-12-20）：残局领对——先领大对/把收牌权的大对先打掉会卡死小对 */
+  leadBigPairFirst: 'order-recapture',
+  leadCatcherPair: 'order-recapture',
+  pairBaitCatch: 'order-recapture',
+  endSmallSingleRisky: 'endgame-123',
+  sameTrioBlocked: 'order-min-beat-pair',
   soloLeadBig: 'role-lead-or-support',   // fix58-12：单主打法领大组抢权
   partnerFeedPlan: 'endgame-feed-table', // fix58-2：对家剩2张领对子送头游
   pairFromTrioFree: 'break-never-three', // fix58-13：拆777出对7不可理喻
@@ -302,6 +308,16 @@ function sent(f, tr) {
       return '同样的手数收益下整组顺子更稳——对子两副牌里有 8 张、被更大的对压住的概率大，顺子 5 张连着才凑得成、被压概率小，一次还多清三张';
     case 'endPairRisky':
       return '收官阶段牌权就是命——中小对子出去多半马上被更大的对压住，牌权照丢；有对手接不住的整组（顺子/连对）或大牌，出那个';
+    case 'leadBigPairFirst':
+      return `先出对${rn(f.rank)}会把收牌权的大对打早了——对手用更大的对压住后，对${rn(f.smaller)}就再也走不掉；先领对${rn(f.smaller)}钓，对${rn(f.catcher)}留着收牌权`;
+    case 'leadCatcherPair':
+      return `对${rn(f.rank)}是收牌权的本钱，不该先领掉——先出对${rn(f.smaller)}钓对手，对${rn(f.rank)}留在手里收回来`;
+    case 'pairBaitCatch':
+      return `先领对${rn(f.rank)}钓一手——被压了下一手对${rn(f.catcher)}收回来，有打有收`;
+    case 'endSmallSingleRisky':
+      return `对手只剩 ${f.opp} 张，领小单${rn(f.rank)}等于把牌权送出去——他随便一张大单就接走，手里又没有能收的大单；先走成组的`;
+    case 'sameTrioBlocked':
+      return `桌上这手的三头是${rn(f.rank)}（逢人配算进了三头）——你手里的三个${rn(f.rank)}同点压不住，三带二只比三头点数、同点不能压`;
     case 'soloLeadBig':
       return '对家已走完，这局只剩你自己——领小单张多半被压、白丢一次牌权；用三张/三连对/顺子整组抢权，冲二游';
     case 'partnerFeedPlan':
@@ -1035,9 +1051,21 @@ export function explainDecision(tr) {
      * 对子小牌多、这一轮不够大、留到后面抢牌权更合适。 */
     if (tr.altPairKeep) {
       const ap = tr.altPairKeep;
-      const brk = (ap.facts || []).some(f => ['keepTonghua', 'structHit', 'keepBomb', 'assetTear'].includes(f.k));
-      lines.push(cite(brk
-        ? `${ap.name}能压，但它要拆手上的同花顺/炸弹（终结资产），换一次小牌权不值——留着整组走更划算。`
+      const apFacts = ap.facts || [];
+      /* fix105（img1）：旧版见到 structHit 就写死"拆同花顺/炸弹（终结资产）"——
+       * 这手明明只是拆顺子10（手数 9→11），并没有动同花顺/炸弹，文案张冠李戴。
+       * 按它自己记的事实讲：拆的是什么（brk）、手数涨几手（up）、是否真动
+       * 终结资产（keepTonghua/keepBomb/assetTear）。 */
+      const hardTear = apFacts.some(f => ['keepTonghua', 'keepBomb', 'assetTear', 'bombRisk', 'trio2RiskyBomb'].includes(f.k));
+      const upF = apFacts.find(f => f.k === 'up');
+      const hasStruct = apFacts.some(f => ['keepTonghua', 'structHit', 'keepBomb', 'assetTear'].includes(f.k));
+      const brkName = ap.brk || (hasStruct ? '手上的整组结构' : '');
+      const bits = [];
+      if (brkName) bits.push(`它要拆${brkName.startsWith('手上的') ? '' : '手上的'}${brkName}`);
+      if (upF && upF.after > upF.before) bits.push(`出完手数从 ${upF.before} 涨到 ${upF.after}`);
+      if (hardTear && !bits.some(x => /同花顺|炸弹/.test(x))) bits.push('还要动终结资产');
+      lines.push(cite(hasStruct
+        ? `${ap.name}能压，但${bits.length ? bits.join('、') + '，' : ''}换一次小牌权不值——留着整组走更划算。`
         : `${ap.name}确实能压这一手，但手上对小牌多、这一轮它还不算大——压上去容易被更大的对子反压；先留着，等它够大或需要抢牌权的关键手再出更合适。`,
         'order-recapture', cited));
     }
