@@ -410,7 +410,9 @@ export function bombLedger(hand, level) {
   for (const r of triples) {
     if ((grp.get(r) || 0) > 0) continue;
     if (wildFree > 0) { quasiRanks.push(r); wildFree -= 1; }
-    else draftRanks.push(r);
+    /* fix108：手里一张逢人配都没有时，"三张+配"的坯子根本不存在，
+     * 不能把普通三张也列成准炸坯子（否则无配手牌照样报"配只一张"）。 */
+    else if (wildsAll > 0) draftRanks.push(r);
   }
 
   const items = [];

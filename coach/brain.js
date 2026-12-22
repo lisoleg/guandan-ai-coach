@@ -19,6 +19,7 @@ import { arrangeHand } from './arrange.js';
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './protect.js';
 import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger, PARTNER_TABLE } from './tactics.js';
 import { outsideCount } from './tracker.js';
+import { lookahead } from './lookahead.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
 const isBoom = (c) => TIER(c) > 0;
@@ -1016,6 +1017,29 @@ export function advise(ctx) {
         && g2.cards.some(c => p.cards.includes(c)) && g2.cards.some(c => !p.cards.includes(c)));
       return !!(g && g.cards.some(c => isWildCard(c, lv)));
     })());
+    /* fix108：真炸拆分统一判定——不管出单张/对子/三张/三带二，只要从【自然 ≥4 张】
+     * 真炸里抽牌（不是整炸出），就是消耗一次性资产。旧版 G2 不变量只挡 single/pair，
+     * 而 worthIt 又拿 mx>=14 放行了「拆 AAAA 出三个A」「拆 AAAA 凑 AAA 带小对」，
+     * 形成"为了少一手/压一手就随便拆炸弹"的口子。 */
+    const realBombTear = (() => {
+      if (p.t === 'bomb' || p.t === 'tonghua' || p.t === 'saturn') return null;
+      const cm = new Map();
+      for (const c of p.cards) {
+        if (isJoker(c) || isWildCard(c, lv)) continue;
+        cm.set(rankOf(c), (cm.get(rankOf(c)) || 0) + 1);
+      }
+      for (const [r2, n2] of cm) {
+        const nat = rankNatCnt.get(r2) || 0;
+        if (nat < 4 || n2 === 0 || n2 >= nat) continue;
+        /* 必须最佳组牌里确实把这 nat 张排成了整炸——若其中一张已被同花顺/
+         * 顺子合理占用，剩下几张本就组不成炸，抽出来不算拆真炸。 */
+        const whole = (guard.hard || []).some(g => g.kind === 'bomb'
+          && g.cards.length >= 4
+          && g.cards.every(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r2));
+        if (whole) return r2;
+      }
+      return null;
+    })();
     /* fix51-K（2026-11-28，用户截图"可以考虑出KKK啊"）：对手领小牌
      * （三张/对子/单张 ≤J）、大家都还深（>8 张）时，拆一点结构跟一手
      * 三带二清 5 张是正经选择——"炸弹/同花顺永远别拆"不是铁律，
@@ -1316,16 +1340,33 @@ export function advise(ctx) {
         const bestAcc = quasiBomb && !isFree && after <= before && (() => {
           try { return !structuralHit(myHand, p.cards, lv, guard).wildRefill; } catch { return true; }
         })();
+        /* fix108：拆真炸只有在「确有必要」时才放行——
+         *   ① 这手出完就上岸；② 对手已到危险线（≤5 张，口诀"逢五要管"）；
+         *   ③ 清 222/级牌三带二两门死料（bigTrio2Clear，且无更便宜走法）。
+         * "牌够大(mx>=14)"或"当下手数不涨"都不是拆掉一门真炸的理由：
+         * 真炸整组本身就能压回来，拆开只剩散牌；放过去比白扔炸强。 */
+        const bombTearNecessary = !!(winsNow || liveOppMin() <= 5 || bigTrio2Clear);
         const worthIt = bigTrio2Clear
           /* fix41-D：紧急口径 2 → 5（口诀"逢五要管"）——对手剩 ≤5 张时
            * 开炸/拆硬牌管住是标准打法（tips-audit A1）。
            * fix54-B：拆真炸且亏手（after>before）时不在此列——"牌够大"
            * 换不回一个真炸，放过去也比白扔炸强。
            * fix61-A2：拆天然同花顺凑牌型（tearTonghuaNoGain）也不在此列——
-           * 同花顺压得过一切普通炸弹，"牌够大"换不来一个同花顺。 */
-          || (!tearTonghuaNoGain && !isFree && (mx >= 14 || liveOppMin() <= 5) && !hasCheaperBeater(p) && !bombSplitLose)
+           * 同花顺压得过一切普通炸弹，"牌够大"换不来一个同花顺。
+           * fix108：真炸必须过「确有必要」门槛，堵死 mx>=14 放行口子。 */
+          || (!tearTonghuaNoGain && !isFree && (mx >= 14 || liveOppMin() <= 5)
+              && !hasCheaperBeater(p) && !bombSplitLose
+              && (!realBombTear || bombTearNecessary))
           || bestAcc;
-        if (bigTrio2Clear) {
+        if (realBombTear !== null && !bombTearNecessary) {
+          add('bombTearNoNeed', -800); keep = false;
+          const usedN = p.cards.filter(c => !isJoker(c) && !isWildCard(c, lv)
+            && rankOf(c) === realBombTear).length;
+          why.push(`这手要从${rn(realBombTear, lv)}的 ${rankNatCnt.get(realBombTear)} 张真炸里抽 ${usedN} 张——对手最少的还有 ${liveOppMin()} 张，既不是收官也不必抢这手牌权；炸弹拆了就再也组不回来，宁可过牌，整炸留到该开的时候`);
+          facts.push({ k: 'bombTearNoNeed', rank: realBombTear,
+            nat: rankNatCnt.get(realBombTear), used: usedN, oppN: liveOppMin() });
+          facts.push({ k: 'keepBomb' });   // 兼容既有账本口径：这手就是"留炸弹不打"
+        } else if (bigTrio2Clear) {
           /* 2026-11-19：这手清掉的是全场最难走的两门牌——不罚反奖
            * （拆四张炸的代价远小于这手的价值，用户实测认可）。 */
           add('misc', 30);
@@ -3022,6 +3063,35 @@ export function advise(ctx) {
       handsDelta, payback, restIsHard,
       parts, restScore: +(s - accounted).toFixed(3) };
   });
+  scored.sort((a, b) => b.s - a.s);
+  /* fix108：N 步前瞻——不只算"当下手数少了几手"，按最佳组牌把出完这手之后的
+   * 牌往后推演 3 步，看后续是否顺、是否被迫提前开硬牌/丢牌权、最佳组牌是否被
+   * 破坏。两个纪律：
+   *   ① 对所有 keep 候选一视同仁——只算前 N 名会让第 N+1 名因"没被扣分"翻盘；
+   *   ② 相对归一化（最优候选归零）——前瞻只按长期质量差做相对比较，不整体下移
+   *      绝对分数基准，否则文案层的分差阈值与备选槽位会漂移（probe-v70/v78）。
+   * 每笔加减同步入账（决策证书），不往 why 注入句子（620 字文案管道）。 */
+  const laPool = scored.filter(y => y.keep);
+  const laVals = new Map();
+  for (const x of laPool) {
+    try {
+      laVals.set(x, lookahead(myHand, x.p, lv, {
+        depth: 3, beam: 4, budget: 4, oppMin: liveOppMin(), seen,
+      }));
+    } catch { laVals.set(x, null); }
+  }
+  const laBest = Math.max(0, ...[...laVals.values()].map(l => l?.score ?? 0));
+  for (const x of laPool) {
+    const la = laVals.get(x);
+    if (!la) continue;
+    const d = (la.score ?? 0) - laBest;
+    if (!d) continue;
+    x.s += d;
+    (x.parts || (x.parts = [])).push({ k: 'lookahead', d });
+    x.restScore = +(x.s - x.parts.reduce((t, y) => t + y.d, 0)).toFixed(3);
+    x.facts.push({ k: 'lookahead', score: d, steps: la.steps,
+      tornHard: la.tornHard, planGap: la.planGap });
+  }
   scored.sort((a, b) => b.s - a.s);
   /* ===== fix73（2026-12-08）结构不变量：把"拆/烧硬资产"从软罚分升级成硬否决 =====
    * 用户三张截图 + 一句"不断测 bug 修规则无穷无尽，没法收敛"：

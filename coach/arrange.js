@@ -442,13 +442,23 @@ export function wildSuggestions(hand, level) {
     }
   }
 
-  // ⑤ 补钢板：两连三张缺一组
-  for (let low = 3; low <= 13; low++) {
-    if (nAt(m, low) >= 3 && nAt(m, low + 1) === 0 && low + 1 <= 14) {
-      const picked = m.get(low).slice(0, 3);
-      out.push({ kind: 'gangban', cards: [...picked, wilds[0]], text: `${wName} 配 ${cardsName(picked, level)} → 钢板（6 张一起走）` });
-      break;
-    }
+  /* ⑤ 补钢板：钢板是相邻两门各 3 张（共 6 张），1 张逢人配只能补其中
+   * 缺的 1 张（3+2+配）。旧版把"三门 3 张 + 邻门 0 张"当成能补钢板，
+   * 只给出 4 张牌却写"6 张一起走"——是玩家点选后必被规则拒收的非法建议。
+   * 牌序按 GANG_ORDER（含 AAA222 / 222333 两种含 2 的特例）。 */
+  const GANG_ORDER = [14, 15, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+  for (let i = 0; i + 1 < GANG_ORDER.length; i++) {
+    const a = GANG_ORDER[i], b = GANG_ORDER[i + 1];
+    const full = nAt(m, a) === 3 && nAt(m, b) === 2 ? a
+      : nAt(m, b) === 3 && nAt(m, a) === 2 ? b : null;
+    if (full === null) continue;
+    const part = full === a ? b : a;
+    const picked = [...m.get(full).slice(0, 3), ...m.get(part).slice(0, 2), wilds[0]];
+    out.push({
+      kind: 'gangban', cards: picked,
+      text: `${wName} 配 ${cardsName(picked.slice(0, 5), level)} → 钢板（6 张一起走）`,
+    });
+    break;
   }
 
   // ⑥ 什么都不成：建议留着当级牌单出或等后面变化

@@ -100,6 +100,8 @@ export const TIP_REF = {
   /* fix73（2026-12-08）：结构不变量三条 */
   bigBombEarly: 'bomb-small-early-big-late',      // 手上最大那门炸别在开局烧
   assetTear: 'break-never-three',                 // 不为一手单张/对子拆真炸、同花顺
+  bombTearNoNeed: 'bomb-three-places',            // fix108：无必要不拆真炸（唯一例外才放行）
+  lookahead: 'hand-count-thinking',               // fix108：按最佳组牌往后推演 N 步，不只看当下手数
   emptyBombEnd: 'bomb-three-places',              // 残局空炸只买一次牌权
   /* fix76（2026-12-09）：手数真实涨幅 + 拆资产的两条 */
   paybackBigPair: 'play-and-recapture',           // 拆结构涨手，但剩下的硬对能收回来
@@ -387,6 +389,13 @@ function sent(f, tr) {
       return `现在开只换一次牌权，打完还剩 ${f.hands} 手、对手还有 ${f.oppN} 张——小炸开路、大炸留收官`;
     case 'assetTear':
       return `为一手${f.t === 'single' ? '单张' : f.t === 'pair' ? '对子' : '三张'}拆${f.what}不值——它本身就是一次几乎必拿的牌权，拆开只剩散牌，手数还要多走 ${f.after} 手；有别的牌能出就先出别的`;
+    /* fix108：拆真炸的硬门槛——只有收官/对手危险/清死料才算"确有必要" */
+    case 'bombTearNoNeed':
+      return `从${rn(f.rank)}的 ${f.nat} 张真炸里抽 ${f.used} 张，拆了就再也组不回来；对手最少还有 ${f.oppN} 张，既不是收官也不必抢这手牌权，整炸留到该开的时候（📖《炸弹只花在三个地方》）`;
+    case 'lookahead':
+      return f.score < 0
+        ? `往后推演 ${f.steps?.length || 3} 步：${f.tornHard ? `要拆 ${f.tornHard} 门硬牌、` : ''}${f.planGap ? `最佳组牌变差 ${f.planGap} 手、` : ''}后续容易丢牌权——不只看当下少走几手`
+        : `往后推演 ${f.steps?.length || 3} 步：按最佳组牌能顺下去，硬资产留得住`;
     case 'emptyBombEnd':
       return `残局先空放${f.what}不划算——炸只买回一次牌权，而剩下的 ${f.rest} 张还要 ${f.after} 手才走得完：先把小牌打出去（被压也不亏），${f.what}留着压回来、或者留作最后一手收官`;
     case 'closeOut':
@@ -848,8 +857,11 @@ function nextLine(tr, cited = new Set()) {
     const ledNames = led && led.items.length
       ? '：' + led.items.slice(0, 3).map(it => it.label).join('、') + (led.items.length > 3 ? '…' : '')
       : '';
+    /* fix108：fix91 的炸弹账本分支只点名可打炸，漏了"三张+配但配被同花顺占住"
+     * 的准炸坯子；无论走哪条分支，手里的坯子都要单列，否则又回到用户 fix70
+     * "这是两个炸弹和一个准炸弹啊"的质疑。 */
     const bombTxt = led && led.playable
-      ? `你手上还有 ${led.playable} 个炸弹（${ledSplit}）${ledNames}`
+      ? `你手上还有 ${led.playable} 个炸弹（${ledSplit}）${ledNames}${tr.quasiDraft > 0 ? draftText(tr) : ''}`
       : `你手上还有 ${Math.max(0, realN)} 个炸弹（4张炸/同花顺都算）${qz > 0 ? `，另有 ${qz} 门准炸` : draftText(tr)}`;
     /* fix81：原兜底文案永远写"留着是常规打法……该开就开"，在本手已经开炸、
      * 对手只剩 3 张的局面下自相矛盾——玩家读到最后的"留着"就以为 AI 没叫开炸。

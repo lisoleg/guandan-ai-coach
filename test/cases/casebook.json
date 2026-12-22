@@ -152,6 +152,18 @@
       "rule": "localStorage 会被清缓存/隐私策略抹掉且 5MB 配额易满，历史对局必须以 IndexedDB 为主库持久化；启动时从主库回填并合并两边（按 id 取较新），同步 API 保持兼容 Node 测试与既有调用点。"
     },
     {
+      "id": "P-REAL-BOMB-TEAR-ONLY-IF-NECESSARY",
+      "layer": "B",
+      "title": "自然 ≥4 张真炸只能整出，除非收官/对手危险/清死料，绝不为一手牌拆开",
+      "rule": "从最佳组牌里已成型的真炸抽 1~3 张（不管出单张、对子、三张还是三带二）都是一次性消耗，'牌够大'或'当下手数不涨'都不构成理由：真炸整组本身就能压回来。只有 ①出完就上岸 ②对手≤5张必须管 ③清 222/级牌三带二两门死料且无更便宜走法，才算确有必要；否则硬否决。"
+    },
+    {
+      "id": "P-LOOKAHEAD-N-STEPS",
+      "layer": "B",
+      "title": "出牌要按最佳组牌往后推演 N 步，不能只看当下手数下降",
+      "rule": "打分除 before→after 外，还要把出完这手的最佳组牌摊开顺着推演 3 步：只罚真实长期损害（拆硬牌、组牌比精确最优差≥2手、被迫提前开硬牌、后续长且全无控制资产），不因收官阶段正常用炸而重复扣分，也不罚先走小牌；前瞻分必须同步入账（决策证书）。"
+    },
+    {
       "id": "P-PARTNER-LEAD-NO-BLAME",
       "layer": "B",
       "title": "对家领牌不压时归因必须是'不该压对家'，不是'压不过某家AI'",
@@ -1035,6 +1047,51 @@
         { "file": "test/probe-v107.mjs", "item": "S5" },
         { "file": "test/probe-v107.mjs", "item": "S6" },
         { "file": "test/probe-v107.mjs", "item": "S7" }
+      ]
+    },
+    {
+      "id": "C-0108-01",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-REAL-BOMB-TEAR-ONLY-IF-NECESSARY",
+      "say": "用户：'仔细检查代码，看看还有什么Bug和掼蛋技巧可以优化的地方，特别是不要再随便拆炸弹了-除非真的非常有必要'。实测手握 AAAA + 五小对、对手三个4 时，拆 AAAA 出三个A（手数 6→6、无人危险）被 worthIt(mx>=14) 放行，G2 不变量只挡单张/对子。",
+      "expect": "拆自然≥4张真炸出三张/三带二必须与单张/对子一样硬否决；仅收官、对手≤5张、或清222/级牌死料才放行。",
+      "status": "fixed",
+      "fix": "brain.js 新增 realBombTear/bombTearNecessary/bombTearNoNeed 硬否决，并给 worthIt 加必要性前提；兼容既有 keepBomb 账目标记。probe-v108 S3-S4，diag-fix108 随机 600 局零无必要拆真炸。",
+      "evidence": [
+        { "file": "test/probe-v108.mjs", "item": "S3" },
+        { "file": "test/probe-v108.mjs", "item": "S4" }
+      ]
+    },
+    {
+      "id": "C-0108-02",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-LOOKAHEAD-N-STEPS",
+      "say": "用户：'出牌时要考虑最佳组牌以及要推演之后N步再决定，不要只为了减少当下手数，要做长远一点的考虑'。旧引擎 after 只算最优手数，不看最佳组牌是否被破坏、后续是否被迫提前开硬牌。另审计发现 wildSuggestions 补钢板只给 4 张牌却称 6 张钢板（非法建议）。",
+      "expect": "决策必须按最佳组牌推演后续 N 步、只罚真实长期损害且同步入账；逢人配建议必须是规则可复现的合法组合。",
+      "status": "fixed",
+      "fix": "新增 coach/lookahead.js（3 步 beam 前瞻），brain.js 接入 add/bump 同源记账，explain.js 与 test-certificate.mjs 同步类目；arrange.js 修正 wildSuggestions 补钢板为 3+2+配 6 张合法钢板。probe-v108 S1/S5/S6。",
+      "evidence": [
+        { "file": "test/probe-v108.mjs", "item": "S1" },
+        { "file": "test/probe-v108.mjs", "item": "S5" },
+        { "file": "test/probe-v108.mjs", "item": "S6" }
+      ]
+    },
+    {
+      "id": "C-0108-03",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-BOMB-ONE-LEDGER",
+      "say": "代码审计发现：手里一张逢人配都没有时，bombLedger 仍把普通三张（如三个Q）列成 draft（准炸坯子）；且 fix91 改为『可打炸点名』分支后漏了 draftText，配被同花顺占住的坯子不再单列。",
+      "expect": "没有逢人配就不得凭空报『三张+配』坯子；有配但被占住时，无论走哪条炸弹盘点分支都必须单列坯子并交代配是共享的。",
+      "status": "fixed",
+      "fix": "tactics.bombLedger 的 draftRanks 增加 wildsAll>0 前提；explain.js nextLine 的账本分支补 draftText；probe-v70 S1a 口径同步兼容 fix91 点名文案（仍锁 2 个与两门实物）。probe-v70 S1-S2。",
+      "evidence": [
+        { "file": "test/probe-v70.mjs", "item": "S1a" },
+        { "file": "test/probe-v70.mjs", "item": "S1b" },
+        { "file": "test/probe-v70.mjs", "item": "S1c" },
+        { "file": "test/probe-v70.mjs", "item": "S2" }
       ]
     }
   ]

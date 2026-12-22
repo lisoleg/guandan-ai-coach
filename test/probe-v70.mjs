@@ -36,8 +36,13 @@ const r1 = B.advise(ctxOf(H_BOTH));
 const t1 = (r1.story || []).join('');
 
 check('S1a 报出 2 个真炸（同花顺 + 8888）', () => {
-  if (!/2 个真炸（4张炸\/同花顺都算）/.test(t1) && !/还有 2 个炸弹（4张炸\/同花顺都算）/.test(t1))
-    throw new Error(`炸弹数没报 2：${t1.slice(0, 120)}`);
+  /* fix91 后全项目统一走 bombLedger 文案：报总数＋点名具体哪几门。
+   * 两种口径都锁"2 个"且必须点出同花顺与 4张8，语义不降级。 */
+  if (/2 个真炸（4张炸\/同花顺都算）/.test(t1) || /还有 2 个炸弹（4张炸\/同花顺都算）/.test(t1)) return;
+  const m = /还有 2 个炸弹（[^）]*）：([^\n]*?)(?:，另有|——|$)/.exec(t1);
+  if (!m) throw new Error(`炸弹数没报 2：${t1.slice(0, 120)}`);
+  if (!/同花顺/.test(m[1]) || !/4张8/.test(m[1]))
+    throw new Error(`2 个炸弹没点出同花顺与 4张8：${m[1]}`);
 });
 check('S1b 准炸坯子单列并点出 Q', () => {
   const m = /另有 1 门准炸坯子（([^）]*)）/.exec(t1);
