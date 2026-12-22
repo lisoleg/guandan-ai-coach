@@ -164,6 +164,30 @@
       "rule": "打分除 before→after 外，还要把出完这手的最佳组牌摊开顺着推演 3 步：只罚真实长期损害（拆硬牌、组牌比精确最优差≥2手、被迫提前开硬牌、后续长且全无控制资产），不因收官阶段正常用炸而重复扣分，也不罚先走小牌；前瞻分必须同步入账（决策证书）。"
     },
     {
+      "id": "P-NATURAL-2-IS-LOWEST",
+      "layer": "B",
+      "title": "自然2 的 rank 是 15，但比较序全场最小；任何'大牌'判断都必须走 orderOfRank",
+      "rule": "isPartnerHardPlay / controlOf / 火力成本等所有牌点判断一律禁止裸比 rank：自然2(rank15)不得判成对家硬牌或封顶牌，级牌(rank=lv)才是 16 档；打2 时 rank15 才算级牌。残局对家出三个2是在清死料，AI 必须敢压。"
+    },
+    {
+      "id": "P-PASS-INTEL-SEQUENCE-HIGH",
+      "layer": "B",
+      "title": "不要推断必须记顺牌的 high 与张数，只有同型同长才可跨档推断",
+      "rule": "passLog 除了 rank/trio/pair 还要记 high 与 total（实际张数）；顺子/连对/钢板比对 high 时先比对实际张数（liandui/gangban 的 len 是几连/几组，不是张数）。小顺子不要不等于大顺子接不住。"
+    },
+    {
+      "id": "P-AI-DECLARED-COMBO-HONORED",
+      "layer": "B",
+      "title": "AI 显式声明的牌型必须原样采用，人类位无声明时才按最强读法",
+      "rule": "同一组牌可能有多个同张数合法解（三带二的三头尤其常见）。AI 已经按 combo.t/trio/pair 评估过，就按它的声明入账；只按牌面反推最强声明会让 AI 的评估白算，还白白暴露更强的三头。"
+    },
+    {
+      "id": "P-BOMB-THEN-FEED-ALL-SEATS",
+      "layer": "B",
+      "title": "炸完不送小单必须在座位 AI 与教练层同时落地",
+      "rule": "上一手靠炸弹/同花顺/天王拿到牌权后，领单张≤J或对子≤10等于把牌权还给下家，炸弹白炸；下家是对家时属于正经喂牌不罚，对手已到危险线交给抢牌权规则。座位 AI 必须读 ctx.lastWon，不能只 coach 层会讲。"
+    },
+    {
       "id": "P-PARTNER-LEAD-NO-BLAME",
       "layer": "B",
       "title": "对家领牌不压时归因必须是'不该压对家'，不是'压不过某家AI'",
@@ -1092,6 +1116,92 @@
         { "file": "test/probe-v70.mjs", "item": "S1b" },
         { "file": "test/probe-v70.mjs", "item": "S1c" },
         { "file": "test/probe-v70.mjs", "item": "S2" }
+      ]
+    },
+    {
+      "id": "C-0109-01",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-NATURAL-2-IS-LOWEST",
+      "say": "第二轮代码审计：isPartnerHardPlay 用 r>=15 / r>=14 等裸 rank 阈值，把对家的单2/对2/三个2/三个2带对都判成'主攻硬牌'，AI 与教练从此永远不压；controlOf 同样用裸 rank，把最小的自然2当成封顶牌、把级牌当成普通点数。",
+      "expect": "自然2 一律按比较序 2 档处理：不是对家硬牌，也不是封顶牌；级牌/王按 16/17/18 档；打2 时 rank15 是级牌另论。",
+      "status": "fixed",
+      "fix": "tactics.isPartnerHardPlay 全面改走 orderOfRank（王按原数值）；guandan-ai.controlOf 同口径；test-tactics 旧断言同步改对。probe-v109 S1/S2。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S1a" },
+        { "file": "test/probe-v109.mjs", "item": "S1b" },
+        { "file": "test/probe-v109.mjs", "item": "S2" }
+      ]
+    },
+    {
+      "id": "C-0109-02",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-PASS-INTEL-SEQUENCE-HIGH",
+      "say": "passLog 只写 rank=this.last.rank ?? null，而顺子/连对/钢板/同花顺的牌点存在 high 里；AI 的'不要推断'对这四类牌型整段失效，连 3-7 顺子不要都推不出 2-6 也压不住。",
+      "expect": "passLog 记 high 与实际张数；canBeatRecorded 按同型同长比 high，大小方向正确。",
+      "status": "fixed",
+      "fix": "guandan-game._pass 补 high/total；guandan-ai.cannotBeatRecorded 用 totalOf（实体牌张数优先），兼容旧探针 len 口径。probe-v109 S3。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S3a" },
+        { "file": "test/probe-v109.mjs", "item": "S3b" },
+        { "file": "test/probe-v109.mjs", "item": "S3c" }
+      ]
+    },
+    {
+      "id": "C-0109-03",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-AI-DECLARED-COMBO-HONORED",
+      "say": "_findCombo 对所有出牌都按牌面反推'最强声明'（fix105 为人类位设计），AI 明明选了三个10带对J，引擎改成三个J带对10，AI 的手数与牌权评估全部失真。",
+      "expect": "AI 的声明原样采用；人类位继续按最强读法，fix105 不回退。",
+      "status": "fixed",
+      "fix": "_findCombo 增加 declared 参数，aiStep 把 play 透传；同牌同型且字段一致才采用，且必须通过 canBeat。probe-v109 S4。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S4a" },
+        { "file": "test/probe-v109.mjs", "item": "S4b" }
+      ]
+    },
+    {
+      "id": "C-0109-04",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-BOMB-THEN-FEED-ALL-SEATS",
+      "say": "技巧页《炸完不送小单——白炸》只在 coach/brain.js 落地；guandan-game 已经把 ctx.lastWon 传给座位 AI，guandan-ai.js 却从不读它，三家实战 AI 炸完照样领小单。",
+      "expect": "座位 AI 也要罚：单张≤J、对子≤10、下家非对家、剩≥4 张、对手未到危险线。",
+      "status": "fixed",
+      "fix": "guandan-ai.scorePlay 新增 lastWonBomb 分支（-50 + bombThenFeed 理由）；探针锁源码与同局面打分。顺牌封顶 controlOf 同轮补齐。probe-v109 S5/S7。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S5a" },
+        { "file": "test/probe-v109.mjs", "item": "S5b" },
+        { "file": "test/probe-v109.mjs", "item": "S7a" }
+      ]
+    },
+    {
+      "id": "C-0109-05",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-LOOKAHEAD-N-STEPS",
+      "say": "座位 AI 的 analyzeShape 是手写粗分组，只认同点炸/三张/对子/单色顺，不认同花顺、钢板、连对、三带二和逢人配组出的牌；拆这些结构的 breakCost 算成 0，与教练层/一键理牌的最佳组牌口径不一致。",
+      "expect": "座位 AI 的拆结构代价必须复用 arrangeHand 的最佳组牌结果，同花顺/炸弹/天王最贵，钢板/连对/顺子次之。",
+      "status": "fixed",
+      "fix": "guandan-ai.js 新增 analyzeStruct（取自 analyzeGuard/arrangeHand）+ STRUCT_COST，scorePlay 与 oppMin<=3 最小代价压牌都改用统一口径；probe-v109 S8。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S8a" },
+        { "file": "test/probe-v109.mjs", "item": "S8b" }
+      ]
+    },
+    {
+      "id": "C-0109-06",
+      "date": "2026-12-23",
+      "layer": "B",
+      "principle": "P-LOOKAHEAD-N-STEPS",
+      "say": "结构代价改用 arrangeHand 后，probe-v35 B 抓出：AI 手握双大王、敌方剩 2 张时，把双大王当普通对子抽一张罚 -30，反而领小单送牌权。",
+      "expect": "双王对不按普通对子锁死；对手进入危险线时拆出一张大王顶住是正着。",
+      "status": "fixed",
+      "fix": "analyzeStruct 跳过纯王对子组；probe-v35 A/B/C 全恢复。",
+      "evidence": [
+        { "file": "test/probe-v109.mjs", "item": "S8c" }
       ]
     }
   ]

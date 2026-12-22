@@ -213,7 +213,9 @@ export function solveEndgameExact(pos, level, opts = {}) {
       }
       if (res && last) res = dfs(A, O, null, true);            // 对手也可过牌
     }
-    memo.set(k, res);
+    /* fix109：搜索被预算截断时 res=false 只是"没算出来"，不是"这局面必败"。
+     * 写进 memo 会污染后续分支（同一局面第二次查到假阴性），残局守门误判。 */
+    if (!capped) memo.set(k, res);
     return res;
   }
 

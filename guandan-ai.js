@@ -62,9 +62,11 @@ function leftoverContestable(restCards, lv, mem, oppSeats, counts) {
     let n = 0;
     for (let o = 3; o <= 15; o++) {
       const vo = o === 15 ? 2 : (o === lv ? 16 : o);
-      if (vo > ord) n += mem.left(o, []);
+      /* fix109：手里的牌不是"外面"的牌——旧版传 [] 把自己剩下的牌也算成对手能接的，
+       * 明明自己捏着唯一的大牌，还判"接得住"而抢着先出大牌。 */
+      if (vo > ord) n += mem.left(o, restCards);
     }
-    return n + mem.jokerLeft([], false) + mem.jokerLeft([], true);
+    return n + mem.jokerLeft(restCards, false) + mem.jokerLeft(restCards, true);
   };
   return combos.every((c) => {
     const high = ordOf(c.cards.reduce((a, b) => (ordOf(b, lv) > ordOf(a, lv) ? b : a)), lv);
@@ -156,12 +158,34 @@ function breakCost(cardGroup, used) {
   let cost = 0;
   for (const [g, n] of hit) {
     if (n >= g.cards.length) continue;
-    if (g.kind === 'bomb') cost += 10;
-    else if (g.kind === 'run') cost += 7;
-    else if (g.kind === 'triple') cost += 5;
-    else if (g.kind === 'pair') cost += 3;
+    cost += g.cost ?? (g.kind === 'bomb' ? 10
+      : g.kind === 'run' ? 7 : g.kind === 'triple' ? 5 : g.kind === 'pair' ? 3 : 0);
   }
   return cost;
+}
+
+/* fix109：座位 AI 以前用手写 analyzeShape（只认同点炸/三张/对子/单色顺），
+ * 不认同花顺、钢板、连对、三带二与逢人配补成的结构，拆这些牌的代价算成 0。
+ * 改用与教练层、一键理牌同一份 arrangeHand 组牌来算拆结构代价。 */
+const STRUCT_COST = {
+  saturn: 10, tonghua: 10, bomb: 10,
+  gangban: 7, liandui: 7, shunzi: 7,
+  trio2: 5, triple: 5, pair: 3,
+};
+function analyzeStruct(hand, level) {
+  const cardGroup = new Map();
+  let groups = [];
+  try { groups = analyzeGuard(hand, level).groups || []; } catch { groups = []; }
+  for (const g of groups) {
+    const cost = STRUCT_COST[g.kind];
+    if (!cost) continue;
+    /* 双王对不是普通对子：对手剩 2 张时拆出一张大王顶住是正着，
+     * 不能按"拆对子 -30"锁死（probe-v35 B 抓出）。 */
+    if (g.kind === 'pair' && g.cards.every(c => isJoker(c))) continue;
+    const entry = { kind: g.kind, cards: g.cards, cost };
+    for (const c of g.cards) cardGroup.set(c, entry);
+  }
+  return { cardGroup };
 }
 
 /** 出这手牌的"火力成本"：王/级牌/2/A 都很贵 */
@@ -190,8 +214,28 @@ function controlOf(play, ctx) {
     return false;
   }
   const need = t === 'single' ? 1 : t === 'pair' ? 2 : t === 'triple' ? 3 : 0;
-  if (!need) return false;
-  const myOrd = play.rank ?? 0;
+  if (!need) {
+    /* fix109 技巧《顺牌封顶》：同长更高窗口一家都不存在时，这手顺子/连对/钢板
+     * 同类里没人压得住——和单张级牌封顶一样该拿"能控场"的奖励。旧版对所有
+     * 多张牌型一律 return false，10-J-Q-K-A 的顺子也被当成没牌权。 */
+    if (['shunzi', 'liandui', 'gangban'].includes(t)) {
+      const len = t === 'shunzi' ? 5 : t === 'liandui' ? 3 : 2;
+      const per = t === 'liandui' ? 2 : t === 'gangban' ? 3 : 1;
+      for (let hi = (play.high ?? 0) + 1; hi <= 14; hi++) {
+        let live = true;
+        for (let r = hi - len + 1; r <= hi; r++) {
+          if (mem.left(r, hand) < per) { live = false; break; }
+        }
+        if (live) return false;                 // 外面还能凑出同长更高的窗口
+      }
+      return true;
+    }
+    return false;
+  }
+  /* fix109：这里原来是裸 rank，导致全场最小的自然2(rank15)被当成 15 档封顶牌、
+   * 级牌(rank=lv)被当成 lv 档。比较必须走与 canBeat 同一套 orderOfRank：
+   * 2<3<…<A<级牌<小王<大王。 */
+  const myOrd = orderOfRank(play.rank ?? 0, level);
   // 王：小王只有大王能压；大王无解
   if (myOrd === 18) return true;
   if (myOrd === 17) return mem.jokerLeft(hand, true) === 0;
@@ -231,12 +275,20 @@ function cannotBeatRecorded(pm, seat, play) {
   if (!recs || !recs.length) return false;
   if (play.t === 'saturn') return false;
   if (play.t === 'bomb' || play.t === 'tonghua') return false;
-  const seq = ['shunzi', 'liandui', 'gangban'].includes(play.t);
-  const myRank = play.t === 'trio2' ? (play.trio ?? -1) : (play.rank ?? -1);
+  const seq = ['shunzi', 'liandui', 'gangban', 'tonghua'].includes(play.t);
+  /* fix109：顺牌的牌点在 high 而不是 rank；长度用实际张数（shunzi 固定 5 张、
+   * liandui/gangban 的 len 是"几连/几组"不是张数），只有同型同长才能推断档位。 */
+  const defaultTotal = (t) => t === 'shunzi' || t === 'tonghua' ? 5
+    : t === 'liandui' || t === 'gangban' ? 6 : null;
+  const myRank = play.t === 'trio2' ? (play.trio ?? -1) : (play.rank ?? play.high ?? -1);
+  /* 张数优先取实体牌；没有实体牌时（历史探针/旧日志）才退回 len 或牌型默认张数。
+   * liandui/gangban 的 len 是"几连/几组"（3/2），有 cards 时绝不能用 len 当张数。 */
+  const totalOf = (x) => x.total ?? (x.cards ? x.cards.length : (x.len ?? defaultTotal(x.t)));
+  const myTotal = totalOf(play);
   for (const r of recs) {
     if (r.t !== play.t) continue;
-    if (seq && r.len !== play.len) continue;
-    const theirRank = r.t === 'trio2' ? (r.trio ?? -1) : (r.rank ?? -1);
+    if (seq && totalOf(r) !== myTotal) continue;
+    const theirRank = r.t === 'trio2' ? (r.trio ?? -1) : (r.rank ?? r.high ?? -1);
     if (theirRank >= myRank) return true;   // 他连更大的都没要 → 这手更接不住
   }
   return false;
@@ -248,7 +300,10 @@ function cannotBeatRecorded(pm, seat, play) {
  * @param {number} level 级牌
  * @param {'easy'|'normal'|'hard'|'master'} skill
  */
-export function createAI(seat, level, skill = 'normal') {
+export function createAI(seat, level, skill = 'normal', opts = {}) {
+  /* fix109：火力成本的早期权重可调（默认沿用 4，A/B 标定用）；
+   * 通过 opts 传入而非全局状态，保证同进程对比不串味。 */
+  const powerEarly = Number.isFinite(opts.powerEarly) ? opts.powerEarly : 4;
   const partner = (seat + 2) % 4;
   const oppA = (seat + 1) % 4, oppB = (seat + 3) % 4;
   const lv = level;
@@ -298,7 +353,7 @@ export function createAI(seat, level, skill = 'normal') {
      * 或对手快走完必须顶住，拆炸压牌夺回牌权是对的（提示引擎同口径）。
      * 2026-11-15：brk 与 sp 常是同一次拆的两本账，只记 sp 这本（避免双重罚）； */
     const sp = splitHard(ctx.guard, play.cards);
-    const brk = breakCost(shape.cardGroup, play.cards);
+    const brk = breakCost(ctx.struct.cardGroup, play.cards);
     if (brk && !sp) {
       s -= brk * 10;
       if (brk >= 5) why.push(gain > 0
@@ -319,7 +374,7 @@ export function createAI(seat, level, skill = 'normal') {
     }
 
     // ③ 火力成本：大牌留着打残局
-    s -= powerCost(play, lv) * (totalLeft > 12 ? 4 : 1.4);
+    s -= powerCost(play, lv) * (totalLeft > 12 ? powerEarly : 1.4);
 
     // ④ 炸弹纪律（非必要不开炸；但"小炸及时用，大炸留收官"——4 张小炸抢牌权代价可接受，
     //    6 张以上大炸/同花顺是定海神针，重罚；对手第一手顺子值得拦（枪打第一顺））
@@ -351,6 +406,19 @@ export function createAI(seat, level, skill = 'normal') {
       else if (TIER(play) > 0) s -= 360;
       else if (isPartnerHardPlay(ctx.last, lv)) s -= 300;
       else s -= 70;
+    }
+
+    /* ⑤b fix109 技巧《炸完不送小单——白炸》：座位 AI 以前根本没读 ctx.lastWon，
+     * 教练层罚了、实战 AI 照送小单——炸弹换来的牌权又原样还回去。口径与
+     * coach/brain.js 一致：单张 ≤J、对子 ≤10 算"下家顺手就接走的小牌"；
+     * 下家是对家＝正经喂牌不罚；对手已到危险线是抢牌权场，交给别的规则管。 */
+    const lastWonBomb = !!ctx.lastWon && ['bomb', 'tonghua', 'saturn'].includes(ctx.lastWon.t);
+    if (isFree && lastWonBomb && rest.length >= 4 && oppMin > 2
+        && ctx.nextSeat !== partner
+        && (play.t === 'single' || play.t === 'pair')
+        && orderOfRank(play.rank ?? play.high ?? 0, lv) <= (play.t === 'single' ? 11 : 10)) {
+      s -= 50;
+      why.push('bombThenFeed：上一手炸弹换来的牌权，领小牌会被下家顺手接走——炸弹白炸；要么走整组，要么顶大牌卡住下家');
     }
 
     // ⑥ 自由领出：先小后大清小牌；有鬼打一张 / 无鬼打一夯；情况不明对子先行
@@ -518,10 +586,11 @@ export function createAI(seat, level, skill = 'normal') {
 
   function ctxOf(ctx) {
     const shape = analyzeShape(ctx.hand, lv);
+    const struct = analyzeStruct(ctx.hand, lv);
     const mem = buildMemory(ctx.history, lv);
     const precise = skill === 'master' || skill === 'hard';
     const c = {
-      ...ctx, shape, mem,
+      ...ctx, shape, struct, mem,
       pm: passMemory(ctx.passes),
       opps: [oppA, oppB],
       isFree: !ctx.last,
@@ -645,7 +714,7 @@ export function createAI(seat, level, skill = 'normal') {
       // 旧排序只比火力，会把顺子/对子拆了去压一张小单，压住了人也废了
       const cheap = [...plays].sort((a, b) =>
         (TIER(a) - TIER(b))
-        || (breakCost(ctx.shape.cardGroup, a.cards) - breakCost(ctx.shape.cardGroup, b.cards))
+        || (breakCost(ctx.struct.cardGroup, a.cards) - breakCost(ctx.struct.cardGroup, b.cards))
         || (powerCost(a, lv) - powerCost(b, lv))
         || (a.cards.length - b.cards.length))[0];
       if (cheap) return { ...cheap, why: [`对手只剩 ${oppMin} 张：用最小的代价压住，别放他走完`] };
@@ -707,4 +776,4 @@ export function createAI(seat, level, skill = 'normal') {
 export default { createAI, buildMemory, SKILLS, SKILL_CN };
 
 /** 单元测试入口（test-ai-strength.mjs 用）：读牌推断是纯函数，单独可测 */
-export const __test = { passMemory, cannotBeatRecorded, analyzeShape, controlOf };
+export const __test = { passMemory, cannotBeatRecorded, analyzeShape, analyzeStruct, breakCost, controlOf };

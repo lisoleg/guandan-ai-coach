@@ -95,10 +95,13 @@ t('搭档硬牌：炸弹/同花顺/天王不可压', () => {
     if (!isPartnerHardPlay(c, 2)) throw new Error(c.t);
   }
 });
-t('搭档硬牌：A/2/级牌单张不可压', () => {
+t('搭档硬牌：A/级牌/王单张不可压，自然2 是最小牌可压', () => {
   if (!isPartnerHardPlay({ t: 'single', rank: 14, cards: [] }, 2)) throw new Error('A');
-  if (!isPartnerHardPlay({ t: 'single', rank: 15, cards: [] }, 2)) throw new Error('2');
+  /* fix109：自然2(rank15)在比较序里最小，旧版当成硬牌导致 AI 永远不压对家的 2。 */
+  if (isPartnerHardPlay({ t: 'single', rank: 15, cards: [] }, 2)) throw new Error('自然2 应该可压');
+  if (!isPartnerHardPlay({ t: 'single', rank: 15, cards: [] }, 15)) throw new Error('打2 时它是级牌，不可压');
   if (!isPartnerHardPlay({ t: 'single', rank: 5, cards: [] }, 5)) throw new Error('级牌');
+  if (!isPartnerHardPlay({ t: 'single', rank: 17, cards: [] }, 5)) throw new Error('小王');
   if (isPartnerHardPlay({ t: 'single', rank: 7, cards: [] }, 5)) throw new Error('7 应该可压');
 });
 t('搭档硬牌：K 以上对子不可压', () => {

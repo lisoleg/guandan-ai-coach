@@ -785,13 +785,18 @@ export function isPartnerHardPlay(combo, level) {
   if (!combo) return false;
   if (TIER(combo) > 0) return true;                          // 炸弹/同花顺/天王：绝对不能压
   const r = combo.rank ?? combo.high ?? combo.trio ?? 0;
-  if (combo.t === 'single') return r >= 15 || r === level || r >= 14;  // A/2/级牌单张
-  if (combo.t === 'pair') return r >= 13 || r === level || r >= 15;    // K 以上对子
-  if (combo.t === 'triple') return r >= 12 || r === level;
+  /* fix109：自然2 的 rank 是 15，但在掼蛋比较序里它最小（orderOfRank=2）。
+   * 旧版 `r >= 15` 把对家的单2/对2/三个2/三个2带对误判成"主攻硬牌"，
+   * 于是 AI 与教练都永远不压——尤其残局对家出三个2就是在清死料，放行等于送走。
+   * 统一走 orderOfRank（级牌16、大小王17/18仍按原数值），阈值按原口径保留。 */
+  const ord = (x) => (x === 17 || x === 18 ? x : orderOfRank(x, level));
+  if (combo.t === 'single') return ord(r) >= 14;   // A / 级牌 / 王
+  if (combo.t === 'pair') return ord(r) >= 13;     // K 以上对子 / 级牌对 / 双王对
+  if (combo.t === 'triple') return ord(r) >= 12;   // Q 以上三张 / 级牌三张
   /* 2026-11-12（用户反馈"不能压对家太绝对了"）：三带二/顺子/连对/钢板不再一律算
    * "他的路线"——对家出三个7带对2这种小牌，本来就是在清小牌，我出得起完全可压；
    * 只有 Q 以上的三带二 / K 以上的顺子连对才算他真正的主攻路线。 */
-  if (combo.t === 'trio2') return (combo.trio ?? 0) >= 12 || combo.trio === level;
+  if (combo.t === 'trio2') return ord(combo.trio ?? 0) >= 12;
   /* fix90（2026-12-13，与 fix85/fix89 同一口径）：顺牌（顺子/连对/钢板）里的
    * 级牌按**自然点数下放**，不存在"级牌顺牌"这种东西——`combo.high === level`
    * 这一支把"最大牌恰好落在级牌点数"的最小顺子判成硬牌：打7 的 34567、打8 的

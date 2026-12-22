@@ -490,7 +490,9 @@ export class GuandanGame {
     }
     const ms = Date.now() - t0;
     if (!play) { this._pass(seat); return { seat, action: 'pass', ms }; }
-    const combo = this._findCombo(play.cards, ctx.last);
+    /* fix109：AI 已经在 combo 里声明了牌型（尤其三带二的"三头"），必须原样采用；
+     * 只按牌面反推最强声明会把"三个10带对J"改判成"三个J带对10"，AI 的评估全白算。 */
+    const combo = this._findCombo(play.cards, ctx.last, play);
     if (!combo) { this._pass(seat); return { seat, action: 'pass', ms, note: 'AI 内部异常，自动过' }; }
     const flags = {};
     // AI 的判断依据（回放/复盘要能看到"它为什么这么打"，不再是个黑箱）
@@ -501,12 +503,21 @@ export class GuandanGame {
     return { seat, action: 'play', combo, ms };
   }
 
-  _findCombo(cards, last) {
+  _findCombo(cards, last, declared = null) {
     const cands = legalPlays(cards, last, this.level);
     if (!cands.length) return null;
     cands.sort((a, b) => b.cards.length - a.cards.length);
     const exact = cands.filter(c => c.cards.length === cards.length);
     if (!exact.length) return cands[0];
+    /* fix109：AI 传了声明就优先用同牌同型的那一手；人类位不传，仍走 fix105
+     * "同张数多解取最强声明"的口径（玩家点牌时候选本就可能是多种读法）。 */
+    if (declared && declared.t) {
+      const same = (a, b) => a.cards.length === b.cards.length && a.cards.every(c => b.cards.includes(c));
+      const eq = (c, k) => declared[k] == null || c[k] == null || c[k] === declared[k];
+      const hit = exact.find(c => c.t === declared.t && same(c, declared)
+        && eq(c, 'rank') && eq(c, 'trio') && eq(c, 'pair') && eq(c, 'high') && eq(c, 'len'));
+      if (hit && canBeat(hit, last, this.level)) return hit;
+    }
     /* fix105（2026-12-20，用户截图"JJJ不能压三个J（其中一张逢人配）"）：
      * 同一组牌有多个同张数合法解时（例：{J,J,J,10,10,♥8=逢人配} 既可读成
      * 三个10带对J、也可读成三个J带对10），旧版直接取 exact[0]（枚举序里
@@ -590,6 +601,10 @@ export class GuandanGame {
       this.passLog.push({
         seat, t: this.last.t, rank: this.last.rank ?? null,
         len: this.last.len ?? null, trio: this.last.trio ?? null, pair: this.last.pair ?? null,
+        /* fix109：顺子/连对/钢板/同花顺的牌点存在 high 里，旧版只记 rank=null，
+         * AI 的"不要推断"对这四类牌型整段失效（连大顺子都当成压不住）。 */
+        high: this.last.high ?? null,
+        total: this.last.cards ? this.last.cards.length : null,
       });
     }
     this.matchLog.pass({ seat, last: this.last });
