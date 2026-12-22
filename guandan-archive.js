@@ -12,8 +12,10 @@
  * 2. **重算不靠猜**：mem 由"存档里的历史出牌"重新喂一遍（createMemory 的 seen 与
  *    各家剩牌都是这么算出来的），log 由"我该出牌之前的所有出牌"造一个只读壳
  *    （引擎只用到 log.partnerPlays）。
- * 3. **存储可降级**：浏览器用 localStorage；Node 测试（无 localStorage）落内存 Map，
- *    所以存档/读取/重算都能在闸门里跑，不依赖浏览器。
+ * 3. **存储可降级**：浏览器以 IndexedDB 为主库（fix107：localStorage 会被清缓存/隐私
+ *    策略抹掉、且 5MB 配额易满，用户明确要求"历史对局存放在本地数据库而不是
+ *    localStorage，否则会丢失"）；localStorage 保留为同步镜像，保证既有同步 API
+ *    （saveGame/loadGame/listGames）与 Node 闸门探针零改动可用。Node/无 IDB 时落内存。
  */
 
 import { comboText } from './guandan-core.js';
@@ -22,7 +24,10 @@ import { makeEndgameHook } from './guandan-teach.js';
 import { advise as brainAdvise } from './coach/brain.js';
 
 const KEY = 'guandan.archive.v1';
-const MAX_GAMES = 30;          // 只留最近 30 局（一局约 40~80KB，localStorage 5MB 够用）
+const DB_NAME = 'guandan_archive_db';
+const DB_STORE = 'games';
+const DB_VER = 1;
+const MAX_GAMES = 30;          // 同步镜像只留最近 30 局（IndexedDB 本身另存全量在内存镜像外）
 const SCHEMA = 1;
 
 /* ── 存储层：localStorage 不可用（Node / 隐私模式）时退回内存 ── */
@@ -64,7 +69,64 @@ function readAll() {
     return d.games;
   } catch { return []; }
 }
-function writeAll(games) { return writeRaw(JSON.stringify({ v: SCHEMA, games })); }
+function writeAll(games) {
+  const ok = writeRaw(JSON.stringify({ v: SCHEMA, games }));
+  if (ok) idbMirror(games);   // 异步镜像到 IndexedDB（不挡出牌；localStorage 被清也能回填）
+  return ok;
+}
+
+/* ── IndexedDB 主库（fix107）：localStorage 只是同步镜像，真持久化靠这里 ── */
+let dbPromise = null;
+function idb() {
+  if (typeof indexedDB === 'undefined' || !indexedDB) return Promise.resolve(null);
+  if (!dbPromise) dbPromise = new Promise(resolve => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VER);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  return dbPromise;
+}
+function idbMirror(games) {
+  return idb().then(db => {
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        const st = tx.objectStore(DB_STORE);
+        st.clear();
+        for (const g of games) st.put(g);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch { resolve(false); }
+    });
+  }).catch(() => false);
+}
+/** 启动时从 IndexedDB 回填被清掉的 localStorage，并按 id 合并两边（取 ts 较新者） */
+export async function hydrateArchive() {
+  const db = await idb();
+  if (!db) return { restored: 0, total: readAll().length };
+  const disk = await new Promise(resolve => {
+    try {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    } catch { resolve([]); }
+  });
+  const byId = new Map();
+  for (const g of [...readAll(), ...disk]) if (g && g.id) byId.set(g.id, g);
+  const merged = [...byId.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, MAX_GAMES);
+  const before = readAll().length;
+  writeAll(merged);
+  return { restored: Math.max(0, merged.length - before), total: merged.length };
+}
 
 /* ── 出牌/组合压平成纯数据（combo 里有数组，JSON 进出后要保持可读） ── */
 function plainCombo(c) {

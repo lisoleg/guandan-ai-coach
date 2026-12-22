@@ -139,6 +139,17 @@
       "layer": "A",
       "title": "王出完后级牌单张是全场最大单张，拆结构拿它拿牌权是正着",
       "rule": "大小王出完（记牌器王0/4）时，级牌单张只被炸弹压、是全场最大单张；此时拆对级牌/拆级牌三带二把它拿出来跟小单＝稳拿一次牌权，小单牌跟着走。keepBigPair（拆大对）与 fix57-I（跟小单拆结构）两条劝退规则都必须对'级牌单张全大'豁免，不能说'拆结构去压不划算'或'对级牌留着更值'（自相矛盾）。"
+    },    {
+      "id": "P-PASS-REVIEW-SAME-RULER",
+      "layer": "B",
+      "title": "逐手点评必须覆盖'不要'步，用同一把尺判合不合理",
+      "rule": "复盘的逐手点评不能只列出牌的手，玩家选'不要'同样是一次决策：当时 AI 也建议不要、或对家快走完不抢自己人牌权 → 合理；当时建议出牌却放过、且对手只剩≤4张 → 不合理并给出当时建议。尺子取当时存的 advice（不事后翻案），评级依据 pass 步自身快照（不要那一刻的各家剩牌）。"
+    },
+    {
+      "id": "P-ARCHIVE-INDEXEDDB",
+      "layer": "B",
+      "title": "历史对局存 IndexedDB 主库，localStorage 仅作同步镜像",
+      "rule": "localStorage 会被清缓存/隐私策略抹掉且 5MB 配额易满，历史对局必须以 IndexedDB 为主库持久化；启动时从主库回填并合并两边（按 id 取较新），同步 API 保持兼容 Node 测试与既有调用点。"
     },
     {
       "id": "P-PARTNER-LEAD-NO-BLAME",
@@ -994,6 +1005,37 @@
       "status": "fixed",
       "fix": "trio2PairBorrow fact 带 isLv/worth，explain 按级牌与否分支文案。probe-v106 S6。",
       "evidence": [ { "file": "test/probe-v106.mjs", "item": "S6" } ]
+    },
+    {
+      "id": "C-0107-01",
+      "date": "2026-12-22",
+      "layer": "B",
+      "principle": "P-PASS-REVIEW-SAME-RULER",
+      "say": "（图4）用户：'逐手点评应该对我的不要也进行点评，不要的是不是合理'。原来 myPlayNotes 只收 kind==='play'，pass 步完全不出现在逐手点评里。",
+      "expect": "逐手点评列出'不要'步并给出合理/一般/不合理评级与理由；当时也建议不要或让对家走→合理，对手快走完仍放过→不合理并列出当时建议。",
+      "status": "fixed",
+      "fix": "stepNotes 新增 pass 分支与 _judgePass，myPlayNotes 收录 pass（kind=pass/combo=null），notesHtml 显示'不要'标签与口径说明。probe-v107 S1-S4。",
+      "evidence": [
+        { "file": "test/probe-v107.mjs", "item": "S1" },
+        { "file": "test/probe-v107.mjs", "item": "S2" },
+        { "file": "test/probe-v107.mjs", "item": "S3" },
+        { "file": "test/probe-v107.mjs", "item": "S4" }
+      ]
+    },
+    {
+      "id": "C-0107-02",
+      "date": "2026-12-22",
+      "layer": "B",
+      "principle": "P-ARCHIVE-INDEXEDDB",
+      "say": "（图4）用户：'历史对局应该存放在本地数据库而不是localstorage，否则会丢失，另外就是AI建议应该再回放时进行重算'。原来 guandan-archive.js 只有 localStorage（5MB、清缓存即丢）；回放重算 recomputeAdvice 已存在。",
+      "expect": "以 IndexedDB 为主库持久化，启动回填被清掉的 localStorage；回放页继续自动重算建议。",
+      "status": "fixed",
+      "fix": "guandan-archive.js 新增 idb/idbMirror/hydrateArchive，writeAll 同步写镜像后异步落主库；index.html 启动调 hydrateArchive。probe-v107 S5-S7。",
+      "evidence": [
+        { "file": "test/probe-v107.mjs", "item": "S5" },
+        { "file": "test/probe-v107.mjs", "item": "S6" },
+        { "file": "test/probe-v107.mjs", "item": "S7" }
+      ]
     }
   ]
 }

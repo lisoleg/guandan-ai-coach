@@ -727,6 +727,13 @@ export class GuandanGame {
     for (let i = 0; i < tl.length; i++) {
       const st = tl[i];
       if (st.kind === 'renew') { owner = null; lastPlay = null; continue; }
+      /* fix107（2026-12-22，用户"逐手点评应该对我的不要也进行点评，不要的是不是合理"）：
+       * pass 步不改变桌面归属（owner/lastPlay 保持），但也要出一份评级，
+       * 用当时存的 advice.pass（同一把尺，不事后翻案）判"不要"是否合理。 */
+      if (st.kind === 'pass' && st.seat === 0) {
+        notes.set(i, this._judgePass(lastPlay || st, st, owner));
+        continue;
+      }
       if (st.kind !== 'play') continue;
       if (st.seat === 0) {
         /* fix58-7b：第一步出牌的 prev 不能回退到 tl[0]（deal 事件的手牌快照是
@@ -920,18 +927,58 @@ export class GuandanGame {
     return { grade, lines };
   }
 
-  /** 复盘页用：把逐手点评整理成列表（点一条跳回放到那一步） */
+  /**
+   * fix107：单步点评"我不要"是否合理。
+   * 尺子与实时提示一致：当时 advice.pass 就是"不要"，则判合理（不事后翻案）；
+   * 当时建议出牌却不要，则按桌面归属/对手剩牌/对家配合分级，并给出当时建议。
+   */
+  _judgePass(prev, st, owner) {
+    const lines = [];
+    const adv = st.advice;
+    /* pass 步自身快照就是"不要"那一刻的各家剩牌（比 lastPlay 的出牌前快照新一手） */
+    const pLeft = st.hands?.[2]?.length ?? 0;
+    const oppMin = Math.min(...[1, 3].map(s => st.hands?.[s]?.length ?? 99));
+    if (!adv) {
+      return { grade: 'ok', lines: [{ g: 'ok', t: `这轮选择不要（旧存档没留当时的建议，无法判定合不合理）` }] };
+    }
+    const suggested = adv.cards?.length ? (adv.label || comboText({ cards: adv.cards, t: 'single' }, this.level)) : null;
+    const asSuggested = !!adv.pass;
+    if (asSuggested) {
+      lines.push({ g: 'good', t: `当时 AI 也建议不要——${adv.text || '这手不值得压'}，放过去是对的` });
+      return { grade: 'good', lines };
+    }
+    /* 当时 AI 建议出牌、玩家却不要：按桌面归属与配合分级 */
+    let grade = 'warn';
+    if (owner === 2) {
+      if (pLeft <= 3) {
+        lines.push({ g: 'good', t: `对家只剩 ${pLeft} 张，不要是对的——不抢自己人快走完的牌权，让他继续出` });
+        return { grade: 'good', lines };
+      }
+      lines.push({ g: 'ok', t: `桌上是对家的牌，不要也没错（他还有 ${pLeft} 张，让他先发力）；不过当时 AI 建议出 ${suggested || '一手'} 接管牌权` });
+      return { grade: 'ok', lines };
+    }
+    if (oppMin <= 4) {
+      grade = 'bad';
+      lines.push({ g: 'bad', t: `对手只剩 ${oppMin} 张，这轮不能放——当时 AI 建议出 ${suggested || '一手'} 压住，不要可能让他直接走掉` });
+    } else {
+      lines.push({ g: 'warn', t: `当时 AI 建议出 ${suggested || '一手'} 拿牌权，你这轮不要把节奏让给了对手` });
+    }
+    return { grade, lines, fix: suggested ? { text: `当时建议出 ${suggested}` } : null };
+  }
+
+  /** 复盘页用：把逐手点评整理成列表（点一条跳回放到那一步，含"不要"步） */
   myPlayNotes() {
     const notes = this.stepNotes();
     const out = [];
     let handNo = 0;
     for (const st of this.replay) {
-      if (st.kind !== 'play') continue;
-      if (st.seat !== 0) continue;
+      if (st.seat !== 0 || (st.kind !== 'play' && st.kind !== 'pass')) continue;
       handNo++;
       const n = notes.get(st.i);
       out.push({
-        step: st.i, handNo, combo: st.combo, cards: [...st.cards],
+        step: st.i, handNo, kind: st.kind,
+        combo: st.kind === 'play' ? st.combo : null,
+        cards: st.kind === 'play' ? [...st.cards] : [],
         grade: n ? n.grade : 'ok', lines: n ? n.lines : [],
         fix: n?.fix?.text || null,          // 复算出的"应该出什么"
       });

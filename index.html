@@ -567,8 +567,13 @@ import { readPartner } from './guandan-partner.js';
 import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
 import { trackerLines } from './coach/tracker.js';
 import { tipsByCat } from './coach/tips.js';
-import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice } from './guandan-archive.js';
+import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice, hydrateArchive } from './guandan-archive.js';
 window.__modulesReady = true;
+/* fix107：从 IndexedDB 主库回填被清掉的 localStorage，回填后刷新历史列表 */
+hydrateArchive().then(r => {
+  window.__archiveRestored = r;
+  if (r.restored > 0 && typeof window.openHistory === 'function' && $('history')?.style.display === 'flex') window.openHistory();
+}).catch(() => {});
 
 let game, selected = new Set(), busy = false;
 let expandCard = null;   // 点击展开成整组的那张牌（再点一次同张即取消选择）
@@ -1622,15 +1627,16 @@ function notesHtml() {
     const G = GRADE[x.grade] || GRADE.ok;
     const cls = x.grade === 'bad' ? '' : x.grade === 'warn' ? 'warn' : 'ok';
     const detail = x.lines.map(l => l.t).join('；');
+    const label = x.kind === 'pass' ? '不要' : comboText(x.combo, game.level);
     return `<div class="rv-mistake ${cls}" onclick="openReplay(${x.step})">
       <span class="m-no">第${x.handNo}手</span>
-      <span class="m-body">${G.icon} <b>${comboText(x.combo, game.level)}</b><br>${detail}${x.fix ? `<br><span class="fixline">✔ ${x.fix}</span>` : ''}</span>
+      <span class="m-body">${G.icon} <b>${label}</b><br>${detail}${x.fix ? `<br><span class="fixline">✔ ${x.fix}</span>` : ''}</span>
     </div>`;
   }).join('');
   return `<section class="rv-block">
     <h4><span>我的手 · 逐手点评</span><b>${cnt.good}/${list.length}</b><i>点一条直接跳到回放那一步</i></h4>
     <p class="rv-line">合理 <b>${cnt.good}</b>　一般 ${cnt.ok}　偏早/偏软 <b>${cnt.warn}</b>　不合理 <b>${cnt.bad}</b>　（配合对家的情况写在每条里）</p>
-    <p class="rv-line dim">口径说明：<b>合理</b> = 这手有明确收益（把牌走薄 / 压住关键牌 / 直接走完）；<b>一般</b> = 不亏不赚的过渡手，牌换了个型但没赚到账；<b>偏早/偏软</b> = 有更划算的走法没走；<b>不合理</b> = 手数上涨或拆了回不去的结构。</p>
+    <p class="rv-line dim">口径说明：<b>合理</b> = 这手有明确收益（把牌走薄 / 压住关键牌 / 直接走完）或"不要"判得对（当时也建议不要 / 不抢对家牌权）；<b>一般</b> = 不亏不赚的过渡手，牌换了个型但没赚到账；<b>偏早/偏软</b> = 有更划算的走法没走；<b>不合理</b> = 手数上涨、拆了回不去的结构，或对手快走完时还"不要"。<b>"不要"也逐手点评</b>（fix107）。</p>
     ${rows}</section>`;
 }
 
