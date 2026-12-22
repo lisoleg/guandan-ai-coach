@@ -5,3 +5,4 @@
 *.jpg binary
 *.zip binary
 *.docx binary
+*.bat text eol=crlf

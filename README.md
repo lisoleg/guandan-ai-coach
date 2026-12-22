@@ -1,4 +1,4 @@
-# 掼蛋 AI 陪练 v0.7
+# 掼蛋 AI 陪练 v1.2（网页 + Android + iOS）
 
 一个纯前端的掼蛋教学引擎。它不只告诉你"出什么"，还要把**为什么**说清楚——每一步都带账：手数从几手到几手、外面还有几张能压、对家还差几张、这一手拆了什么资产值不值。
 
@@ -44,6 +44,25 @@
 ```bash
 python -m http.server 8088
 # 打开 http://127.0.0.1:8088
+```
+
+## 手机 App（Android / iOS）与封面计费广告
+
+- 网页版在线试玩：<https://lisoleg.github.io/guandan-ai-coach/>
+- 原生外壳：Capacitor 8（`android/`、`ios/` 工程已生成，包名 `com.guandan.aicoach`，版本 1.2.0）
+- 封面计费广告：`js/ads.js` 接入 Google AdMob——封面 Banner（底部自适应）、开屏 App Open（4 小时频控）、局间插屏（3 分钟频控）；默认 `testMode: true` 走官方测试位，上架前按 `store/release-checklist.md` 换生产 ID
+- 图标与启动图：`scripts/make-mobile-assets.mjs` 纯 Node 生成（无第三方依赖），`scripts/apply-mobile-assets.mjs` 写入双端
+- 返回键：`js/native-shell.js`（先关弹层 → 回封面 → 双击退出）
+- 隐私政策：<https://lisoleg.github.io/guandan-ai-coach/store/privacy-policy.html>
+- 完整构建/签名/上架步骤：`MOBILE.md`；商店文案与合规口径：`store/`
+
+```bash
+npm install                # 安装 Capacitor 与 AdMob 插件
+npm run serve              # 网页预览（?adtest=1 可看封面广告占位）
+npm run mobile:sync        # 构建 mobile/www 并同步到 android/ios
+npm run mobile:android     # 打开 Android Studio
+npm run mobile:ios         # 打开 Xcode（需 macOS）
+npm run test:mobile        # 移动端探针（广告/工程/资源/文档）
 ```
 
 ## 测试

@@ -1,0 +1,21 @@
+{
+  "appId": "com.guandan.aicoach",
+  "appName": "掼蛋AI陪练",
+  "webDir": "mobile/www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b1220"
+  },
+  "ios": {
+    "backgroundColor": "#0b1220",
+    "contentInset": "never"
+  },
+  "plugins": {
+    "AdMob": {
+      "initializeForTesting": true
+    }
+  }
+}

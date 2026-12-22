@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">掼蛋AI陪练</string>
+    <string name="title_activity_main">掼蛋AI陪练</string>
+    <string name="package_name">com.guandan.aicoach</string>
+    <string name="custom_url_scheme">com.guandan.aicoach</string>
+</resources>

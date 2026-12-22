@@ -25,3 +25,21 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+
+# fix110：移动端构建产物（由 npm run mobile:build-www / cap sync 生成）
+mobile/www/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/keystore.properties
+*.jks
+*.keystore
+ios/App/Pods/
+ios/App/App/public/
+ios/App/build/
+ios/DerivedData/
+
+# Python cache
+__pycache__/

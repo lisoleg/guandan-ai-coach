@@ -1,0 +1,26 @@
+{
+  "name": "guandan-ai-coach",
+  "version": "1.2.0",
+  "private": true,
+  "description": "掼蛋 AI 陪练 —— 网页 + Android + iOS 三端（Capacitor 外壳 + AdMob 封面广告）",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "mobile:build-www": "node scripts/build-mobile-www.mjs",
+    "mobile:sync": "npm run mobile:build-www && cap sync",
+    "mobile:android": "npm run mobile:build-www && cap sync android && cap open android",
+    "mobile:ios": "npm run mobile:build-www && cap sync ios && cap open ios",
+    "mobile:assets": "node scripts/make-mobile-assets.mjs && node scripts/apply-mobile-assets.mjs && npm run mobile:build-www && cap sync",
+    "test:mobile": "node test/test-mobile.mjs",
+    "gate": "node test/gate.mjs --full"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1"
+  }
+}

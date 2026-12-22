@@ -2003,6 +2003,33 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 - `test-tactics.mjs` 旧断言把自然 2 列为「A/2/级牌不可压」，与本轮修复直接冲突；断言改为「A/级牌/王不可压、自然 2 可压、打 2 时另论」，并在 `test/cases/casebook.json` 入账。
 - 统一结构口径后 `probe-v35 B` 抓出：座位 AI 手握双大王、对手剩 2 张时，把「双大王」当普通对子罚 -30，反而去领小单。`analyzeStruct` 对纯王对不再按普通对子锁死，回归恢复。
 
+## 十之四十一、fix110 变更清单（2026-12-23 移动端上架：Capacitor 双端 + 封面计费广告）
+
+### 1. 用户诉求
+- 提交 GitHub；
+- 开发可上架应用商店的 Android 与 iPhone 版本；
+- 接入封面计费广告获得收入。
+
+### 2. 架构与落地
+- **Capacitor 8 外壳**：`package.json`、`capacitor.config.json`（`appId=com.guandan.aicoach`、`webDir=mobile/www`）；`npx cap add android` / `ios` 生成原生工程并提交入库。
+- **构建脚本**：`scripts/build-mobile-www.mjs` 只拷贝运行时文件（index.html、guandan-*.js、coach/、js/）到 `mobile/www`（27 文件 / 918KB），并自校验必需文件；`npm run serve` 本地预览。
+- **封面广告（`js/ads.js`）**：零裸导入，仅通过 `window.Capacitor.Plugins.AdMob` 调原生 AdMob 插件，网页端自动 no-op。
+  - 封面 Banner：`BOTTOM_CENTER` + `ADAPTIVE_BANNER`，进封面显示、`start()` 隐藏、`backToSetup()` 重现；
+  - 开屏 App Open：初始化后 `loadAppOpen → showAppOpen`，4 小时频控；
+  - 局间插屏：结算后点「下一局」触发，3 分钟频控；
+  - 默认 `testMode: true` 使用 Google 官方测试广告位；生产位占位 `0000…` 会被 `adIdValid` 拒发请求；广告位 ID 与频控集中在 `AD_CONFIG`，可逐位开关；
+  - 原生调用全部 try/catch 吞异常，广告失败绝不影响对局。
+- **封面 UI（index.html）**：`#adCover` 广告位 + 广告标识；网页端 `?adtest=1` 显示虚线占位条；`has-cover-ad` 给封面底部留出 Banner 高度；启动时 `initAds() → showCoverAd() → maybeShowAppOpen()`。
+- **原生细节**：`js/native-shell.js` 接管安卓返回键（弹层 → 回封面 → 双击退出）；Android Manifest 加 AdMob App ID（测试位）、`ACCESS_NETWORK_STATE`、`AD_ID` 权限、竖屏锁定；`build.gradle` 版本 1.2.0/120、条件读取 `keystore.properties` 的 release 签名；启动主题接 `windowSplashScreenBackground/AnimatedIcon`；iOS `Info.plist` 加 `GADApplicationIdentifier`（测试位）、`NSUserTrackingUsageDescription`、`SKAdNetworkItems`、`ITSAppUsesNonExemptEncryption=NO`、iPhone 仅竖屏；版本 1.2.0。
+- **图标/启动图**：`scripts/make-mobile-assets.mjs` 用纯 Node（zlib 写 PNG + SDF 渲染）生成金环白牌红方片 + AI 徽标：`assets/icon-only.png`、`icon-foreground.png`、`icon-background.png`、`splash.png`；`scripts/apply-mobile-assets.mjs` 写入 Android 5 档 mipmap（方形/圆形/自适应前景）+ layer-list 启动页 + iOS 1024 图标/2732 启动图。
+- **上架材料**：`MOBILE.md`（构建/签名/上架全流程与收入说明）、`store/privacy-policy.html`（已启用 GitHub Pages：`https://lisoleg.github.io/guandan-ai-coach/store/privacy-policy.html`）、`store/listing-zh.md`、`store/data-safety.md`、`store/app-store-privacy.md`、`store/release-checklist.md`。
+- **GitHub**：现有 3 个提交已推送 `origin/main`；仓库为 public，已开启 GitHub Pages（网页版可在线试玩）。
+
+### 3. 验证
+- `test/test-mobile.mjs` **12/0**：广告位校验/生产占位跳过/原生 Banner+开屏+插屏+频控/网页降级/抛错隔离/index 接线/Capacitor 配置/Android 配置/iOS 配置/图标尺寸/www 构建/上架文档。
+- `test/gate.mjs --full`：见交付说明（新增 1 关）。
+- 环境限制：本机无 JDK/Android SDK、无 macOS/Xcode，无法在此产出 APK/IPA；原生工程与签名钩子已就绪，需在装有 Android Studio / Xcode 的机器上执行 `./gradlew bundleRelease` 与 Archive。
+
 ## 十一、附录：关键命令
 
 ```bash

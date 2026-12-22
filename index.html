@@ -124,6 +124,13 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 #setup button{padding:14px;border:0;border-radius:14px;font-size:18px;font-weight:800;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;cursor:pointer;letter-spacing:6px;box-shadow:0 4px 0 #7d8e9c}
 #setup button:active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
 #setup p{font-size:12px;color:#9fc4e8}
+/* ── fix110：封面广告位（网页预览占位；原生端由 AdMob Banner 覆盖屏幕底部） ── */
+#setup.has-cover-ad{padding-bottom:108px;overflow-y:auto}
+#adCover{display:none;position:absolute;left:0;right:0;bottom:0;padding:8px 12px 12px;flex-direction:column;align-items:center;gap:4px;background:linear-gradient(180deg,rgba(4,10,20,0),rgba(4,10,20,.94) 38%);pointer-events:none}
+#adCover.on{display:flex}
+#adCover .ad-tag{align-self:flex-start;font-size:9px;line-height:14px;color:#8fa6bd;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:0 5px}
+#adCover .ad-mock{width:100%;max-width:430px;height:56px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px dashed rgba(212,175,55,.55);border-radius:10px;color:#ffe082;font-size:12px;font-weight:700;background:linear-gradient(180deg,rgba(26,48,78,.95),rgba(14,28,48,.95))}
+#adCover .ad-mock small{color:#8fa6bd;font-weight:600;font-size:10px}
 /* ── 复盘页 ── */#review{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:10;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
 #review .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:22px;max-width:520px;margin:0 auto;width:100%}
 #review h3{color:#ffd54f;margin-bottom:8px}
@@ -403,6 +410,11 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
   <button onclick="start()">开 始 对 局</button>
   <p style="text-align:center;margin-top:8px"><button onclick="openHistory()" style="background:none;border:1px solid #3d5a80;color:#9fc4e8;font-size:13px;font-weight:600;padding:7px 14px;border-radius:10px;cursor:pointer">📂 历史对局（每局自动存档，可回放）</button></p>
   <p style="text-align:center">教学：提示不只给结论——下面会按 ①数牌 ②定位 ③为什么这手 ④为什么不用另一手 逐句讲推理过程，说的都是引擎真算过的数。红桃级牌为逢人配（★）。<br>选牌和边锋一致：<b>单击</b>选中/取消这一张，<b>双击</b>选中全部同点数（已理牌时优先选组牌里它所在的整组——比如三个8带对的双击 8 选三个 8；对子/三张/炸弹，同点数只有一张时选它所在的整组），<b>按住拖动</b>可连着选一串；"提示"再点一次可收回；"⚡一键理牌"优先把同花顺理出来，并列出逢人配配法。右上角"📖 技巧"是本 AI 实际在用的全部掼蛋技巧详解。<br><b>首局抽签决定谁先出</b>；之后进贡者先出（抗贡则由上游先出），赢方按 1/2/3 级升级，打 A 需双上才算过 A；头游的对家接风。<b>你出完牌而对家还没出完，就能看到对家的牌</b>；一局打完，<b>桌面上会亮出名次和各家剩牌</b>，点"本局复盘"看逐手点评。</p>
+  <!-- fix110：封面计费广告位（原生端 AdMob Banner 在屏幕底部展示；网页端 ?adtest=1 显示占位） -->
+  <div id="adCover" aria-label="封面广告">
+    <span class="ad-tag">广告</span>
+    <div class="ad-mock">📣 封面广告位 <small>原生端由 AdMob 展示</small></div>
+  </div>
 </div>
 
 <header>
@@ -568,12 +580,17 @@ import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
 import { trackerLines } from './coach/tracker.js';
 import { tipsByCat } from './coach/tips.js';
 import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice, hydrateArchive } from './guandan-archive.js';
+import { initAds, showCoverAd, hideCoverAd, maybeShowAppOpen, maybeShowInterstitial } from './js/ads.js';
+import { initNativeShell } from './js/native-shell.js';
 window.__modulesReady = true;
 /* fix107：从 IndexedDB 主库回填被清掉的 localStorage，回填后刷新历史列表 */
 hydrateArchive().then(r => {
   window.__archiveRestored = r;
   if (r.restored > 0 && typeof window.openHistory === 'function' && $('history')?.style.display === 'flex') window.openHistory();
 }).catch(() => {});
+/* fix110：封面计费广告 + 原生外壳（Android 返回键）；网页端自动降级为无广告 */
+initAds().then(ok => { window.__adsReady = ok; showCoverAd(); if (ok) maybeShowAppOpen(); }).catch(() => {});
+initNativeShell();
 
 let game, selected = new Set(), busy = false;
 let expandCard = null;   // 点击展开成整组的那张牌（再点一次同张即取消选择）
@@ -604,6 +621,7 @@ function readSkills() {
 }
 window.start = () => {
   $('setup').style.display = 'none';
+  hideCoverAd();      // fix110：开局隐藏封面 Banner，避免遮挡牌桌
   initSfx(); playSfx('click');
   game = new GuandanGame({ levelIdx: +$('level').value || 0, skills: readSkills(), onEvent: onEvent });
   applyTakeover();    // AI 接管状态跨局保留（2026-11-16）
@@ -1296,6 +1314,7 @@ window.sortBySuit = (s) => {
   render();
 };
 window.nextRound = () => {
+  maybeShowInterstitial();   // fix110：局间插屏（仅原生端，频控 3 分钟）
   $('review').style.display = 'none';
   $('overPanel').classList.remove('on');
   hideSeatLefts();
@@ -1313,6 +1332,7 @@ window.nextRound = () => {
 window.backToSetup = () => {
   $('review').style.display = 'none';
   $('setup').style.display = 'flex';
+  showCoverAd();   // fix110：回到封面重新展示 Banner
 };
 
 function setTip(s, coop, story) {

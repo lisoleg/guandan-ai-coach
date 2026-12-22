@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>隐私政策 · 掼蛋 AI 陪练</title>
+<style>
+  body{max-width:760px;margin:0 auto;padding:28px 20px 60px;font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1f2937;background:#f8fafc}
+  h1{font-size:24px;color:#0b1220;margin-bottom:4px}
+  h2{font-size:17px;margin:26px 0 8px;color:#12365c;border-left:4px solid #d4af37;padding-left:8px}
+  .meta{color:#64748b;font-size:13px;margin-bottom:18px}
+  ul{padding-left:22px} li{margin:4px 0}
+  a{color:#1d4ed8}
+  code{background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:13px}
+  .box{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 22px}
+  table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+  th,td{border:1px solid #dbe3ec;padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#eef4fa}
+</style>
+</head>
+<body>
+<div class="box">
+<h1>隐私政策</h1>
+<div class="meta">应用名称：掼蛋 AI 陪练（包名 <code>com.guandan.aicoach</code>）<br>生效日期：2026-12-23　最近更新：2026-12-23</div>
+
+<p>「掼蛋 AI 陪练」（以下简称“本应用”）是一款单机掼蛋练习工具：你与三家 AI 对局，系统在出牌、配合、复盘等环节给出讲解。我们重视你的隐私，本政策说明本应用如何处理信息。</p>
+
+<h2>一、我们不收集什么</h2>
+<ul>
+  <li>本应用<b>没有账号系统</b>，不需要登录，不收集姓名、手机号、邮箱、通讯录、位置、照片或麦克风等个人信息。</li>
+  <li>对局记录、复盘数据、设置项仅保存在你设备的本地存储（IndexedDB / localStorage），<b>不会上传到我们的服务器</b>（我们也没有服务器）。</li>
+</ul>
+
+<h2>二、广告与第三方 SDK</h2>
+<p>本应用通过展示广告获得收入以维持免费运营。封面页（开局设置页）底部展示横幅广告，并可能在启动时展示开屏广告、在对局间展示插屏广告。广告由第三方广告平台 <b>Google AdMob</b> 提供，其 SDK 可能收集以下信息用于投放广告、衡量效果和防止作弊：</p>
+<table>
+  <tr><th>信息类别</th><th>说明</th></tr>
+  <tr><td>设备标识符</td><td>Android 广告 ID（Advertising ID）；iOS 广告标识符（IDFA，仅在你通过“允许跟踪”授权后使用）</td></tr>
+  <tr><td>设备与网络信息</td><td>设备型号、操作系统版本、语言、粗略位置（由 IP 地址推断，不获取精确定位权限）</td></tr>
+  <tr><td>广告互动数据</td><td>广告展示、点击、关闭等事件，用于计费与效果统计</td></tr>
+</table>
+<p>这些数据由 Google 按其隐私政策处理，开发者仅能在 AdMob 后台看到汇总后的展示量、点击量与收入报告，无法识别你的个人身份。</p>
+<ul>
+  <li>Google 隐私政策：<a href="https://policies.google.com/privacy" rel="noopener">https://policies.google.com/privacy</a></li>
+  <li>Google 如何使用广告数据：<a href="https://support.google.com/admob/answer/6128543" rel="noopener">https://support.google.com/admob/answer/6128543</a></li>
+</ul>
+<p><b>你可以控制广告追踪：</b>iOS 可在“设置 → 隐私与安全性 → 跟踪”中关闭本应用的“允许跟踪”；Android 可在“设置 → Google → 广告”中重置或删除广告 ID，并关闭个性化广告。</p>
+
+<h2>三、权限说明</h2>
+<ul>
+  <li><code>INTERNET</code>、<code>ACCESS_NETWORK_STATE</code>：请求广告与检测网络状态，对局本身可离线进行。</li>
+  <li><code>com.google.android.gms.permission.AD_ID</code>：Android 13+ 广告 ID 权限，用于 AdMob 投放与统计。</li>
+  <li>iOS 跟踪权限（App Tracking Transparency）：仅在展示个性化广告前请求，拒绝后仍可使用全部功能。</li>
+</ul>
+
+<h2>四、数据保存与删除</h2>
+<ul>
+  <li>本地对局记录保存在你的设备上，可在应用内“历史对局”中删除单局，或卸载应用一并清除。</li>
+  <li>广告 SDK 缓存的数据随系统或广告平台策略过期；重置广告 ID 或卸载应用可终止后续关联。</li>
+  <li>本应用不面向 13 岁以下儿童，不会主动收集儿童个人信息。</li>
+</ul>
+
+<h2>五、政策变更</h2>
+<p>如功能或广告接入方式发生变化，我们会在本页面更新政策并修改“最近更新”日期；重大变更会在应用内提示。</p>
+
+<h2>六、联系我们</h2>
+<p>对本政策有疑问，请通过 GitHub Issues 联系开发者：<br>
+<a href="https://github.com/lisoleg/guandan-ai-coach/issues" rel="noopener">https://github.com/lisoleg/guandan-ai-coach/issues</a></p>
+<p style="color:#64748b;font-size:12px">本政策的公网地址：<code>https://lisoleg.github.io/guandan-ai-coach/store/privacy-policy.html</code></p>
+</div>
+</body>
+</html>
