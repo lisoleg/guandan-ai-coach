@@ -133,6 +133,24 @@
       "layer": "A",
       "title": "一键理牌按总手数选，不被贪心连对锁死",
       "rule": "三连对窗口两侧还有散牌能凑两手顺子时（445566 + 2/3/7/8 → 23456 + 45678），若'两顺+余牌'总手数真少于'连对+余牌'就必须拆顺子；不能把所有连对都一刀拆（两边是对子/能另组连对时拆了反而多手），需用余牌手数比较把关。"
+    },
+    {
+      "id": "P-LEVEL-TOP-SINGLE-CAPTURE",
+      "layer": "A",
+      "title": "王出完后级牌单张是全场最大单张，拆结构拿它拿牌权是正着",
+      "rule": "大小王出完（记牌器王0/4）时，级牌单张只被炸弹压、是全场最大单张；此时拆对级牌/拆级牌三带二把它拿出来跟小单＝稳拿一次牌权，小单牌跟着走。keepBigPair（拆大对）与 fix57-I（跟小单拆结构）两条劝退规则都必须对'级牌单张全大'豁免，不能说'拆结构去压不划算'或'对级牌留着更值'（自相矛盾）。"
+    },
+    {
+      "id": "P-PARTNER-LEAD-NO-BLAME",
+      "layer": "B",
+      "title": "对家领牌不压时归因必须是'不该压对家'，不是'压不过某家AI'",
+      "rule": "桌上是对家领的牌、我选择不压时，story 必须说'不该压对家、别抢自己人节奏'（配合）；不能说'压不过左手AI'——后一种读起来像想压但实力不够，与事实相反（明明能拆牌去压）。"
+    },
+    {
+      "id": "P-PARTNER-3-FEED-TRIO",
+      "layer": "B",
+      "title": "对家只剩3张时优先喂三张型送他一手走完",
+      "rule": "对家只剩3张很可能正好是一手三张，我领一手小三张（222）他直接一手接走＝上游；喂牌窗口 cost 门槛在这种'打完他就走完'的情况下放宽到1手，buildWindow 对三张/三带二型加分，不能只按对家历史惯用型算。"
     }
   ],
   "cases": [
@@ -927,6 +945,55 @@
           "item": "S7"
         }
       ]
+    },
+    {
+      "id": "C-0106-01",
+      "date": "2026-12-22",
+      "layer": "A",
+      "principle": "P-LEVEL-TOP-SINGLE-CAPTURE",
+      "say": "（图9/10/11）打5、王已出完（王0/4），手上 5558864 / 555886 / 558864，对手领单6。用户：'5是目前最大的级牌，大小王都出完了，应该拿5获得牌权，再打6再用5压，再出最后的对8；拆对8也不对，不然又多一个小单张8，手数还不变'。原来引擎判'拆结构去压不划算'、'对级牌留着能压对子'而 pass 或出8，自相矛盾。",
+      "expect": "三手都要出级牌5（拆三带二或拆对级牌都行），story 讲清'王出完级牌是最大单张、拿它稳牌权'，不再说'对级牌留着更值'。",
+      "status": "fixed",
+      "fix": "scorePlay 新增 levelSingleTopControl（王出完后级牌单张 nb=0 时 +50），豁免 keepBigPair 与 fix57-I 的劝退；explain 加对应文案与优先渲染。probe-v106 S1-S4。",
+      "evidence": [
+        { "file": "test/probe-v106.mjs", "item": "S1" },
+        { "file": "test/probe-v106.mjs", "item": "S2" },
+        { "file": "test/probe-v106.mjs", "item": "S3" },
+        { "file": "test/probe-v106.mjs", "item": "S4" }
+      ]
+    },
+    {
+      "id": "C-0106-02",
+      "date": "2026-12-22",
+      "layer": "B",
+      "principle": "P-PARTNER-LEAD-NO-BLAME",
+      "say": "（图6）打5、对家领对A，我 99999/AAA/222/555/88/KKK/6/4。用户：'这里不是压不过左手AI，而是不要去压对家AI——虽然可以拆555拿出对5来压的'。原来 pass story 无条件写'这手压不住左手AI'。",
+      "expect": "对家领牌不压时说'桌上是对家的牌、别抢自己人节奏'，不说'压不过左手AI'。",
+      "status": "fixed",
+      "fix": "pass 分支按 lastPlayer===partnerSeat 改用 yieldPartner fact。probe-v106 S5。",
+      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S5" } ]
+    },
+    {
+      "id": "C-0106-03",
+      "date": "2026-12-22",
+      "layer": "B",
+      "principle": "P-PARTNER-3-FEED-TRIO",
+      "say": "（图8）打5、我16张 AAA/222/555/88/KKK/6/4，对家只剩3张。用户：'观察到对家只有3张了，可能刚好是剩下一个3张，我走小三张222帮他跑'。原来出单4、story 也说要喂对家却没喂三张型。",
+      "expect": "对家剩3张时把三张/三带二型作为高概率喂牌窗口（小三优先），且放宽容错让它生效。",
+      "status": "fixed",
+      "fix": "buildWindow 对 partner.left<=3 的 triple/trio2 加 50 分（级牌型减8）；brain 喂牌窗口 partnerFinish 放宽 gap/maxCost。probe-v106 S7。",
+      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S7" } ]
+    },
+    {
+      "id": "C-0106-04",
+      "date": "2026-12-22",
+      "layer": "B",
+      "principle": "P-STRUCT-TEAR-MUST-NAME",
+      "say": "（图5）打5、跟对10拆了'555带对10'。用户：'我觉得可以，因为5是级牌，拆了当三张/单张/对子都不对'。原来文案套'三带二留着能一次整走5张更稳'，与'选择出对10'矛盾。",
+      "expect": "拆的是级牌三头时按实物讲：级牌散着当三张压不住、当单张/对子又白费本钱，拿它的对子出来是正经用法。",
+      "status": "fixed",
+      "fix": "trio2PairBorrow fact 带 isLv/worth，explain 按级牌与否分支文案。probe-v106 S6。",
+      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S6" } ]
     }
   ]
 }

@@ -111,6 +111,7 @@ export const TIP_REF = {
   noHandsUp: 'hand-count-thinking',               // fix67-C：手数不降反升
   keepLevelBomb: 'bomb-small-early-big-late',     // fix67-D：级牌炸别拆
   splitSmallPair: 'order-clear-junk',             // fix67-E：有控制张时拆小对走单
+  levelSingleTopControl: 'order-recapture',       // fix106：王出完后级牌单张是全场最大单张
   topSingleControl: 'order-recapture',            // fix67-F：单A是最大控制张
   /* 逢人配 / 级牌 */
   wildSave: 'wild-is-booster',
@@ -303,6 +304,11 @@ function sent(f, tr) {
     case 'cantHoldPair':
       return `外面还有 ${f.n} 门更大的同型能压它——压得住但守不住，这种可打可不打的小牌先不要，有守得住的更大的再出`;
     case 'trio2PairBorrow':
+      /* fix106（图5）：拆的是级牌三头时不能套"三带二整走更稳"——级牌散着
+       * 当三张压不住、当单张/对子又贱卖本钱，拿它的对子出来是正经用法。 */
+      if (f.isLv) return f.worth
+        ? `这三个是级牌，拆了当三张压不住人、当单张/对子又白费了最大的本钱——拿它的对子出来跟这手是正经用法，账划算`
+        : `这三个是级牌，拆了当三张/单张/对子都不合适——但这手是可打可不打的小对，放过去只丢一次小牌权，先留着级牌也没错`;
       return `出对${rn(f.pair)}会把三个${rn(f.trio)}带对${rn(f.pair)}整组拆开——三带二留着能一次整走 5 张，可打可不打的小对放过去更稳`;
     case 'straightOverPair':
       return '同样的手数收益下整组顺子更稳——对子两副牌里有 8 张、被更大的对压住的概率大，顺子 5 张连着才凑得成、被压概率小，一次还多清三张';
@@ -416,6 +422,8 @@ function sent(f, tr) {
       return `四张级牌本身就是能压死全场的炸——抽出来跟一手普通牌，只剩散牌；真要拿牌权，直接出三张 A 加逢人配的准炸，一次压住`;
     case 'splitSmallPair':
       return `小对拆成单张打——外面最大的单牌你手里握着 ${f.n} 张，单张出去被压也能用大单收回来，两次牌权都能兑现；对子整着走反而把两次压成一次`;
+    case 'levelSingleTopControl':
+      return `大小王都出完了，级牌${rn(f.rank)}就是眼下最大的单张——拿它这一手稳拿牌权，后面小单张跟着走；拆对/拆三带二把它拿出来是正经用法，不是浪费结构`;
     case 'topSingleControl':
       return `单${rn(f.rank)}是眼下最大的单牌——外面已经没有能压它的单张了，这一手出去就是稳牌权（炸弹另说），不是"清散张"那么简单`;
     case 'wildSave':
@@ -641,6 +649,9 @@ function whyLines(tr, cited = new Set()) {
   const ol = facts.find(f => f.k === 'oneLeft');
   /* fix66-B（img2）：用户点名问"为什么不是 qqqaa"——带牌选大对的备选账优先讲 */
   const kb = facts.find(f => f.k === 'kickerAltBig');
+  /* fix106：王出完后拿级牌单张是"为什么出它"的直接答案（用户图9/10/11），
+   * 不能被 down+whole 两条挤掉。 */
+  const lst = facts.find(f => f.k === 'levelSingleTopControl');
   if (bb) pick(bb);
   if (rc) pick(rc);
   if (rp) pick(rp);
@@ -655,7 +666,8 @@ function whyLines(tr, cited = new Set()) {
   if (sb) pick(sb);
   if (tb) pick(tb);
   if (kb) pick(kb);
-  const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb) ? 3 : 2;
+  if (lst) pick(lst);
+  const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb || lst) ? 3 : 2;
   for (const f of facts) {
     pick(f);
     if (out.length >= cap) break;

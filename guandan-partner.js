@@ -195,6 +195,17 @@ export function buildWindow(myHand, partner, mem, lastCombo, myHandFull = myHand
       why.push(`出的是${shapeCn(play.t)}，搭档惯用这个型，他接得最顺`);
     }
 
+    /* fix106（图8 用户"观察到对家只有3张了，可能刚好是剩下一个3张，我走小
+     * 三张222帮他跑"）：搭档只剩 3 张时，他手上最可能就是一手三张（或刚好
+     * 压得住的三张/三带二）——我领一手小三张，他直接一手接走。这是"送他
+     * 跑"的高概率窗口，不能只按他历史惯用型/出过的大牌算。 */
+    if (partner.left <= 3 && (play.t === 'triple' || play.t === 'trio2')) {
+      /* 小三张优先：三张点数越小越可能是他压得住的（大三张反而压不住） */
+      const trioR = play.t === 'trio2' ? play.trio : play.rank;
+      s += 50 - (trioR === mem.level ? 8 : 0);
+      why.push(`搭档只剩 ${partner.left} 张——很可能正好是一手三张，出${shapeCn(play.t)}他一手就能接走`);
+    }
+
     // ② 他接得住：我见过他出过更大的同型牌
     if (partner.biggest && canBeat(partner.biggest, play, mem.level)) {
       s += 25;

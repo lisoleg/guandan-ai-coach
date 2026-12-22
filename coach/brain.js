@@ -2097,7 +2097,13 @@ export function advise(ctx) {
               } else {
                 why.push(`对${rn(r0, lv)}本来能和三个${rn(t3, lv)}凑成三带二整走 5 张，拆出来跟这手三带二就散了——但眼下这手牌权值得拿（拿了能接着把节奏攥住/喂对家），账划算，拆得起`);
               }
-              facts.push({ k: 'trio2PairBorrow', trio: t3, pair: r0 });
+              /* fix106（图5 用户"出对10拆了555带对10我觉得可以，5 是级牌，
+               * 拆了当三张/单张/对子都不对"）：拆的是级牌三头时，不能再套
+               * "三带二整走 5 张更稳"那套——级牌三张散着根本没用（当三张
+               * 压不住、当单张/对子又把最大的本钱贱卖），拿它的对子出来正是
+               * 正经用法。把 isLv/worth 带出去，文案按实物讲。 */
+              facts.push({ k: 'trio2PairBorrow', trio: t3, pair: r0,
+                isLv: t3 === lv, worth: !idle });
             }
           }
         }
@@ -2932,12 +2938,25 @@ export function advise(ctx) {
     }
     /* B 拆大对出单（img5）：留对 K 比剩单 K 有价值——对子能压对子、也能整组走；
      *   拆开手数还没减就是净亏。 */
+    /* fix106（2026-12-22，图9/10/11 用户"大小王都出完了，5 是最大的级牌，
+     * 应该拿 5 获得牌权，再打 6 再用 5 压，再出最后的对 8"）：王出完后级牌
+     * 单张是全场最大的单张（只有炸能压），拆对/拆三带二把它拿出来跟小单＝
+     * 必拿一次牌权，剩下的小单跟着走——这是"拿级牌收牌权"的正当路线，
+     * 不能当成"拆结构"罚死（原来 keepBigPair -180 + keep=false 直接否决）。 */
+    const lvTopSingle = p.t === 'single' && !isJoker(p.cards[0])
+      && rankOf(p.cards[0]) === lv && TIER(p) === 0
+      && unseenBeaterCount(p, myHand, seen, lv) === 0;
+    if (lvTopSingle && !isFree) {
+      add('misc', 50);
+      why.push(`王已经出完了，级牌${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
+      facts.push({ k: 'levelSingleTopControl', rank: lv });
+    }
     /* fix54-C 豁免：拆对王出一张王上去没人接得住＝必拿牌权，不算"拆大对"。 */
     /* fix91（2026-12-13，用户"这里拆双K没必要，手数没减，拿不到牌权，
      * 还不如等对子"）：门槛从"手数没减（after≥before）"收紧到"只赚 1 手"——
      * 一对 K/A 本身就是一手稳牌权（压对子、整组走都行），拆成单张换回来的
      * 一手多半被反压（nb≥1）就不成立。赚 2 手以上才值得拆大对。 */
-    if (p.t === 'single' && st.kind === 'pair' && !winsNow
+    if (p.t === 'single' && st.kind === 'pair' && !winsNow && !lvTopSingle
         && (st.group || []).length >= 2 && !(st.group || []).some(isJoker)
         && orderOfRank(rankOf(st.group[0]), lv) >= 13
         && after + 1 >= before && liveOppMin() > 5) {
@@ -3744,8 +3763,12 @@ export function advise(ctx) {
   const winSoonHand = allHardRest(myHand, lv);
   if (window) {
     const wRule = scored.find(x => x.p === window.play);
-    const gap = (roles.mine === 'lead' && !winSoonHand) ? 10 : 25;
-    const maxCost = (roles.mine === 'lead' && !winSoonHand) ? 0 : 1;
+    /* fix106（图8"对家只剩3张，我走小三张222帮他跑"）：对家剩 ≤3 张、
+     * 打完就走完时，喂牌优先级高于自己少走一手——一个三张递过去他直接
+     * 上游，值远超自己多花的那一手。放宽 cost 门槛，让这类窗口真正生效。 */
+    const partnerFinish = partner && partner.left > 0 && partner.left <= 3;
+    const gap = (roles.mine === 'lead' && !winSoonHand && !partnerFinish) ? 10 : 25;
+    const maxCost = (roles.mine === 'lead' && !winSoonHand && !partnerFinish) ? 0 : 1;
     if (wRule && (best.s - wRule.s <= gap) && window.cost <= maxCost) {
       window.why = wRule.why.length ? wRule.why : window.reason;
       const nw = narrate({
@@ -3835,6 +3858,9 @@ export function advise(ctx) {
     || (!isFree && oppMinNow > 8 && best.gain <= 0
       && best.p.t === 'single' && !!best.brk
       && last && last.t === 'single' && orderOfRank(last.rank ?? 0, lv) <= 10
+      /* fix106（图9/10/11 用户"拿 5 获得牌权，再打 6 再用 5 压"）：王出完后
+       * 级牌单张是全场最大单牌，拆结构拿它压小单是稳牌权——不是"为压而压"。 */
+      && !best.facts.some(f => f.k === 'levelSingleTopControl')
       /* 王/级牌散张不算"代价更小的替代"——拿它跟小单是白烧（bigRisky 自有账） */
       && !top.some(q => q !== best.p && q.t === 'single' && (costCls.get(q) || 0) === 0
         && !q.cards.some(c => isJoker(c) || rankOf(c) === lv)))) {
@@ -3889,7 +3915,13 @@ export function advise(ctx) {
      * 现成散对/散张时说"可打可不打"，别把没拆的手安上拆结构的罪名。 */
     const bestBreaks = !!(best.brk
       || best.facts.some(f => f.k === 'structHit' || f.k === 'pairBreakRisky' || f.k === 'pairFromTrioFollow'));
-    const n0 = narrate({ combo: null, facts: [{ k: 'thirdSeat', seat: liveOppNear().seat }, ...cheapFact],
+    /* fix106（图6 用户"这里不是压不过左手AI，而是不要去压对家AI"）：对家领牌时
+     * 归因必须是"不该压对家"（配合），不能张冠李戴成"压不过某家 AI"——
+     * 后一种读起来像想压但实力不够，与事实相反（明明能拆555拿对5压）。 */
+    const passSeatFact = lastPlayer === partnerSeat
+      ? { k: 'yieldPartner' }
+      : { k: 'thirdSeat', seat: liveOppNear().seat };
+    const n0 = narrate({ combo: null, facts: [passSeatFact, ...cheapFact],
       passHeadline: bestBreaks ? '这手先不要——拆结构去压不划算' : '这手可打可不打——压了多半守不住，先不要' });
     /* fix47-A：拆的是什么要说清楚——pairFromTrioFollow 时 brk 没填，
      * 从 fact 里把"三个X"补出来，别让文案只剩一个笼统的"结构"。 */
