@@ -44,7 +44,10 @@ check('S2 癞子天牌手牌力 ≥50（旧版 19；arrange 癞子给炸不给�
 const WEAK = [mk(3, 0), mk(4, 1), mk(5, 2), mk(6, 3), mk(7, 0),
   mk(9, 1), mk(10, 2), mk(11, 3), mk(12, 0), mk(13, 1)];
 check('S3 散小牌对照牌力 ≤15（不许修过头）', () => {
-  const p = handPower(WEAK, 6);
+  /* fix111：旧 WEAK 在现行顺牌口径下其实能排两条五连顺（2 手、0 散张），
+   * 不是散小牌；换成真·零顺子零对子散小牌对照，防止弱牌被修过头。 */
+  const SCATTER = [mk(3, 0), mk(4, 1), mk(6, 3), mk(7, 0), mk(9, 1), mk(10, 2), mk(12, 0), mk(13, 1), mk(14, 2)];
+  const p = handPower(SCATTER, 6);
   assert(p.score <= 15, `得分 ${p.score}（应 ≤15）`);
   assert(p.role === 'support', `角色 ${p.role}（应 support）`);
 });

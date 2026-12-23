@@ -80,15 +80,18 @@ t('④ 对手牌多、领同花顺剩散牌 → 重罚并推荐清散张', () =>
   assert((th.facts || []).some(f => f.k === 'hardLeadEarly'), '应有 hardLeadEarly 罚分理由');
 });
 
-/* ⑤ 炸完剩单张王 → 硬牌收官（restIsHard 扩展 → +250 winNext） */
-t('⑤ 炸完剩单张王 → 推荐开炸收官', () => {
+/* ⑤ fix111 更新：炸+大王+小单张3，先清小单3、留大王+炸收官
+ * 旧断言"炸完剩单张王就先开炸"忽略了手里还有一张 3：先烧炸留 3 在最后会被
+ * 对手压住走不掉；先出 3，大王抢回牌权，炸弹殿后一锤定音（同用户图4/图5原则）。 */
+t('⑤ 有小单张时先清小单，留大王+炸收官', () => {
   const hand = [
     mk(10, 0), mk(10, 1), mk(10, 2), mk(10, 3),   // 炸
     mk(15, 5),                                     // 大王
     mk(3, 2),
   ];
   const r = freeAdvise(hand, 2);
-  assert(r.combo && r.combo.t === 'bomb', `应推荐开炸收官，实际 ${r.combo ? comboText(r.combo, 2) : 'pass'}`);
+  assert(r.combo && r.combo.t === 'single' && r.combo.rank === 3,
+    `应先出单3，实际 ${r.combo ? comboText(r.combo, 2) : 'pass'}`);
 });
 
 /* ⑥ 跟单张6：三带二(777+44)的7不该单出——出散K（2026-11-16 用户截图）

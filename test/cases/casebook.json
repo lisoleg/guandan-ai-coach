@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-24",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
     "A": "事实错误：牌型名、点数比较、炸弹数、手数与规则原文不一致——容忍度为 0，发现即修。",
@@ -192,6 +192,24 @@
       "layer": "B",
       "title": "对家领牌不压时归因必须是'不该压对家'，不是'压不过某家AI'",
       "rule": "桌上是对家领的牌、我选择不压时，story 必须说'不该压对家、别抢自己人节奏'（配合）；不能说'压不过左手AI'——后一种读起来像想压但实力不够，与事实相反（明明能拆牌去压）。"
+    },
+    {
+      "id": "P-POWER-NORMALIZED-BY-LEN",
+      "layer": "A",
+      "title": "牌力必须按当前张数的随机均值归一，正负同一把尺子",
+      "rule": "手数 E(n)=12.7n/(n+9.8)、硬组参考 1.53(n/27)^1.5、封顶参考 1.14n/27、强牌参考 0.6n；不得把 27 张均值硬套到小牌手，也不得正项/负项用不同基准与固定封底，否则 5 张牌被评 38 分、24 张牌评 99 分且每轮剧烈跳分。"
+    },
+    {
+      "id": "P-BOMB-FINISHER-LAST",
+      "layer": "A",
+      "title": "收尾阶段小单张先清、炸弹殿后，不因手牌少就先烧炸",
+      "rule": "普通牌就能走到'剩一手炸弹'、或炸完会留下小单张时，先走普通牌/小单张再用炸弹收官；只有普通牌走不到剩一手时才给开炸抢牌权加分。"
+    },
+    {
+      "id": "P-DEAD-QUASI-NO-PROTECT",
+      "layer": "A",
+      "title": "逢人配被锁进同花顺时，三张同点不再是准炸坯子",
+      "rule": "准炸要成立必须有未被硬牌组占用的逢人配；癞子已锁在同花顺/真炸/天王里时，散在外面的第三张同点就是孤张，应尽早清掉，不能按拆准炸劝不要。"
     },
     {
       "id": "P-PARTNER-3-FEED-TRIO",
@@ -1202,6 +1220,64 @@
       "fix": "analyzeStruct 跳过纯王对子组；probe-v35 A/B/C 全恢复。",
       "evidence": [
         { "file": "test/probe-v109.mjs", "item": "S8c" }
+      ]
+    },
+    {
+      "id": "C-0111-01",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-POWER-NORMALIZED-BY-LEN",
+      "say": "这个牌力没那么高99分吧；另外就是牌力现在每一轮波动非常大，好好检查下牌力的计算逻辑；还有这手牌怎么可能牌力只有38",
+      "expect": "24 张 5 手 1 炸不该 99 分；5 张 AAAA+级牌2 不该 38 分；逐轮波动收敛。",
+      "status": "fixed",
+      "fix": "handPower 改为同张数均值中心化（基准 60、每手 5.5、硬组 16、封顶 4、强牌 0.55、零控场 −10），countCaps 排除被长牌型占位的牌；10 局 97 次出牌逐轮平均 |Δ| 14.4→8.2、最大 86→36。",
+      "evidence": [
+        { "file": "test/probe-v111.mjs", "item": "S1a" },
+        { "file": "test/probe-v111.mjs", "item": "S1b" },
+        { "file": "test/probe-v111.mjs", "item": "S1c" },
+        { "file": "test/probe-v111.mjs", "item": "S2a" },
+        { "file": "test/probe-v111.mjs", "item": "S2b" }
+      ]
+    },
+    {
+      "id": "C-0111-02",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-BOMB-FINISHER-LAST",
+      "say": "右手AI还有8张，而自己手上小单张还有2张呢，当然应该出单张4再用级牌2收啊；右手AI只剩5张但自己也不能用炸啊，否则单牌就走不了了，现在应该出小单张5",
+      "expect": "图3 出单4 留级牌2 收；图4 出小单5 不拆 AAAA 炸。",
+      "status": "fixed",
+      "fix": "bombNow 加分加 after<=2 且存在普通牌走到剩一手的排除条件；bombWinNext 的硬收官 +250 在炸弹保持完整时可走到剩一手时不给。",
+      "evidence": [
+        { "file": "test/probe-v111.mjs", "item": "S3a" },
+        { "file": "test/probe-v111.mjs", "item": "S3b" }
+      ]
+    },
+    {
+      "id": "C-0111-03",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-BOMB-FINISHER-LAST",
+      "say": "是收尾阶段，当然应该出单2再用炸弹收啊",
+      "expect": "图5 出单级牌2，炸弹殿后一锤定音。",
+      "status": "fixed",
+      "fix": "同上，普通牌可走到剩一手且保留整手炸弹时，不给炸先走 +250；probe-v23 ⑤ 旧断言同步更新为正确打法。",
+      "evidence": [
+        { "file": "test/probe-v111.mjs", "item": "S3c" }
+      ]
+    },
+    {
+      "id": "C-0111-04",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-DEAD-QUASI-NO-PROTECT",
+      "say": "这里可以出10啊，因为准炸弹10基本不可能组了，逢人配已经用在最佳组牌的同花顺里了啊",
+      "expect": "图6 领出单10；逢人配自由时仍按准炸保护。",
+      "status": "fixed",
+      "fix": "splitHard 的准炸判据要求存在未被 guard.hard 占用的逢人配；孤张三同点且癞子锁在同花顺时给清散张 +72 + deadQuasiLoose 账。",
+      "evidence": [
+        { "file": "test/probe-v111.mjs", "item": "S4a" },
+        { "file": "test/probe-v111.mjs", "item": "S4b" }
       ]
     }
   ]

@@ -126,6 +126,7 @@ run('功能诉求：不要也逐手点评/IndexedDB主库/回放重算（fix107�
 run('代码审计：拆真炸硬门槛/最佳组牌/N步前瞻（fix108）', 'probe-v108.mjs');
 run('第二轮审计：比较序/读牌/AI声明/炸完不送小单（fix109）', 'probe-v109.mjs');
 run('移动端外壳：Capacitor 双端工程/封面 AdMob 广告/图标/上架材料（fix110）', 'test-mobile.mjs');
+run('六图反馈：牌力均值归一/逐轮波动收敛/图3~6决策（fix111）', 'probe-v111.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

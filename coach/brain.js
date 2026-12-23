@@ -773,6 +773,13 @@ export function advise(ctx) {
     if (cnt >= 4) return { kind: 'bomb', r, used, total: cnt, cntNat: cnt, soft: false,
       text: `这手要从${rn(r, lv)}的 ${cnt} 张炸里抽 ${used} 张——炸弹拆了就再也组不回来` };
     if (wildCnt < 1) return null;
+    /* fix111（2026-12-23，用户"准炸弹10基本不可能组了，逢人配已经用在
+     * 最佳组牌的同花顺里了"）：准炸要成立，必须有一张**没被硬牌组占用**的
+     * 逢人配。癞子已经锁在同花顺/天王/真炸里时，三张同点根本配不出炸弹，
+     * 抽它出去只是清散张，不能再按"拆准炸"罚分/劝不要。 */
+    const freeWildForBomb = myHand.some(c => isWildCard(c, lv)
+      && !(guard.hard || []).some(g => (g.cards || []).includes(c)));
+    if (!freeWildForBomb) return null;
     /* fix64-B（2026-12-05，用户截图"准炸弹7是不可能出的，要拆顺子代价太高，
      * 当然可以出对7"）：只看点数自然张数判"三张+癞子=准炸"是幻账——
      * 实测该手牌 ♥7 在同花顺里、♦7♣7 是现成对子，癞子也锁在同花顺里，
@@ -1713,6 +1720,27 @@ export function advise(ctx) {
           facts.push({ k: 'recapture' });
         }
       }
+      /* fix111（2026-12-23，用户图6"这里可以出10啊，因为准炸弹10基本不可能组了，
+       * 逢人配已经用在最佳组牌的同花顺里了"）：三张同点里有两张已经压在
+       * 顺子/连对/三带二/同花顺里，第三张是散在外面的孤张，而唯一的逢人配
+       * 已被最佳组牌的同花顺占用——这个"准炸"根本组不回来。这张孤张就该
+       * 按真散张尽早清掉，不能因为牌面像炸坯子而压在手里。 */
+      if (isFree && early && p.t === 'single' && !brk && !st.penalty) {
+        const c0 = p.cards[0];
+        const r0 = rankOf(c0);
+        const g0 = (guard.groups || []).find(g => g.cards.includes(c0));
+        const wildLockedHard = wildCnt > 0 && (guard.hard || []).some(g =>
+          ['tonghua', 'saturn', 'bomb'].includes(g.kind)
+          && g.cards.some(c => isWildCard(c, lv)));
+        const peersInStruct = (guard.groups || []).some(g => g.kind !== 'single'
+          && g.cards.some(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0));
+        if (!isJoker(c0) && !isWildCard(c0, lv) && rankNatCnt.get(r0) === 3
+            && g0 && g0.kind === 'single' && wildLockedHard && peersInStruct) {
+          add('misc', 72);
+          why.push(`三个${rn(r0, lv)}凑不成准炸——逢人配已经用在最佳组牌的同花顺里，这张${rn(r0, lv)}是散在外面的孤张，先清掉，别把它当炸弹坯子留着`);
+          facts.push({ k: 'deadQuasiLoose', rank: r0 });
+        }
+      }
       /* fix59-6（2026-12-01，img2/img6"出对4/对5是因为有对A可以收-这个没说"）：
        * 领小对探路，手里还捏着不拆结构的大对（A/级牌）——被压一手下一手
        * 用对A收回来，正是"有打有收"。把这条账记进 facts，explain 讲出来。 */
@@ -2526,7 +2554,12 @@ export function advise(ctx) {
       }
       /* 2026-11-16（图13/图14 收尾原则）：手上就剩几把了，开炸抢下牌权，
        * 剩下的小牌/硬牌跟着上岸——这时候弹药就是该用的 */
-      if (isFree && myHand.length <= 6 && !counter) {
+      if (isFree && myHand.length <= 6 && !counter
+          /* fix111（2026-12-23，用户图4/图5"不该用炸/该出单2再用炸弹收"）：
+           * 普通牌同样能把牌走到"剩一手"（如单级牌/小单张）时，这炸是拿来
+           * 收官/反压的，不能因为手牌少就无脑加分推它先烧。 */
+          && after <= 2
+          && !top.some(q => q !== p && !isBoom(q) && (afterCache.get(q) ?? 99) <= after)) {
         add('misc', 40);
         why.push(`手上只剩 ${myHand.length} 张，开炸抢下牌权，剩下的牌跟着上岸`);
         facts.push({ k: 'bombNow', seat: liveOppNear().seat, n: oppMin3 });
@@ -2657,10 +2690,17 @@ export function advise(ctx) {
           && !restIsHard && oppMin3 > 8 && biggerBombs.length >= 3
           && bombsInHand0 < 3;
         if (winNext && !smallFarWeakRest) {
+          /* fix111（2026-12-23，用户图5"是收尾阶段，当然应该出单2再用炸弹收"）：
+           * 普通牌也能走到"剩一手"、而且它不碰这手炸弹（炸弹完整留在手里收官）时，
+           * 先出普通牌、炸弹殿后最稳——最后一张炸一出手就结束，不会先把炸烧掉
+           * 再留一张单牌被外面更大的炸反卡。此时不再给炸先走 +250。 */
+          const normalKeepsBomb = top.some(q => q !== p && !isBoom(q)
+            && (afterCache.get(q) ?? 99) <= after
+            && !q.cards.some(c => p.cards.includes(c)));
           if (!restIsHard) {
             add('bombWinNext', 110);
             why.push('炸完这手剩一手——不过剩下那手可能被对手压住，更稳的是先走它、把这手硬牌留收官');
-          } else {
+          } else if (!normalKeepsBomb) {
             add('bombWinNext', 250);
             why.push('炸完这手，剩下的正好是一整手硬牌——下一手直接上游');
           }
@@ -2764,7 +2804,7 @@ export function advise(ctx) {
         add('saturnSplit', -220);
         why.push('双王是天王炸——单领一张等于把压一切的牌打散了；先走对A这类普通牌，双王留着一起收官');
         facts.push({ k: 'saturnSplit' });
-      } else if (myHand.length <= 12 && after >= 3 && restHardRatio >= 0.5) {
+      } else if (myHand.length <= 12 && after >= 3 && after <= 3 && restHardRatio >= 0.5) {
         add('hardChainLead', 190);
         why.push('残局硬牌链：这张必赢的大牌先领出去，后面的同花顺/炸弹跟着收尾——该出手时就出手');
         facts.push({ k: 'hardChainLead' });

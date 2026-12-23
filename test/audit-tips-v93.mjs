@@ -42,7 +42,15 @@ const num = (re, name) => {
   return Number(m[1]);
 };
 const base = num(/let score = (\d+);/, '基准分');
-const perHand = num(/hands \* handScale\) \* ([\d.]+)/, '手数权重');
+const perHand = num(/score \+= \(expHands - hands\) \* ([\d.]+)/, '手数权重');
+const expA = num(/const expHands = ([\d.]+) \* len/, '手数均值系数');
+const expB = num(/len \+ ([\d.]+)\);/, '手数均值常数');
+const refHardA = num(/const refHard = ([\d.]+) \* Math\.pow/, '硬组参考系数');
+const refHardB = num(/Math\.pow\(x, ([\d.]+)\)/, '硬组参考指数');
+const refCaps = num(/const refCaps = ([\d.]+) \* x/, '封顶参考系数');
+const wHard = num(/score \+= \(hardEff - refHard\) \* ([\d.]+)/, '硬组权重');
+const wCaps = num(/score \+= \(caps - refCaps\) \* ([\d.]+)/, '封顶权重');
+const wBig = num(/score \+= \(bigScore - 0\.6 \* len\) \* ([\d.]+)/, '强牌权重');
 const loosePen = num(/score -= loose \* ([\d.]+)/, '小孤张罚分');
 const singlePen = num(/singles - loose\) \* ([\d.]+)/, '大牌单张罚分');
 const cap8 = num(/Math\.min\((\d+) \+ bombs \* 4/, '散张≥8 封顶基数');
@@ -56,6 +64,12 @@ else {
   const want = [
     [base, `基线 ${base} 分`, '基准分'],
     [perHand, `每少一手 +${perHand}`, '手数权重'],
+    [expA != null && expB != null ? 1 : null, `E(n)=${expA}n/(n+${expB})`, '手数均值公式'],
+    [refHardA != null && refHardB != null ? 1 : null, `${refHardA}(n/27)^${refHardB}`, '硬组参考均值'],
+    [refCaps, `${refCaps}n/27`, '封顶参考均值'],
+    [wHard, `每多一组 +${wHard}`, '硬组权重'],
+    [wCaps, `每个 ±${wCaps}`, '封顶权重'],
+    [wBig, `每 1 分 +${wBig}`, '强牌权重'],
     [loosePen, `每张 −${loosePen}`, '小孤张罚分'],
     [singlePen, `孤张 −${singlePen}`, '大牌单张罚分'],
     [cap8, `${cap8}+炸×4`, '散张≥8 封顶'],

@@ -112,60 +112,48 @@ export function handPower(hand, level) {
    * orderOfRank：级牌=16 排除、自然 2=2 纳入，与 bigScore/散张口径统一。 */
   for (const [r, n] of byRank) if (n === 1 && orderOfRank(r, level) <= 12) loose++;
   // 封顶牌：手里有没有"这个型别人压不住"的牌——双王对 / 大王 / 王炸 / 6张以上炸
-  const caps = countCaps(hand, level);
+  const caps = countCaps(hand, level, guard);
 
-  /* 牌力 = 基准 62 + 结构 + 控场 + 炸弹 + 封顶 − 散张
-   * 权重按 600 副随机 27 张手牌标定（v0.14）：
-   *   · 手数是第一硬指标：9.4 手是均值，每少一手 +9.5 分（fix93 更正注释：
-   *     这里旧注释写的是"基准 64 / +8"，与下面代码的 62 / 9.5 不一致——
-   *     技巧页《牌力分是怎么算出来的》按代码写的，注释错的才会让后来人改错方向）；
-   *   · 散张是第二硬指标：小孤张每张 −4.5，大牌单张每张 −1.5（也是散，只是没那么碍事）；
-   *   · 炸弹/王/封顶都按"比平均多出来的部分"算——旧版给满额权重，
-   *     结果人人都是 80 分以上、120 副牌里 90% 判主攻（诊断脚本 test/probe-open.mjs 实测）。
-   * 标定后：主攻约 25%、助攻约 30%，与手数相关性 −0.59、与散张 −0.42（旧版 +0.07）。 */
-  let score = 62;
-  /* fix49-E（2026-11-26，用户截图"一个炸弹都没有，牌力100分？不可理喻！"）：
-   * 手数项 (9.4 - hands) * 9.5 是按 27 张整手标定的——中后期只剩 12 张时
-   * hands 天然变小（778899+AAA+KK+大王 = 3 手），(9.4-3)*9.5 = +60 直接
-   * 把无炸手顶到满分。手数按"27 张口径折算"（hands × 27/剩余张数）：
-   * 12 张 3 手 ≈ 27 张 6.75 手（比均值快、但远不到满分），27 张整手不受影响。 */
-  const handScale = hand.length >= 27 ? 1 : 27 / Math.max(1, hand.length);
-  score += (9.4 - hands * handScale) * 9.5;
-  /* fix47-C（2026-11-26，用户"牌力计算是不是有问题啊-才8分不太可能吧"）：
-   * 三个负项（硬组/封顶/控场）都按"比随机均值少"独立扣，一手 10炸+连对+
-   * 三连对+三带二坯子的牌被叠加扣到 8 分——四项惩罚描述的是同一件事
-   * （控场牌少），叠加就重复计费了。fix48-E 终版：正项照加、负项不封底，
-   * S1 这类"真炸+成组"的牌改由"成组加成"兜回 40 分以上（见下）。 */
+  /* fix111（2026-12-23，用户六张截图"牌力99分没那么高吧""5张炸+级牌只有38分
+   * 怎么可能""每一轮牌力波动非常大"）：旧版三处口径分裂——
+   *  ① 手数项 (9.4-hands*27/n)*9.5 把 27 张均值硬套到任意张数，5 张 2 手
+   *     折成 10.8 手倒扣 13 分；24 张 5 手却顶到 99 分；
+   *  ② 硬组/封顶/强牌拿 27 张均值 1.77/3.0/20.6 比，再叠固定 -15 封底，
+   *     小牌手被系统性压成 38 分甚至 6 分；
+   *  ③ 负项按"比随机均值少"、正项按"比随机均值多"非对称，导致同一个炸弹
+   *     从 27 张打到 5 张时贡献从 -14 翻到 +26，每轮分数剧烈跳动。
+   * 现在统一为"同张数均值中心化"：手数 E(n)=12.7n/(n+9.8)（27 张≈9.24 手、
+   * 5 张≈4.29 手），硬组参考 1.53(n/27)^1.5、封顶参考 1.14(n/27)、强牌参考
+   * 0.6n，正负项同一把尺子；散张按绝对张数扣（各 n 的随机散张均值本就稳定
+   * 在 3~4 张）。实测 10 局 101 次我出牌：平均逐轮 |Δ| 11.4→7.3 分、
+   * 最大跳变 90→27 分；截图 24 张 5 手 99→79、5 张 AAAA+级牌 38→91。 */
+  let score = 60;
+  const len = hand.length;
+  const x = len / 27;
+  const expHands = 12.7 * len / (len + 9.8);
+  const refHard = 1.53 * Math.pow(x, 1.5);
+  const refCaps = 1.14 * x;
   const realBombs = countBombs(hand, level, { realOnly: true });
   /* fix55-E：癞子凑的硬组（准炸/癞子同花顺/钢板）按半权重计入——拆了组不
    * 回来是真，但"手上有能强拿牌权的组"也是真；旧版只数天然硬组，
    * 癞子大户的牌力被系统性低估（19 分/5 分截图）。 */
   const wildHard = guard.hard.length - guard.hard.filter(g => !g.cards.some(c => isWildCard(c, level))).length;
   const hardEff = (guard.hard.length - wildHard) + wildHard * 0.5;
-  const hardTerm = (hardEff - 1.77) * 26;
-  const capsTerm = (caps - 3.0) * 5;
-  const bigTerm = (bigScore - 20.6) * 0.7;
-  score += Math.max(0, hardTerm) + Math.max(0, capsTerm) + Math.max(0, bigTerm);
-  /* fix48-E：负项封底只救"有真资产"的手（有真炸/双封顶/四强牌）——三重负项
-   * 对这种手确实在重复计费"控场弱"的同一面；对零资产散小牌（没真炸、封顶
-   * 少、强牌 <4）不托底：控场弱对它们不是重复计费，是事实（WEAK 牌例
-   * LV2 5 分 / LV5 10 分，旧 fix47 口径被托到 71~83 分判主攻）。
-   * fix55-E：癞子在手也是资产——1 张就能把三张补成炸、把缺位的同花顺
-   * 补齐，4 张癞子+双炸+同花顺的手不该被三重负项扣到 19 分。 */
-  const hasAsset = realBombs >= 1 || caps >= 2 || bigs >= 4 || wilds >= 1;
-  const negSum = Math.min(0, hardTerm) + Math.min(0, capsTerm) + Math.min(0, bigTerm);
-  score += hasAsset ? Math.max(negSum, -15) : negSum;   // 零资产手：负项不托底，全扣
+  /* 手数：比同张数随机均值每少一手 +5.5；无资产也能靠跑得快加分，但幅度有限 */
+  score += (expHands - hands) * 5.5;
+  /* 硬组（炸弹/同花顺/天王）、封顶、强牌：三项均按同张数随机均值中心化 */
+  score += (hardEff - refHard) * 16;
+  score += (caps - refCaps) * 4;
+  score += (bigScore - 0.6 * len) * 0.55;
+  /* 零控场折扣：连一个炸弹/同花顺/封顶对/王/级牌/A 都没有的牌，手数再少也
+   * 抢不到牌权（跑得快不等于能主攻）——只扣这种极端无资产手，不动常规分布。 */
+  if (hardEff === 0 && caps === 0 && bigScore <= 4) score -= 10;
   score += wilds * 3;
-  /* 成组加成（fix48-E）：手上有"真炸"且成组（手数比单张多出 2 手以上）时，
-   * 清牌顺、炸开路能连着走——定额 +16（不再随手数线性涨，压低与手数的
-   * 正相关，保住"牌力与手数负相关"的标定）。没真炸的手不给：
-   * 连张/对子只是走得顺，不构成牌力。
-   * fix55-E：癞子在手且成组同样给——癞子配三张就是准炸，成组走的账一样
-   * 成立（全癞子硬牌手的 19 分截图）。 */
-  if ((realBombs >= 1 || wilds >= 1) && hands - singles >= 2) score += Math.min(16, (realBombs + caps) * 8);
+  /* 成组加成：有真炸/逢人配且成组时清牌顺、炸开路能连着走 */
+  if ((realBombs >= 1 || wilds >= 1) && hands - singles >= 2) score += 8;
   score -= loose * 4.5;
   score -= Math.max(0, singles - loose) * 1.5;
-  score += Math.max(0, 8 - hand.length) * 2;         // 牌少到个位数，本身就更接近走完
+  score += Math.max(0, 8 - len) * 1.5;         // 牌少到个位数，本身就更接近走完
 
   /* 硬上限（这条直接回答"小单张很多还说牌力高"）：
    * 散张 ≥8 张、或小孤张 ≥5 张的牌，无论炸弹多好都不给"主攻"——
@@ -193,7 +181,7 @@ export function handPower(hand, level) {
       ? `牌力 ${score} 分，属于强牌：${bombTxt}、${bigs} 张强牌，${hands} 手能走完——这局你该主攻争头游`
       : role === 'support'
         ? `牌力 ${score} 分，属于弱牌：${hands} 手才能走完、散张有 ${singles} 张${ledger.playable ? `（只有 ${ledger.playable} 个炸弹兜底）` : ''}——这局你该助攻，把牌权喂给对家`
-        : `牌力 ${score} 分，中牌：${hands} 手${singles ? `、散张 ${singles} 张` : ''}，先看牌局怎么走再定攻守`,
+        : `牌力 ${score} 分，中牌：${bombTxt}、${bigs} 张强牌，${hands} 手${singles ? `、散张 ${singles} 张` : ''}，先看牌局怎么走再定攻守`,
   };
 }
 
@@ -559,16 +547,24 @@ export function tonghuaAssets(hand, level, opts = {}) {
   return { count, usedCnt, wildsUsed, items };
 }
 
-/** 封顶牌：大王、双王、A、级牌对子这类"同型最大"的牌 */
-function countCaps(hand, level) {
+/** 封顶牌：大王、双王、A、级牌对子这类"同型最大"的牌
+ *  fix111：只数"还能单独打出去"的封顶牌——锁在钢板/连对/顺子/同花顺/炸弹里的
+ *  牌（如 AAA222 钢板里的三个A）不是对子/三张，不能当两个封顶计分。 */
+function countCaps(hand, level, guard) {
   let n = 0;
   const big = hand.filter(c => isJoker(c) && suitOf(c) === 5).length;
   const small = hand.filter(c => isJoker(c) && suitOf(c) === 4).length;
   if (big >= 2) n += 2;
   else if (big + small >= 2) n += 1;               // 双王 = 对子里封顶
+  const locked = new Set();
+  for (const g of (guard && guard.groups) || []) {
+    if (['tonghua', 'bomb', 'saturn', 'shunzi', 'liandui', 'gangban'].includes(g.kind)) {
+      for (const c of g.cards) locked.add(c);
+    }
+  }
   const byRank = new Map();
   for (const c of hand) {
-    if (isJoker(c) || isWildCard(c, level)) continue;
+    if (isJoker(c) || isWildCard(c, level) || locked.has(c)) continue;
     const r = rankOf(c);
     byRank.set(r, (byRank.get(r) || 0) + 1);
   }
@@ -745,6 +741,11 @@ export function decideRoles({ myPower, partnerPower = null, myLeft = 27, partner
   }
 
   const myScore = myPower.score;
+  /* fix49-E/fix91：牌力文本要把炸弹数说满——0 个也明说，且与账本同口径
+   * （用户："一个炸弹都没有，牌力100分？不可理喻！"/"这里有两个炸弹啊"）。
+   * fix111：中牌分支也要报同一口径，保证牌力/定位/提示三处一致。 */
+  const bombStr = myPower.playableBombs
+    ? `${myPower.playableBombs} 个炸弹${myPower.bombLedger?.split ?? ''}` : '手上暂无炸弹';
   /* 门槛按 v0.14 的新牌力刻度标定（test/probe-open.mjs 实测：62 分以上约 24%，
    * 38 分以下约 24%）。旧门槛 70/34 配旧刻度=「人人都是主攻」。 */
   const leadBar = partnerPower == null ? 62 : 56;
@@ -752,27 +753,23 @@ export function decideRoles({ myPower, partnerPower = null, myLeft = 27, partner
 
   if (myScore >= leadBar) {
     return { mine: 'lead', iShouldLead: true,
-      /* fix49-E：牌力文本要把炸弹数说满——0 个也明说（用户："一个炸弹都没有，
-       * 牌力100分？不可理喻！"——有炸没炸是判断可信度的第一眼）。 */
-      /* fix91：这里以前写 `${myPower.bombs} 个炸弹`（天然口径）——同一手牌
-       * 可能上面牌力说 2 门、这里说 1 门（用户截图"这里有两个炸弹啊"）。 */
-      text: `你牌力 ${myScore} 分、${myPower.hands} 手能走完、${myPower.playableBombs ? `${myPower.playableBombs} 个炸弹${myPower.bombLedger?.split ?? ''}` : '手上暂无炸弹'}——这局你该主攻争头游，别为了给对家让牌把自己拖慢` };
+      text: `你牌力 ${myScore} 分、${myPower.hands} 手能走完、${bombStr}——这局你该主攻争头游，别为了给对家让牌把自己拖慢` };
   }
   if (myScore <= supBar) {
     return { mine: 'support', iShouldLead: false,
-      text: `你牌力 ${myScore} 分、要 ${myPower.hands} 手才能走完——这局硬争头游是拿短板拼人家长板，改做助攻：压对手、给对家送牌` };
+      text: `你牌力 ${myScore} 分、${bombStr}、要 ${myPower.hands} 手才能走完——这局硬争头游是拿短板拼人家长板，改做助攻：压对手、给对家送牌` };
   }
   // 中牌：谁更快谁打主
   if (partnerLeft > 0 && partnerLeft < myLeft - 3) {
     return { mine: 'support', iShouldLead: false,
-      text: `你的牌力中等，但对家只剩 ${partnerLeft} 张、你还有 ${myLeft} 张——这局让对家打主，你负责压对手` };
+      text: `你的牌力中等（${bombStr}），但对家只剩 ${partnerLeft} 张、你还有 ${myLeft} 张——这局让对家打主，你负责压对手` };
   }
   if (partnerLeft > myLeft + 3) {
     return { mine: 'lead', iShouldLead: true,
-      text: `你的牌力中等，但你只剩 ${myLeft} 张、对家还有 ${partnerLeft} 张——这局你打主，别等他` };
+      text: `你的牌力中等（${bombStr}），但你只剩 ${myLeft} 张、对家还有 ${partnerLeft} 张——这局你打主，别等他` };
   }
   return { mine: 'both', iShouldLead: false,
-    text: `你的牌力中等（${myScore} 分）：谁上手谁打，不用刻意让，也别抢着一个人打光` };
+    text: `你的牌力中等（${myScore} 分、${bombStr}）：谁上手谁打，不用刻意让，也别抢着一个人打光` };
 }
 
 /* ══════════════════════════════════════════════════════════════════
