@@ -384,6 +384,16 @@ export function advise(ctx) {
     }
     return best || { seat: null, left: 99 };
   };
+  /* fix112（用户截图"出2级牌也可以把左右AI的王逼出来"）：级牌单张跟小单张，
+   * 用最低成本逼对手亮出王是赚的交换——尤其手里还有炸/同花顺/王能抢回牌权。
+   * 只豁免级牌，不豁免"拿王去跟小单"（那条仍是白烧）。 */
+  const forceJokerWorth = (p) => {
+    if (!p || p.t !== 'single' || p.cards.length !== 1 || isJoker(p.cards[0])
+      || rankOf(p.cards[0]) !== lv) return false;
+    if (!last || last.t !== 'single' || orderOfRank(last.rank ?? 0, lv) > 11) return false;
+    if (liveOppMin() <= 4) return false;
+    return myHand.some(isJoker) || bombLedger(myHand, lv).playable >= 1;
+  };
 
   /* fix57-H（2026-12-01，用户截图"这是收尾阶段了，当然应该尽量出大牌拿牌权
    * ——出对J很危险，出45678再用10JQKA收或者出778899都更合适"）：early 不只
@@ -2074,19 +2084,25 @@ export function advise(ctx) {
          * 出它同样是白烧；"手里还有更大的牌"的保护豁免不变。 */
         if (!isFree && p.t === 'single' && nb >= 1 && TIER(p) === 0
             && p.cards.some(c => isJoker(c) || rankOf(c) === lv)) {
-          /* fix55-B（2026-11-30，用户截图"跟单6当然要出10，小王不着急"）：
-           * 小桌面（对手领 ≤J）且对手都深时，王/级牌单张即使"手里有大牌
-           * 兜底"也是白烧——王该留到收官或压大牌，跟小牌用刚够压的散张
-           * 就够了。兜底豁免只在桌面大（≥Q）或对手快走完时生效。 */
-          const smallLead = last && orderOfRank(last.trio ?? last.rank ?? 0, lv) <= 11
-            && liveOppMin() > 6;
-          const protectedHand = protectedByHand(rest, p, lv);
-          if (!protectedHand || smallLead) {
-            add('misc', -((protectedHand ? 16 : 28) + Math.min(nb * 4, 24)));
-            why.push(protectedHand
-              ? '对手领的是小牌——拿王/级牌去跟是白烧，王留到收官或压大牌再用，刚够压的散张就够了'
-              : `外面还有 ${nb} 张大牌能压它——拿王/级牌单张去跟，多半被压住还白烧大牌`);
-            facts.push({ k: 'bigRisky', n: nb, small: protectedHand ? 1 : 0 });
+          if (forceJokerWorth(p)) {
+            add('misc', 26);
+            why.push('级牌单张顶小单，逼左右对手把王亮出来——手里还有炸/硬牌能抢回牌权，这手交换划算');
+            facts.push({ k: 'forceJoker' });
+          } else {
+            /* fix55-B（2026-11-30，用户截图"跟单6当然要出10，小王不着急"）：
+             * 小桌面（对手领 ≤J）且对手都深时，王/级牌单张即使"手里有大牌
+             * 兜底"也是白烧——王该留到收官或压大牌，跟小牌用刚够压的散张
+             * 就够了。兜底豁免只在桌面大（≥Q）或对手快走完时生效。 */
+            const smallLead = last && orderOfRank(last.trio ?? last.rank ?? 0, lv) <= 11
+              && liveOppMin() > 6;
+            const protectedHand = protectedByHand(rest, p, lv);
+            if (!protectedHand || smallLead) {
+              add('misc', -((protectedHand ? 16 : 28) + Math.min(nb * 4, 24)));
+              why.push(protectedHand
+                ? '对手领的是小牌——拿王/级牌去跟是白烧，王留到收官或压大牌再用，刚够压的散张就够了'
+                : `外面还有 ${nb} 张大牌能压它——拿王/级牌单张去跟，多半被压住还白烧大牌`);
+              facts.push({ k: 'bigRisky', n: nb, small: protectedHand ? 1 : 0 });
+            }
           }
         }
         /* fix40-A（2026-11-23，用户截图"跟单K推出A拆对A——外面还有级牌，
@@ -3722,6 +3738,17 @@ export function advise(ctx) {
   };
 
   if (!usable.length) {
+    /* fix112：唯一能压的都要拆炸弹/同花顺时，先看压的是不是对家——对家领出
+     * 硬牌（尤其是大王，全场最大单牌）根本不该压，文案必须先把这条最直接的
+     * 原因讲出来，不能笼统报"能压的都要拆炸弹"。硬规则与 ④ 压搭档检查同口径。 */
+    if (!isFree && lastPlayer === partnerSeat && isPartnerHardPlay(last, lv)) {
+      const nP = narrate({ combo: null, facts: [{ k: 'yieldPartner' }],
+        passHeadline: '对家这手是硬牌，别压' });
+      const whyP = whyNotBeatPartner(last, lv);
+      return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
+        headline: nP.headline, text: whyP, story: nP.story, reasons: [whyP],
+        altText: '你能压，但压的是自己人最硬的牌——让这手过去' });
+    }
     const allSplit = scored.every(x => x.split);
     /* 全被"硬牌红线"挡掉的极端手牌（比如手上的小牌全在同花顺里）：
      * 宁可挑一手"只动一点结构"的普通牌，也不能反过来去领一张炸弹/同花顺。 */
@@ -3855,7 +3882,8 @@ export function advise(ctx) {
        * 毫不犹豫该出K啊，炸弹收尾"）：出完这手只剩一手且是整炸/同花顺
        * （after===1 且 rest 全硬）时，K 被压了下一手炸弹照样收回牌权收官
        * ——这正是"级牌开路、炸弹收尾"的标准残局打法，不许劝"不要"。 */
-      && !(best.after === 1 && allHardRest(best.rest, lv))) {
+      && !(best.after === 1 && allHardRest(best.rest, lv))
+      && !forceJokerWorth(best.p)) {
     const nbR = (best.facts.find(f => f.k === 'unsafe') || {}).n ?? 0;
     const n0 = narrate({ combo: null, facts: [{ k: 'bigRisky', n: nbR }],
       passHeadline: '这手先不要——大牌跟上去也会被压' });

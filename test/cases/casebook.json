@@ -212,6 +212,30 @@
       "rule": "准炸要成立必须有未被硬牌组占用的逢人配；癞子已锁在同花顺/真炸/天王里时，散在外面的第三张同点就是孤张，应尽早清掉，不能按拆准炸劝不要。"
     },
     {
+      "id": "P-WILD-ONCE-ONLY",
+      "layer": "A",
+      "title": "一张逢人配只能用一次，炸弹账本必须与最佳组牌同口径",
+      "rule": "同花顺/炸弹/准炸争用同一张逢人配时，先按最佳组牌定配的去向，再据此扣除天然牌；禁止拿 cntNat 判 >=4、拿扣后 cnt 报点数，把已被同花顺占用的第 4 张 A 又算成一门天然炸。"
+    },
+    {
+      "id": "P-PARTNER-BIG-NO-PRESS",
+      "layer": "A",
+      "title": "对家领出大王等最大硬牌时绝不压，理由要点名大王",
+      "rule": "对家出的是全场最大单牌（大王）时，唯一能压的是炸弹；牌权本就在自己人手里，不烧终结资产压对家，文案必须把这条最直接原因讲出来，不得笼统报『能压的都要拆炸弹』。"
+    },
+    {
+      "id": "P-LEVEL-FORCE-JOKER",
+      "layer": "A",
+      "title": "级牌单张顶小单逼王是赚的交换，跟小单先清小牌再收",
+      "rule": "跟小单张时优先不拆结构的自然小单（≤10），留级牌/大牌收；级牌单张顶小单且手上有炸/王能抢回牌权时，不按『白烧大牌』劝不要，应记逼王交换账。"
+    },
+    {
+      "id": "P-ARRANGE-ALT-PLAN",
+      "layer": "A",
+      "title": "最佳组牌须比较『配补同花顺』与『拆顺换钢板+天然炸』两路",
+      "rule": "把逢人配无条件锁进同花顺会漏掉 ♥A 回 AAAA 天然炸、JJJ+QQQ 成钢板、配改补 888 炸的更优解；应按手数/硬组/钢板/散张统一打分择优，炸弹账本同步该选择。"
+    },
+    {
       "id": "P-PARTNER-3-FEED-TRIO",
       "layer": "B",
       "title": "对家只剩3张时优先喂三张型送他一手走完",
@@ -1278,6 +1302,65 @@
       "evidence": [
         { "file": "test/probe-v111.mjs", "item": "S4a" },
         { "file": "test/probe-v111.mjs", "item": "S4b" }
+      ]
+    },
+    {
+      "id": "C-0112-01",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-WILD-ONCE-ONLY",
+      "say": "我只有一个炸吧，逢人配不能用两次",
+      "expect": "旧组牌（同花顺吃 ♥2 配）下只有 1 门炸，不得再报『3张A』炸；改组后账本与最佳组牌门数一致。",
+      "status": "fixed",
+      "fix": "bombLedger 的 quadRanks 改按含配补同花顺占位后的 cnt 判定；账本按 arrangeHand 是否真选配补同花顺决定 usedCnt，countBombs 同步扣配补占位。",
+      "evidence": [
+        { "file": "test/probe-v112.mjs", "item": "S1a" },
+        { "file": "test/probe-v112.mjs", "item": "S1b" },
+        { "file": "test/probe-v112.mjs", "item": "S1c" }
+      ]
+    },
+    {
+      "id": "C-0112-02",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-PARTNER-BIG-NO-PRESS",
+      "say": "这里主要原因是不应该是压对家吧-特别是对已经是大王这种最大的单牌了",
+      "expect": "对家出大王直接 PASS，文案点明『压它只能烧炸弹』。",
+      "status": "fixed",
+      "fix": "!usable.length 分支先判对家硬牌早退；whyNotBeatPartner 增加大王/小王专属话术。",
+      "evidence": [
+        { "file": "test/probe-v112.mjs", "item": "S2a" },
+        { "file": "test/probe-v112.mjs", "item": "S2b" },
+        { "file": "test/probe-v112.mjs", "item": "S2c" }
+      ]
+    },
+    {
+      "id": "C-0112-03",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-LEVEL-FORCE-JOKER",
+      "say": "我出2也会被大小王压没必要出，但出2级牌也可以把左右AI的王逼出来；这里该把小单牌比如8先跑掉不着急马上拿牌权吧，对方压了8再用2收啊-这个问题你一直有就是着急马上拿牌权",
+      "expect": "跟小单先出自然小单（8/10）留级牌收；级牌单张顶小单不被 bigRisky 劝不要，记 forceJoker 逼王账。",
+      "status": "fixed",
+      "fix": "新增 forceJokerWorth 判据（级牌单张+小桌面+有炸/王兜底），豁免 bigRisky 罚分与早退并给 +26 逼王账。",
+      "evidence": [
+        { "file": "test/probe-v112.mjs", "item": "S3a" },
+        { "file": "test/probe-v112.mjs", "item": "S3b" }
+      ]
+    },
+    {
+      "id": "C-0112-04",
+      "date": "2026-12-24",
+      "layer": "A",
+      "principle": "P-ARRANGE-ALT-PLAN",
+      "say": "这里拆了AAAQQ我觉得也不是不行啊，拆了同花顺还可以有JJJ QQQ配逢人配还有炸弹而且JJJQQQ还是钢板，此外AAA可能拿到牌权，多处一张单A也不小；整体上你的掼蛋水平还是不行啊",
+      "expect": "最佳组牌给出 AAAA 天然炸 + JJJQQQ 钢板 + 配补炸，跟三个5 出普通三张不烧 A 炸。",
+      "status": "fixed",
+      "fix": "arrangeHand 三路优选（配补同花顺 / 不配同花顺 / 钢板先于配炸），groupScore 按手数+硬组+钢板+散张择优；bombLedger 同步口径。",
+      "evidence": [
+        { "file": "test/probe-v112.mjs", "item": "S4a" },
+        { "file": "test/probe-v112.mjs", "item": "S4b" },
+        { "file": "test/probe-v112.mjs", "item": "S4c" }
       ]
     }
   ]

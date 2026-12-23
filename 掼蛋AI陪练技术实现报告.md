@@ -2065,6 +2065,40 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 - `test/cases/casebook.json` 新增原则 3 条（P-POWER-NORMALIZED-BY-LEN / P-BOMB-FINISHER-LAST / P-DEAD-QUASI-NO-PROTECT）与案例 4 例（共 60 例 / 35 原则）。
 - `node test/gate.mjs --full`：**131 关全绿**（含全量探针与强度 80 局）；稳定性 `node test/diag-feng-progress.mjs 120`：**120/120、零出牌 0、卡死 0、1568s**（严格串行）；源码全 LF。
 
+## 十之四十三、fix112 变更清单（2026-12-24 四张截图：逢人配只用一次 + 不压对家大王 + 级牌逼王 + 拆同花顺组钢板）
+
+### 1. 用户反馈
+- 图1「这里主要原因是不应该是压对家吧-特别是对已经是大王这种最大的单牌了」；
+- 图2「我只有一个炸吧，逢人配不能用两次，另外我出2也会被大小王压没必要出，但出2级牌也可以把左右AI的王逼出来」；
+- 图3「这里该把小单牌比如8先跑掉不着急马上拿牌权吧，对方压了8再用2收啊——这个问题你一直有就是着急马上拿牌权，可以等走完小牌再用大牌收」；
+- 图4「这里拆了AAAQQ我觉得也不是不行啊，拆了同花顺还可以有JJJ QQQ配逢人配还有炸弹而且JJJQQQ还是钢板，此外AAA可能拿到牌权，多处一张单A也不小；整体上你的掼蛋水平还是不行啊」；
+- 另要求：已安装 Android Studio，生成可安装 APK。
+
+### 2. 炸弹账本：一张逢人配只能用一次（`coach/tactics.js`）
+- 根因：`bombLedger` 用 `cntNat`（只扣天然同花顺占位）判 `>=4`、却用 `cnt`（扣了配补同花顺占位）报点数。♥J-Q-K-A + 逢人配补 10 成同花顺后，第 4 张 ♥A 仍被 `cntNat` 认成"4 张 A"，再以 `len: cnt.get(14)=3` 报出「3张A」炸——同一张配在账本里用了两次。
+- 修复 ①：`quadRanks` 改按 `cnt` 判定；`countBombs` 同步扣配补同花顺占牌。
+- 修复 ②：`bombLedger` 与 `arrangeHand` 同口径——按最佳组牌是否真选配补同花顺决定 `usedCnt`；账本不再与理牌打架（理牌是 AAAA 炸 + 钢板 + 配补炸，账本却报同花顺的旧问题一并消除）。
+
+### 3. 不压对家大王（`coach/brain.js` / `coach/tactics.js`）
+- 唯一能压的都要拆炸弹时，`!usable.length` 早退先判「对家硬牌」，文案点明「对家出的是大王，全场最大的单牌——压它只能烧炸弹」，不再笼统报「能压的都要拆炸弹」。`whyNotBeatPartner` 增加大王/小王专属话术。
+
+### 4. 级牌逼王 + 先清小单（`coach/brain.js`）
+- 新增 `forceJokerWorth`：级牌单张顶小单张（桌面 ≤J）且手上有炸/王能抢回牌权时，豁免 `bigRisky` 罚分与「这手先不要」早退，给 +26 逼王账（只豁免级牌，不豁免「拿王跟小单」）。
+- 跟小单张优先不拆结构的自然小单（复现为出 10 留级牌 2 收），与「先走完小牌再用大牌收」一致。
+
+### 5. 最佳组牌三路优选（`coach/arrange.js`）
+- 根因：逢人配无条件优先补同花顺，从不比较「拆掉同花顺让 ♥A 回 AAAA 天然炸、♥J/♥Q 回 JJJ/QQQ 钢板、配改补 888 炸」的全局收益。
+- 修复：`arrangeHand` 跑三路（配补同花顺 / 不配同花顺 / 钢板先于配炸），`groupScore` 按手数、硬组、钢板、真炸、散张、剩配统一打分择优；`arrangeHandCore` 支持 `noWildTonghua` 与 `gangbanFirst`。全量闸门暴露出三路对普通手牌过宽（probe-v54/64/77/78/82 共 5 处回归），遂把触发条件收窄为「主路确为配补同花顺 + 替代路同时换出天然四张炸与钢板 + 手数不增超 2」，五处回归全部恢复、fix112 探针保持 11/0。复现手牌由「同花顺→A(配)」改为「4张炸·A + 钢板 J-Q + 4张炸·3(配)」；跟三个5 出普通三张，不烧 A 炸。
+
+### 6. 验证与账本
+- 新增 `test/probe-v112.mjs` **11/0**（注册进 `gate.mjs`）；`test/cases/casebook.json` 新增原则 4 条（P-WILD-ONCE-ONLY / P-PARTNER-BIG-NO-PRESS / P-LEVEL-FORCE-JOKER / P-ARRANGE-ALT-PLAN）与案例 4 例（共 64 例 / 39 原则）。
+- `node test/gate.mjs --full`：**133 关全绿**（含全量探针与强度）；`node test/diag-feng-progress.mjs 120`：**120/120、零出牌 0、卡死 0、1375s**（严格串行）；源码全 LF。
+
+### 7. Android APK 实测产出（fix112）
+- 用户已安装 Android Studio，本机实测编译成功：`D://guandan_v03//掼蛋AI陪练_v1.4_fix112_Android.apk`（15 MB，`com.guandan.aicoach`，versionCode 124 / 1.4.0，minSdk 24 / targetSdk 36 / compileSdk 37，v2 签名校验通过）。
+- 环境适配：Studio 自带 JBR 25 与 Gradle 8.14.3 不兼容（class file major version 69），改用 JDK 24；SDK 仅有 `android-37.0`，故 `compileSdkVersion` 改 37、`targetSdkVersion` 保持 36；`android.overridePathCheck=true` 支持中文项目路径；C 盘空间不足时把 `GRADLE_USER_HOME` 与 `TMP/TEMP` 指到 D 盘，Gradle 包走腾讯镜像、Maven 依赖走阿里云镜像。
+- 当前为 debug 签名可直接安装试玩；上架 Google Play 仍需正式 keystore + `assembleRelease`，详见 `MOBILE.md` 第七节。
+
 ## 十一、附录：关键命令
 
 ```bash

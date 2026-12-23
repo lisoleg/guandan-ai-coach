@@ -120,8 +120,16 @@ npx cap open ios        # 或 open ios/App/App.xcworkspace
 | `store/app-store-privacy.md` | App Store Connect App 隐私口径 |
 | `store/release-checklist.md` | 上架前逐项检查（替换生产广告位、签名、后台配置） |
 
-## 七、为什么仓库里没有编译好的 APK / IPA
+## 七、APK / IPA 编译现状（fix112 更新）
 
-- Android 打包需要本机安装 JDK + Android SDK 36 + Gradle 依赖；本环境未安装 SDK，无法在交付包里直接产出可安装包。
-- iOS 只能在 macOS/Xcode 上编译，这是 Apple 的工具链限制。
-- 原生工程、签名钩子、图标/启动图、广告位与全部配置均已就绪；在装有 Android Studio / Xcode 的机器上按上面两条命令即可产出上架包。
+- **Android APK 已实测产出**：`D:\guandan_v03\掼蛋AI陪练_v1.4_fix112_Android.apk`（15 MB，`com.guandan.aicoach`，versionCode 124 / 1.4.0，minSdk 24 / targetSdk 36 / compileSdk 37，debug 签名，可直接安装）。
+- 本机实测环境：`D:\Program Files\Android\Android Studio`（Studio 自带 JBR 25 不兼容 Gradle 8.14.3，改用 JDK 24 `D:\AMDDesignTools\2026.1\tps\win64\jre24.0.2_12`）、Android SDK `C:\Users\1\AppData\Local\Android\Sdk`（只有 `android-37.0` 与 build-tools `36.0.0`，故 `variables.gradle` 的 compileSdk 设为 37、targetSdk 保持 36）、`android/gradle.properties` 已加 `android.overridePathCheck=true` 以允许中文项目路径。
+- C 盘剩余空间不足时，把 Gradle 缓存与临时目录都放到 D 盘：
+  ```bash
+  export GRADLE_USER_HOME="D:/guandan_v03/.gradle-home"
+  export TMP="D:/guandan_v03/.tmp-build"; export TEMP="$TMP"
+  cd android && ./gradlew assembleDebug --no-daemon --console=plain
+  ```
+  Gradle 8.14.3 发行包可从 `https://mirrors.cloud.tencent.com/gradle/gradle-8.14.3-all.zip` 加速下载；Maven 依赖走 `init.gradle` 里的阿里云镜像。
+- **上架发布包**仍需生成正式签名 keystore 并跑 `assembleRelease`（`store/release-checklist.md` 有逐项清单）；当前 APK 是 debug 签名，适合安装试玩，不可直接上架 Google Play。
+- **iOS IPA** 只能在 macOS/Xcode 上编译，这是 Apple 的工具链限制；原生工程、签名钩子、图标/启动图、广告位与配置均已就绪。

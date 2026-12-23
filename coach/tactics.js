@@ -20,8 +20,8 @@
 
 import { rankOf, suitOf, isJoker, isWildCard, estimateHands, orderOfRank, RANK_NAME } from '../guandan-core.js';
 import { analyzeGuard } from './protect.js';
-import { structuralHit } from './hand-view.js';
 import { arrangeHand } from './arrange.js';
+import { structuralHit } from './hand-view.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1)
   : c.t === 'tonghua' ? 3 : 0;
@@ -285,6 +285,11 @@ export function countBombs(hand, level, opts = {}) {
    * naturalOnly（只数天然不共牌顺段）。脑内 bombsLeft（img11 story）另用
    * 含癞子补顺口径，把"你有 2 条同花顺"讲出来，两边各司其职不矛盾。 */
   const th = tonghuaAssets(hand, level, { naturalOnly: true });
+  /* fix112：配补同花顺（♥J-Q-K-A + 逢人配补 10）占用的天然牌也要从"四张炸"
+   * 的料里扣掉。旧版只用天然同花顺的 usedCnt 扣减，于是同一张 ♥A 既算进
+   * 配补同花顺、又凑成"4 张 A"炸，玩家手上一张配被算了两门炸。 */
+  const thAll = tonghuaAssets(hand, level);
+  const used = new Map(thAll.usedCnt);
   let n = th.count;
   const cnt = new Map();
   let jokers = 0;
@@ -292,7 +297,7 @@ export function countBombs(hand, level, opts = {}) {
     if (isJoker(c)) { jokers++; continue; }
     if (isWildCard(c, level)) continue;
     const r = rankOf(c);
-    if ((th.usedCnt.get(r) || 0) > 0) { th.usedCnt.set(r, th.usedCnt.get(r) - 1); continue; }
+    if ((used.get(r) || 0) > 0) { used.set(r, used.get(r) - 1); continue; }
     cnt.set(r, (cnt.get(r) || 0) + 1);
   }
   for (const v of cnt.values()) if (v >= 4) n++;
@@ -358,24 +363,18 @@ const rankCn = (r) => RANK_NAME[r] ?? String(r);
  *            draft:number, draftRanks:number[], items:Array, text:string, brief:string}}
  */
 export function bombLedger(hand, level) {
-  const thAll = tonghuaAssets(hand, level);                        // 含配补（能打）
+  /* fix112：账本与最佳组牌必须同口径——逢人配在 arrangeHand 的三路优选里
+   * 若没被用于补同花顺（而是补 888 成炸、让 ♥A 回 AAAA 天然炸），账本就不许
+   * 再按"配补同花顺"扣那 4 张天然牌，否则玩家看到理牌是 AAAA 炸+钢板+8炸、
+   * 牌力却报"♥10-A同花顺(配)"，一张配被两边各用一次。 */
+  const wildThChosen = arrangeHand(hand, level).groups
+    .some(g => g.kind === 'tonghua' && g.wildUsed > 0);
   const thNat = tonghuaAssets(hand, level, { naturalOnly: true }); // 只数天然
+  const thAll = wildThChosen ? tonghuaAssets(hand, level) : thNat;  // 含配补（能打）
   const wildsAll = hand.filter(c => isWildCard(c, level)).length;
 
-  /* ① 天然部分按"天然同花顺占位"扣，再数 4 张同点——与 countBombs 同 packing，
-   * 这样两套实现永远同数（牌力打分那一路仍用 countBombs，不许打架）。 */
-  const usedNat = new Map(thNat.usedCnt);
-  const cntNat = new Map();
   let jokers = 0;
-  for (const c of hand) {
-    if (isJoker(c)) { jokers++; continue; }
-    if (isWildCard(c, level)) continue;
-    const r = rankOf(c);
-    if ((usedNat.get(r) || 0) > 0) { usedNat.set(r, usedNat.get(r) - 1); continue; }
-    cntNat.set(r, (cntNat.get(r) || 0) + 1);
-  }
-  const quadRanks = [...cntNat.entries()].filter(([, k]) => k >= 4)
-    .map(([r]) => r).sort((a, b) => orderOfRank(b, level) - orderOfRank(a, level));
+  for (const c of hand) if (isJoker(c)) jokers++;
   const saturn = jokers >= 4 ? 1 : 0;
 
   /* 配补/坯子的料要按"含配 packing"扣，才不会被天然顺的牌重复计入 */
@@ -387,6 +386,12 @@ export function bombLedger(hand, level) {
     if ((used.get(r) || 0) > 0) { used.set(r, used.get(r) - 1); continue; }
     cnt.set(r, (cnt.get(r) || 0) + 1);
   }
+  /* fix112（用户截图"我只有一个炸吧，逢人配不能用两次"）：quadRanks 必须按
+   * 含配补同花顺占位后的 cnt 判定（与下面 items 的 len: cnt.get(r) 同口径）。
+   * 旧版拿 cntNat 判 >=4、拿 cnt 报 len，结果 ♥J-Q-K-A+配 补 10 成了同花顺后，
+   * 第 4 张 A 又被封成"3张A"炸，同一张配被算了两门炸。 */
+  const quadRanks = [...cnt.entries()].filter(([, k]) => k >= 4)
+    .map(([r]) => r).sort((a, b) => orderOfRank(b, level) - orderOfRank(a, level));
 
   /* ② 三连对/钢板占住的牌不算坯子料；③ 配先补同花顺，剩下才轮到三张 */
   const grp = pairRunUsage(cnt, level);
@@ -807,6 +812,14 @@ export function isPartnerHardPlay(combo, level) {
 export function whyNotBeatPartner(combo, level) {
   if (!combo) return '';
   if (TIER(combo) > 0) return '对家出的是炸弹——压自家人的炸弹，等于把自己最硬的牌打在自己人身上';
+  /* fix112（用户截图"这里主要原因是不应该是压对家吧-特别是对已经是大王这种
+   * 最大的单牌了"）：对家打出王时，唯一能压的是炸弹/更大的王——牌权本来就在
+   * 自己人手里，烧掉一门终结资产去压对家，既抢不到更大的牌又自断后路。 */
+  if (combo.t === 'single' && (combo.rank === 18 || combo.rank === 17)) {
+    return combo.rank === 18
+      ? '对家出的是大王，全场最大的单牌——压它只能烧炸弹，既抢不到更大的牌，还把终结资产打在自己人身上，这手让给他'
+      : '对家出的是小王，压它只能烧大王或炸弹——牌权本来就在自己人手里，把最大的牌花在对家身上不值，这手让给他';
+  }
   return '对家主动领出这手，说明这是他的路线（谁打谁收）；你压了，牌权从他手里被抢走，他还得重新找机会上手';
 }
 

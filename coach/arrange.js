@@ -109,7 +109,51 @@ function bestGangPair(m) {
  * 把这手牌理成"最像能打的结构"。
  * @returns {{groups:Array<{kind:string,cards:number[],wildUsed:number,label:string}>, tips:string[], wilds:number[]}}
  */
-export function arrangeHand(hand, level) {
+export function arrangeHand(hand, level, opts = {}) {
+  const main = arrangeHandCore(hand, level, opts);
+  /* fix112（用户截图"这里拆了AAAQQ我觉得也不是不行啊，拆了同花顺还可以有
+   * JJJ QQQ 配逢人配还有炸弹而且 JJJQQQ 还是钢板"）：旧版把逢人配无条件
+   * 优先补同花顺，从不比较"不补同花顺、把 ♥A/♥J/♥Q 放回 AAA/JJJ/QQQ，
+   * 逢人配改补 888 成炸"的全局收益。现在两路都理一遍，按"手数 + 硬资产 +
+   * 钢板 + 散张"统一打分择优，只有拆解确实更优时才改组。 */
+  if (opts.noWildCompare || !hand.some(c => isWildCard(c, level))) return main;
+  /* 只在「配补同花顺拆掉后能同时换出天然四张炸 + 钢板，且手数不增超过 2」
+   * 时才启用替代方案（用户图4：♥A 回 AAAA 炸、JJJ+QQQ 成钢板、配补 888）。
+   * 收窄触发面，避免把原本就已最优的普通配补同花顺手牌改坏。 */
+  const mainWildTh = main.groups.some(g => g.kind === 'tonghua' && g.wildUsed);
+  const natBomb = (r) => r.groups.filter(g => g.kind === 'bomb' && !g.wildUsed).length;
+  if (!mainWildTh) return main;
+  const alt = arrangeHandCore(hand, level, { ...opts, noWildTonghua: true });
+  const altGB = arrangeHandCore(hand, level, { ...opts, noWildTonghua: true, gangbanFirst: true });
+  let best = main, bestS = groupScore(main);
+  for (const cand of [alt, altGB]) {
+    const ok = cand.groups.some(g => g.kind === 'gangban')
+      && natBomb(cand) >= natBomb(main) + 1
+      && cand.groups.length <= main.groups.length + 2;
+    if (!ok) continue;
+    const s = groupScore(cand);
+    if (s > bestS) { best = cand; bestS = s; }
+  }
+  return best;
+}
+
+/** 组牌综合分：手数第一，硬资产（炸/同花顺/天王）与钢板次之，散张/剩配扣分 */
+function groupScore(r) {
+  const kinds = r.groups.map(g => g.kind);
+  const hands = r.groups.length;
+  const hard = kinds.filter(k => k === 'bomb' || k === 'tonghua' || k === 'saturn').length;
+  const gangban = kinds.filter(k => k === 'gangban').length;
+  const singles = kinds.filter(k => k === 'single' || k === 'wild').length;
+  const wildLeft = kinds.filter(k => k === 'wild').length;
+  /* 真炸（不耗配）比配补同花顺更耐打，配补同花顺再比配补炸略强 */
+  const naturalBomb = r.groups.filter(g => g.kind === 'bomb' && !g.wildUsed).length;
+  const wildBomb = r.groups.filter(g => g.kind === 'bomb' && g.wildUsed).length;
+  const wildTh = r.groups.filter(g => g.kind === 'tonghua' && g.wildUsed).length;
+  return -hands * 10 + hard * 18 + gangban * 7 + naturalBomb * 4 + wildBomb * 2 + wildTh * 2
+    - singles * 4 - wildLeft * 15;
+}
+
+function arrangeHandCore(hand, level, opts = {}) {
   const RBF = ranksBigFirst(level);   // 级牌感知的官方大→小序（2026-11-15）
   const wilds = hand.filter(c => isWildCard(c, level));
   const pool = hand.filter(c => !isWildCard(c, level));
@@ -165,7 +209,7 @@ export function arrangeHand(hand, level) {
 
   // ③ 逢人配补同花顺（4 张同花连号 + 1 配）——优先于"补炸弹"：
   //    同花顺压得过 5 张炸，用同一张逢人配去补炸是浪费
-  while (wilds.length) {
+  while (wilds.length && !opts.noWildTonghua) {
     let madeRun = null;
     for (let s = 0; s <= 3 && !madeRun; s++) {
       const suitCards = [...m.values()].flat().filter(c => suitOf(c) === s);
@@ -203,31 +247,37 @@ export function arrangeHand(hand, level) {
     }
   }
 
-  // ⑤ 逢人配补炸弹（3 张 + 1 配）
-  while (wilds.length) {
-    let done = false;
-    for (const r of RBF) {
-      if (nAt(m, r) === 3 && wilds.length >= 1) {
-        const cards = [...takeN(m, r, 3), ...takeWilds(1)];
-        push('bomb', cards, `4张炸·${rn(r, level)}（配）`, 1);
-        tips.push(`★逢人配补成 4 张炸：${cardsName(cards, level)}`);
-        done = true; break;
+  const fillWildBomb = () => {
+    while (wilds.length) {
+      let done = false;
+      for (const r of RBF) {
+        if (nAt(m, r) === 3 && wilds.length >= 1) {
+          const cards = [...takeN(m, r, 3), ...takeWilds(1)];
+          push('bomb', cards, `4张炸·${rn(r, level)}（配）`, 1);
+          tips.push(`★逢人配补成 4 张炸：${cardsName(cards, level)}`);
+          done = true; break;
+        }
       }
+      if (!done) break;
     }
-    if (!done) break;
-  }
-
+  };
   // ⑤ 钢板（两组三张）——必须先于连对：333444555 是钢板+三张（2 手），
   //    不是三连对+三张散牌（4 手）。三组以上钢板一律拆成尽量多的两组钢板。
-  for (;;) {
-    const pr = bestGangPair(m);
-    if (!pr) break;
-    const cards = [...takeN(m, pr[0], 3), ...takeN(m, pr[1], 3)];
-    const lowAce = pr[0] === 14 && pr[1] === 15;   // AAA222 用 high=2 的最小钢板口径
-    const combo = { t: 'gangban', high: lowAce ? 2 : pr[1], len: 2, ...(lowAce ? { lowAce: true } : {}) };
-    push('gangban', cards, comboText(combo, level));
-    tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——钢板一次 6 张`);
-  }
+  const fillGangban = () => {
+    for (;;) {
+      const pr = bestGangPair(m);
+      if (!pr) break;
+      const cards = [...takeN(m, pr[0], 3), ...takeN(m, pr[1], 3)];
+      const lowAce = pr[0] === 14 && pr[1] === 15;   // AAA222 用 high=2 的最小钢板口径
+      const combo = { t: 'gangban', high: lowAce ? 2 : pr[1], len: 2, ...(lowAce ? { lowAce: true } : {}) };
+      push('gangban', cards, comboText(combo, level));
+      tips.push(`可出：${comboText(combo, level)}（${cardsName(cards, level)}）——钢板一次 6 张`);
+    }
+  };
+  /* fix112：钢板先于配补炸时，JJJ+QQQ 能先成钢板，配留给 888 成炸，
+   * 比配给 QQQ 成炸多省一手（用户图4"JJJQQQ 还是钢板"）。 */
+  if (opts.gangbanFirst) { fillGangban(); fillWildBomb(); }
+  else { fillWildBomb(); fillGangban(); }
 
   // ⑥ 连对（三连对）——先于顺子：连对一次 6 张，比拆成顺子 + 散牌划算
   /* fix105（2026-12-21，用户截图"这不是最佳组牌，应该是同花顺23456和
