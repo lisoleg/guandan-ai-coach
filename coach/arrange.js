@@ -127,10 +127,20 @@ export function arrangeHand(hand, level, opts = {}) {
   const altGB = arrangeHandCore(hand, level, { ...opts, noWildTonghua: true, gangbanFirst: true });
   let best = main, bestS = groupScore(main);
   for (const cand of [alt, altGB]) {
-    const ok = cand.groups.some(g => g.kind === 'gangban')
+    const okOld = cand.groups.some(g => g.kind === 'gangban')
       && natBomb(cand) >= natBomb(main) + 1
       && cand.groups.length <= main.groups.length + 2;
-    if (!ok) continue;
+    /* fix113（2026-12-24，用户图4"这里该出对9，一共三张9但不是拆了——
+     * 另一张9在同花顺里了，你还是没考虑最佳组牌啊"）：不补同花顺时，
+     * 逢人配改去补一门【级牌】炸、把手数真正降下来（10→9 手）并保留
+     * 现成的对9/连对，这类替代理牌同样该胜出，不必非得凑出钢板。
+     * 只认级牌炸：补普通点数炸（如 K/J 炸）会推翻原本更合理的天然炸/顺子
+     * 组牌（probe-v54 S6、probe-v64 S2），不在此列。 */
+    const okFewer = cand.groups.length < main.groups.length
+      && cand.groups.some(g => g.kind === 'bomb' && g.wildUsed
+        && g.cards.some(c => rankOf(c) === level && !isWildCard(c, level)))
+      && groupScore(cand) > bestS;
+    if (!okOld && !okFewer) continue;
     const s = groupScore(cand);
     if (s > bestS) { best = cand; bestS = s; }
   }

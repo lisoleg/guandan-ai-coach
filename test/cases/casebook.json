@@ -236,6 +236,66 @@
       "rule": "把逢人配无条件锁进同花顺会漏掉 ♥A 回 AAAA 天然炸、JJJ+QQQ 成钢板、配改补 888 炸的更优解；应按手数/硬组/钢板/散张统一打分择优，炸弹账本同步该选择。"
     },
     {
+      "id": "P-BOMB-NO-SPLIT-TRIO2",
+      "layer": "A",
+      "title": "活炸不得拆成三带二（2222 级牌炸尤其）",
+      "rule": "三个级牌 + 未用的逢人配或 4 张同级牌本身就是一门炸，拆成三带二只换一次牌权、还容易被更大的三头或炸弹反压；优先整炸或先走现成散组。"
+    },
+    {
+      "id": "P-NO-EARLY-PAWN-TAKE",
+      "layer": "A",
+      "title": "跟小单不急着烧王拿牌权",
+      "rule": "对手领小单（≤J）且尚未到危险线、手里有 K/A 现成单张就能压住时，先出 K/A；王留到关键手收牌权，不拿王去换一次小牌权。"
+    },
+    {
+      "id": "P-ALL-HARD-OPEN-BOMB",
+      "layer": "A",
+      "title": "整手全硬牌时先开整炸冲头游",
+      "rule": "手上全是炸弹/同花顺/封顶牌时不存在『先清散牌』这条路，炸弹纪律不得一刀切留炸，应直接逐手开炸抢牌权冲头游，也不能回退去拆成三带二。"
+    },
+    {
+      "id": "P-BEST-ARRANGEMENT-SOURCE",
+      "layer": "A",
+      "title": "最佳组牌以手数真降为准，不为配补同花顺拆掉多对现成对子",
+      "rule": "逢人配改补一门炸、手数严格更少且保留现成对子（如三张 9 中两张成对、一张在天然同花顺）时，替代组牌应胜出，跟牌按现成对子出。"
+    },
+    {
+      "id": "P-NO-TEAR-TONGHUA",
+      "layer": "A",
+      "title": "不为一手三带二拆天然同花顺",
+      "rule": "同花顺压过一切普通炸弹，拆它凑三带二而手数不减、牌权又未必拿得到时是双输；过牌让这一轮，留整组做终结资产。"
+    },
+    {
+      "id": "P-PARTNER-SMALL-FOLLOW",
+      "layer": "A",
+      "title": "对家领小单时顺手走不拆结构的小散单",
+      "rule": "对家出的小单（≤J）谈不上抢牌权；自己有不拆任何结构、刚好够压的小散单（≤10）时顺势跟走，既清散张又让对家继续握牌权；硬牌/大牌/结构牌不动。"
+    },
+    {
+      "id": "P-ARRANGE-ENTITY-ALIGN",
+      "layer": "A",
+      "title": "按底部组牌的实体牌整组出，不做同点数花色偷换",
+      "rule": "一键理牌显示的顺子/连对/对子是实体牌组；候选已是整组时不得再把组内牌换成散牌，同型同手数只抽走整组一部分的候选一律剪枝，避免『底部 ♥7、推荐 ♦7』。"
+    },
+    {
+      "id": "P-WILD-BOMB-NO-RECAST",
+      "layer": "A",
+      "title": "配补炸不得改铸成三带二/钢板",
+      "rule": "三个同点 + 逢人配若已理成 4 张炸，用光这 4 张去凑三带二/钢板属于改铸硬组（不是『没拆』），须按拆硬组剪枝，改先出散张、炸弹留收官。"
+    },
+    {
+      "id": "P-REPLAY-SURVIVES-REFRESH",
+      "layer": "A",
+      "title": "刷新页面后回放仍可从自动存档打开",
+      "rule": "game 只在内存里，刷新后 openReplay 必须回退到 gdLastArchive/最新自动存档；作弊面板花色与花色按钮统一 0♠1♥2♦3♣；出牌区与选中牌半透明不遮挡手牌。"
+    },
+    {
+      "id": "P-PAYBACK-PAIR-MUST-BE-INDEPENDENT",
+      "layer": "A",
+      "title": "拆顺子涨手凑三带二时，嵌组的大对不算回收资产",
+      "rule": "仅当拆顺子/连对/钢板凑三带二且手数不降反升时，payback 所指的级牌对/≥K 大对若原本嵌在别的整组（如三带二带牌）里，不得记 paybackBigPair(+55) 或豁免 noHandsUp；其余场景维持 fix76 的宽松回收口径。"
+    },
+    {
       "id": "P-PARTNER-3-FEED-TRIO",
       "layer": "B",
       "title": "对家只剩3张时优先喂三张型送他一手走完",
@@ -1361,6 +1421,146 @@
         { "file": "test/probe-v112.mjs", "item": "S4a" },
         { "file": "test/probe-v112.mjs", "item": "S4b" },
         { "file": "test/probe-v112.mjs", "item": "S4c" }
+      ]
+    },
+    {
+      "id": "C-0113-01",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-BOMB-NO-SPLIT-TRIO2",
+      "say": "这么出不合算吧，2222炸弹非常大了，变成三带二还可能被左右AI炸了，还不如出个炸弹比如6666再出9",
+      "expect": "不把 2222 级牌炸拆成三个级牌带对9；6666 整炸保留，先走现成组牌。",
+      "status": "fixed",
+      "fix": "bigTrio2Clear 增加 breaksLiveBomb 门槛（3 张级牌+未用配/4 张同级牌不算清死料）；levelTrio2Waste 与 bombBreakTrio2 共同剪枝。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I1a" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I1b" }
+      ]
+    },
+    {
+      "id": "C-0113-02",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-NO-EARLY-PAWN-TAKE",
+      "say": "这里个该出K啊再用王收，还是过早拿牌权的问题",
+      "expect": "跟单7 出 K 而不是先烧小王，王留到关键手收牌权。",
+      "status": "fixed",
+      "fix": "压对手分支新增 jokerTooEarly：跟小单（≤J）、有现成 K/A 档单张且对手未到危险线时，王单张剪枝。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I2" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I2b" }
+      ]
+    },
+    {
+      "id": "C-0113-03",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-ALL-HARD-OPEN-BOMB",
+      "say": "剩下的都是炸弹，还是先出炸弹拿头游要紧，这样拆炸弹可能拿不到头游",
+      "expect": "整手全炸时直接领出整炸冲头游，不因 usable 为空回退去拆成级牌三带二。",
+      "status": "fixed",
+      "fix": "炸弹纪律 must 纳入 allHardHand；hardLeadEarly 与 G1 bigBombEarly 在整手/剩余全硬时豁免。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I3" }
+      ]
+    },
+    {
+      "id": "C-0113-04",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-BEST-ARRANGEMENT-SOURCE",
+      "say": "这里该出对9，一共三张9但不是拆了-因为另一张9在同花顺里了=你还是没考虑最佳组牌啊",
+      "expect": "最佳组牌保留 9♥ 在同花顺 + 9♣9♦ 现成对9；跟对3 出对9。",
+      "status": "fixed",
+      "fix": "arrangeHand 三路优选放宽 okFewer：配改补级牌炸且手数真降（10→9）时胜出，不强制要求钢板。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I4a" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I4b" }
+      ]
+    },
+    {
+      "id": "C-0113-05",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-NO-TEAR-TONGHUA",
+      "say": "这里又在乱拆同花顺啊，拆炸弹一定要非常仔细的考虑啊不值得啊",
+      "expect": "对手三带二时不拆天然同花顺，选择过牌。",
+      "status": "fixed",
+      "fix": "keepTonghua / assetTear / handsBlowup 保持硬否决，探针固化该局面。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I5" }
+      ]
+    },
+    {
+      "id": "C-0113-06",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-PARTNER-SMALL-FOLLOW",
+      "say": "这里左手AI不出8也不合理，不压对家牌吗，可8这种小牌谈不上压只是走小牌",
+      "expect": "座位 AI 面对对家小单4，出 8 这种不拆结构的小散单，而不是一律 PASS。",
+      "status": "fixed",
+      "fix": "guandan-ai.js bestFollow 在对家普通小单（≤J）且自己不抢冲时，挑刚好够压、breakCost=0 的最小散单跟走。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I6" }
+      ]
+    },
+    {
+      "id": "C-0113-07",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-ARRANGE-ENTITY-ALIGN",
+      "say": "明明底下的组牌是和红桃7-推荐的又给出方块7-没必要吧，就按底下的组牌走就好了",
+      "expect": "推荐顺子 4→8 使用底部组牌里的 ♥7 实体牌，不给 ♦7 或逢人配偷换。",
+      "status": "fixed",
+      "fix": "freeVariant 对整组候选不再换实体牌；G9 不变量剪枝同型同手数却只抽走底部整组一部分的候选。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I7" }
+      ]
+    },
+    {
+      "id": "C-0113-08",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-WILD-BOMB-NO-RECAST",
+      "say": "这里也是不合理，把炸弹放到三带二里，还不如先出7再用炸弹收",
+      "expect": "不把三个K+逢人配的配补炸改铸成三个K带对7；先出散张、炸弹留着收。",
+      "status": "fixed",
+      "fix": "brain.js 新增 wildRepurpose：用光含配硬组却没按原牌型整出 = 拆硬组，优先于 splitHard 判定。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I8a" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I8b" }
+      ]
+    },
+    {
+      "id": "C-0113-09",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-REPLAY-SURVIVES-REFRESH",
+      "say": "一刷新页面，回放就看不到了啊；另外出牌会遮挡下面的牌，最好改为透明的",
+      "expect": "刷新后仍能从自动存档打开回放；花色映射一致；出牌区/选中牌透明不遮挡手牌。",
+      "status": "fixed",
+      "fix": "openReplay 在 !game 时读 gdLastArchive/listGames 调 openArchive；开始页加『回放上一局』；CHEAT_SUIT 与花色按钮改 0♠1♥2♦3♣；.played 与 .card.sel 半透明。",
+      "evidence": [
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I9a" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I9b" },
+        { "file": "test/probe-v113.mjs", "item": "ITEM-I9c" }
+      ]
+    },
+    {
+      "id": "C-0114-01",
+      "date": "2026-12-25",
+      "layer": "A",
+      "principle": "P-PAYBACK-PAIR-MUST-BE-INDEPENDENT",
+      "say": "多一手多出很多单牌没必要吧",
+      "expect": "跟普通三带二时，不为了压一手去拆顺子 4→8 凑三个6带对9（手数 6→7 且顺子散成单牌）；应劝不要。",
+      "status": "fixed",
+      "fix": "brain.js 新增 paybackFake 局部否决：仅当拆顺子/连对/钢板凑三带二且手数上涨、payback 大对原本嵌在别的整组里时，把 payback 视为无效，noHandsUp 正常剪枝；其余场景保留 fix76 宽松账本。altBombPass 优先出账拆同花顺/手数暴涨的代价，避免故事线漏账。",
+      "evidence": [
+        { "file": "test/probe-v114.mjs", "item": "ITEM-J1" },
+        { "file": "test/probe-v114.mjs", "item": "ITEM-J2" },
+        { "file": "test/probe-v114.mjs", "item": "ITEM-J3" },
+        { "file": "test/probe-v114.mjs", "item": "ITEM-J4" },
+        { "file": "test/probe-v114.mjs", "item": "ITEM-J5" }
       ]
     }
   ]

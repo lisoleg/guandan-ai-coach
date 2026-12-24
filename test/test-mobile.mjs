@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+/* fix114：版本唯一口径取 package.json，避免 bump 版本后双端探针硬编码漂移 */
+const VERSION = JSON.parse(read('package.json')).version;
 const mem = new Map();
 globalThis.localStorage = {
   getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -154,7 +156,7 @@ await check('S8 android native config', () => {
   if (!m.includes('ACCESS_NETWORK_STATE')) throw new Error('missing network state permission');
   if (!m.includes('android:screenOrientation="portrait"')) throw new Error('portrait lock missing');
   const g = read('android/app/build.gradle');
-  if (!g.includes('versionName "1.4.0"')) throw new Error('android versionName');
+  if (!g.includes(`versionName "${VERSION}"`)) throw new Error('android versionName');
   if (!g.includes('keystore.properties')) throw new Error('release signing hook missing');
   const st = read('android/app/src/main/res/values/styles.xml');
   if (!st.includes('windowSplashScreenBackground')) throw new Error('splash theme');
@@ -169,7 +171,7 @@ await check('S9 ios native config', () => {
   if (!/ca-app-pub-\d{16}~\d{10}/.test(p)) throw new Error('bad GADApplicationIdentifier');
   if (!/SKAdNetworkIdentifier<\/key><string>[a-z0-9]+\.skadnetwork/.test(p)) throw new Error('SKAdNetwork items malformed');
   const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
-  if (!pbx.includes('MARKETING_VERSION = 1.4.0;')) throw new Error('ios marketing version');
+  if (!pbx.includes(`MARKETING_VERSION = ${VERSION};`)) throw new Error('ios marketing version');
   if (!pbx.includes('com.guandan.aicoach')) throw new Error('bundle id');
   if (!existsSync(join(ROOT, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'))) throw new Error('ios icon missing');
 });

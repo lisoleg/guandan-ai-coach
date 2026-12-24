@@ -666,6 +666,26 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
     // 队友的硬牌（炸/大牌/他的路线）一律不压
     if (ctx.lastPlayer === partner && isPartnerHardPlay(ctx.last, lv)) return null;
 
+    /* fix113（2026-12-24，用户图6"左手AI不出8也不合理，不压对家牌吗，
+     * 可8这种小牌谈不上压只是走小牌"）：对家领小单（≤J）、自己还没到
+     * 抢牌权冲游的阶段时，手上不拆任何结构、刚好够压的小散单（≤10）
+     * 顺势走掉——这不是抢对家牌权，是清自己的小散张，同时让对家继续
+     * 握着牌权；硬牌/大牌/结构里的牌一律不碰。 */
+    if (ctx.lastPlayer === partner && ctx.last?.t === 'single'
+        && orderOfRank(ctx.last.rank ?? 0, lv) <= 11
+        && (ctx.counts[partner] ?? 27) > 2
+        && !(ctx.handsBefore <= 2 && ctx.hand.length < (ctx.counts[partner] ?? 27))) {
+      const lastOrd = orderOfRank(ctx.last.rank ?? 0, lv);
+      const cheap = plays.filter(p => p.t === 'single' && !isJoker(p.cards[0])
+          && !isWildCard(p.cards[0], lv)
+          && orderOfRank(p.rank ?? rankOf(p.cards[0]), lv) > lastOrd
+          && orderOfRank(p.rank ?? rankOf(p.cards[0]), lv) <= 10
+          && breakCost(ctx.struct.cardGroup, p.cards) === 0)
+        .sort((a, b) => orderOfRank(a.rank ?? rankOf(a.cards[0]), lv)
+          - orderOfRank(b.rank ?? rankOf(b.cards[0]), lv))[0];
+      if (cheap) return { ...cheap, why: ['对家出的是小单，顺手走一张不拆结构的小散单，谈不上抢牌权'] };
+    }
+
     // 队友的普通牌：默认一律放行；只有"我比对家更接近走完"才接过来自己冲
     if (ctx.lastPlayer === partner) {
       const partnerLeft = ctx.counts[partner] ?? 27;

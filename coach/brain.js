@@ -431,8 +431,15 @@ export function advise(ctx) {
   /* 同点数有 8 张实体牌：如果这一手用的是结构里的那张，而手上还有一张
    * 同样点数、散在外面的，就换那张出去——牌型完全一样，代价差一大截。
    * enumerateCombos 只按点数取第一张，永远不会给出这种"换一张实体牌"的变体。 */
+  const isWholeGroup = (p) => !!(guard.groups || []).some(g =>
+    g.kind === p.t && g.cards.length === p.cards.length && g.cards.every(c => p.cards.includes(c)));
   const freeVariant = (p) => {
     if (p.t === 'tonghua' || p.t === 'saturn') return p;
+    /* fix113（2026-12-24，用户图7"明明底下组牌是和红桃7，推荐的又给方块7，
+     * 就按底下的组牌走就好了"）：候选本来就是一键理牌的整组时，不许再按
+     * "散牌优先"把组里的实体牌换成同点数散牌——牌型点数没变，却把底部
+     * 显示的顺子/对子拆了，用户看到的和推荐出的对不上实体牌。 */
+    if (isWholeGroup(p)) return p;
     if (!p.cards.some(c => busyCards.has(c))) return p;
     const cards = p.cards.slice();
     let changed = false;
@@ -1021,7 +1028,26 @@ export function advise(ctx) {
       ? (bombRisk.total > bombRisk.cntNat ? `准炸弹${rn(bombRisk.r, lv)}` : `炸弹${rn(bombRisk.r, lv)}`)
       : brokeWhat(myHand, p.cards, lv);
     const st = structuralHit(myHand, p.cards, lv, guard);   // 与一键理牌同一口径的结构检查
-    const split = bombRisk || splitHard(guard, p.cards);     // 有没有拆炸弹/同花顺/天王（fix29：准炸弹硬拆优先于守卫 soft 判定）
+    /* fix113（2026-12-24，用户图8"把炸弹放到三带二里，还不如先出7再用炸弹收"）：
+     * splitHard 只认"部分抽用"硬组，可当一组【配补炸】（三个K + 逢人配）被
+     * 全套拿去凑三个K带对7（逢人配改当 7 的对子）时，used === total，
+     * splitHard 反倒认为"没拆"——实际是把一门炸改铸成了三带二。
+     * 这里只拦"配补炸/天王被改铸成别的牌型"；配补同花顺整组换成同手数
+     * 顺子属于整组重组（probe-v60 S3 认可），不按拆同花顺罚死。 */
+    const wildRepurpose = (() => {
+      for (const g of guard.hard || []) {
+        if (g.kind !== 'bomb' && g.kind !== 'saturn') continue;
+        if (!g.wildUsed || !g.cards.every(c => p.cards.includes(c))) continue;
+        const same = g.kind === 'bomb' && p.t === 'bomb' && p.len === g.cards.length;
+        if (same) continue;
+        const cn = g.kind === 'bomb' ? '炸弹' : '四大天王';
+        return { kind: g.kind, used: g.cards.length - 1, total: g.cards.length,
+          soft: false, wildRepurpose: true,
+          text: `这手把原本补${cn}的逢人配改派别的用处，等于把整门${cn}铸成了${p.t === 'trio2' ? '三带二' : '别的牌型'}` };
+      }
+      return null;
+    })();
+    const split = bombRisk || wildRepurpose || splitHard(guard, p.cards);     // 有没有拆炸弹/同花顺/天王（fix29：准炸弹硬拆优先于守卫 soft 判定）
     /* fix105（2026-12-20，用户截图"这里又在拆炸弹疯了吧，手数没减，损失炸弹，
      * 不可能拿到牌权，有什么意义"）：拆的到底是"三张+逢人配"的准炸，还是
      * 天然 4/5 张真炸——旧版下方 trio2LeftBigPair 分支拿同一句"拆准炸…账划算"
@@ -1091,14 +1117,28 @@ export function advise(ctx) {
       facts.push({ k: 'down', before, after });
     } else if (gain === 0) { add('flat', 6); why.push('这手不增加手数'); facts.push({ k: 'flat' }); }
     else { add('handsUp', -12 * Math.min(5, Math.max(1, handsDelta))); why.push(`这手会把手数从 ${before} 涨到 ${after}，等于拆了结构`); facts.push({ k: 'up', before, after }); }
+    /* fix114（2026-12-25，用户截图"多一手多出很多单牌没必要吧"）：
+     * 只精准拦一种假账——拆顺子/连对/钢板凑三带二、手数不降反升，
+     * 而拿来当"还能收回牌权"的 payback 大对原本嵌在别的整组
+     * （如"三个3带对级牌2"的带牌对）里，它根本不是额外的一手稳牌权；
+     * 拆完顺子散出的单牌却回不去。其余场景维持 fix76 口径，不误伤历史账本。 */
+    const paybackFake = (() => {
+      if (payback === null || p.t !== 'trio2' || handsDelta < 1) return false;
+      const own = (guard.groups || []).filter(g => g.cards.some(c =>
+        !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === payback));
+      if (own.length === 1 && own[0].kind === 'pair' && own[0].cards.length === 2) return false;
+      return (guard.groups || []).some(g => ['shunzi', 'liandui', 'gangban'].includes(g.kind)
+        && g.cards.some(c => p.cards.includes(c)) && !g.cards.every(c => p.cards.includes(c)));
+    })();
+    const paybackEff = paybackFake ? null : payback;
     /* fix76（img1）：跟牌拆结构涨手，但剩下的硬对能自己拿回牌权——这笔账划得来，
      * 加分并挂 fact，解释层就能把"剩下的对X还能收"讲出来（不是"外面压不住"）。 */
-    if (!isFree && payback !== null && handsDelta >= 1 && !winsNow
+    if (!isFree && paybackEff !== null && handsDelta >= 1 && !winsNow
         && (st.penalty || brk || split)
         && !(split && !split.soft && (split.kind === 'tonghua' || split.kind === 'bomb' || split.kind === 'saturn'))) {
       add('paybackBigPair', 55);
-      facts.push({ k: 'paybackBigPair', rank: payback, before, after });
-      why.push(`剩下的对${rn(payback, lv)}能自己拿回牌权——多走的这几手赚得回来`);
+      facts.push({ k: 'paybackBigPair', rank: paybackEff, before, after });
+      why.push(`剩下的对${rn(paybackEff, lv)}能自己拿回牌权——多走的这几手赚得回来`);
     }
     /* fix78：手牌里 9♠9♦9♣10♠10♦10♣ 这种"三门相接"的牌，既能组 999+1010
      * 也能组 101010+99；带牌大小不参与三带二的比较，三头大的那组严格更强
@@ -1298,7 +1338,16 @@ export function advise(ctx) {
           }
           return false;
         })();
-        const bigTrio2Clear = isFree && p.t === 'trio2'
+        const trioNatCnt2 = rankNatCnt.get(p.trio) || 0;
+        /* fix113（2026-12-24，用户图1"2222炸弹非常大了，变成三带二还可能被左右
+         * AI炸了，还不如出个炸弹比如6666再出9"、图3"剩下的都是炸弹，还是先出
+         * 炸弹拿头游要紧，这样拆炸弹可能拿不到头游"）：旧版把"三个2/级牌带小对"
+         * 一律当"清两门死料"奖励，可当 2222 本身就是一门真炸（4 张同级牌，
+         * 或 3 张自然级牌 + 未用的逢人配）时，凑三带二等于把最大的炸拆成普通
+         * 一手——外面随便一个大三头或炸弹就能反压，牌权和炸一起丢。
+         * 只有"没动到活炸"的 222/级牌三带二才算清死料。 */
+        const breaksLiveBomb = trioNatCnt2 >= 4 || (trioNatCnt2 >= 3 && wildCnt >= 1);
+        const bigTrio2Clear = isFree && p.t === 'trio2' && !breaksLiveBomb
           && (trioOrd === 2 || trioOrd === 16)
           && orderOfRank(p.pair ?? 99, lv) <= 11
           && after <= before
@@ -2105,6 +2154,21 @@ export function advise(ctx) {
             }
           }
         }
+        /* fix113（2026-12-24，用户图2"这里该出K啊再用王收，还是过早拿牌权的问题"）：
+         * 跟对手小单（≤J）、还没到危险线时，手里有现成的 K/A 单张就够压住，
+         * 不该先烧王去抢这一次小牌权——王是留到关键手/收官"收牌权"的本钱。
+         * 出完就上岸、对手 ≤4 张要顶、或手里没有 K/A 档替代，都不拦。 */
+        if (!isFree && p.t === 'single' && p.cards.some(isJoker)
+            && last?.t === 'single' && orderOfRank(last.rank ?? 0, lv) <= 11
+            && liveOppMin() > 4 && !winsNow
+            && top.some(q => q !== p && q.t === 'single'
+              && !q.cards.some(c => isJoker(c) || isWildCard(c, lv))
+              && orderOfRank(q.rank ?? 0, lv) > orderOfRank(last.rank ?? 0, lv)
+              && orderOfRank(q.rank ?? 0, lv) <= 14)) {
+          add('misc', -(120)); keep = false;
+          why.push(`对手领的是小单${rn(last.rank, lv)}，手里有现成的 K/A 档单张够压住——先烧王是过早拿牌权，王留到后面关键手收牌权更值`);
+          facts.push({ k: 'jokerTooEarly' });
+        }
         /* fix40-A（2026-11-23，用户截图"跟单K推出A拆对A——外面还有级牌，
          * 打A又拿不到牌权有何意义-还拆了对A"）：跟单拆掉天然对去打，而外面
          * 还有更大的单张能压——拆了结构还多半拿不到牌权，双重亏。级牌/王
@@ -2488,8 +2552,14 @@ export function advise(ctx) {
        * 先用普通牌压、同花顺留着反制/收官（口诀"大炸留收官"）。 */
       const dangerLine = oppMin3 <= 6
         && (p.t !== 'tonghua' || noNormalBeater || counter || after <= 1);
+      /* fix113（用户图3"剩下的都是炸弹，还是先出炸弹拿头游要紧"）：
+       * 整手都是硬牌（全炸/同花顺/封顶牌）时不存在"先清散牌"这条路，
+       * 炸弹本身走牌链的一环，逐手开炸就是要抢牌权冲头游，
+       * 不能按"留炸收官"一刀切全剪掉。 */
+      const allHardHand = allHardRest(myHand, lv);
+      const restAllHard = allHardRest(rest, lv);
       const must = !tonghuaEarlyWaste && (counter || dangerLine || (smallBomb && oppMin3 <= 5)
-        || after <= 1 || rest.length <= 4 || p.cards.length === myHand.length
+        || after <= 1 || rest.length <= 4 || p.cards.length === myHand.length || allHardHand
         || (noNormalBeater && (oppMin3 <= 6 || myHand.length <= 8))
         || bigLeadStop || ownRush
         /* fix44-E（2026-11-24，用户"对家都走完了，当然可以炸啊"）：对家已走完
@@ -2525,7 +2595,8 @@ export function advise(ctx) {
        * 的火候——这一炸/一顺只换一次牌权，剩下的散牌照样难走，重罚让
        * "先清散张"反超；等对手快走完或能连着收官时再用。
        * （放在 keep 判定之前：被 keep=false 排除的候选也要带上这个理由） */
-      if (isFree && after >= 2 && liveOppMin() >= 5 && rest.length >= 3) {
+      if (isFree && after >= 2 && liveOppMin() >= 5 && rest.length >= 3
+          && !allHardHand && !restAllHard) {
         add('misc', -(170));
         why.push(`对手还都有一把牌（最少的 ${liveOppMin()} 张），这手硬牌甩出去只换一次牌权，剩下的散牌还是难走——先清散牌，硬牌留到能收官或反制时再用`);
         facts.push({ k: 'hardLeadEarly', n: liveOppMin() });
@@ -3066,7 +3137,7 @@ export function advise(ctx) {
     /* fix59-2e 豁免：级牌单张刚够压大牌（wildSave duty:1）的"亏手"是拆癞子
      * 结构的虚账，级牌有打有收是本职，不许被本条拦掉（probe-v59 S3）。 */
     if (gainRaw < 0 && !winsNow && liveOppMin() > 5 && (st.penalty || brk)
-        && payback === null
+        && paybackEff === null
         && !facts.some(f => f.k === 'wildSave' && f.duty)
         && !facts.some(f => f.k === 'jokerPairBreakSafe')) {
       const better = top.some(q => q !== p && (afterCache.get(q) ?? 99) <= before);
@@ -3182,7 +3253,8 @@ export function advise(ctx) {
       /* G1：开局/中盘烧大炸（img4：26 张、还剩 8 手，直接甩 6 张炸）。
        * 豁免：反制对手的炸/同花顺、打完就剩一手、对手已到危险线（≤6 张）。 */
       if (isBigBomb(x) && oppN73 > 6 && x.after >= 3
-          && !hasF('bombCounter') && x.p.cards.length < myHand.length) {
+          && !hasF('bombCounter') && x.p.cards.length < myHand.length
+          && !allHardRest(myHand, lv)) {
         bump(x, 'bigBombEarly', -220); x.keep = false;
         x.facts.push({ k: 'bigBombEarly', hands: x.after, oppN: oppN73,
           what: x.p.t === 'tonghua' ? '同花顺' : `${x.p.cards.length} 张炸` });
@@ -3287,6 +3359,37 @@ export function advise(ctx) {
         x.facts.push({ k: 'hardFinisherFirst', after: x.after,
           what: x.p.t === 'tonghua' ? '同花顺' : '炸' });
         x.why.push('出完都只剩一手——先走能被压的那手，把压不住的硬牌留最后收官；反过来先烧硬牌，剩下那手被压住就没有下一轮了');
+      }
+      /* G9（fix113，2026-12-24，用户图7"明明底下组牌是和红桃7，推荐的又给
+       * 方块7——没必要吧，就按底下的组牌走就好了"）：自由领出时，存在"整组
+       * 走底部现成顺子/连对/钢板/对子/三张"的候选，而另一个【同点数组合】
+       * 只把组里的实体牌（或逢人配顶替）换来换去、手数又没更省，这个换牌
+       * 候选一律剪枝，并把底部整组那手抬上来。
+       * 只认 natSig 相同：点数骨架不同（如三个3带对Q vs 底部三个9带对Q）
+       * 是两条不同的出牌路线，不能一刀切剪掉（probe-v80 S1）。 */
+      if (isFree) {
+        const g9Whole = scored.filter(y => y.keep && ['shunzi', 'liandui', 'gangban', 'pair', 'triple', 'trio2'].includes(y.p.t)
+          && (guard.groups || []).some(g => g.kind === y.p.t && g.cards.length === y.p.cards.length
+            && g.cards.every(c => y.p.cards.includes(c))));
+        for (const w of g9Whole) {
+          const grp = (guard.groups || []).find(g => g.kind === w.p.t && g.cards.length === w.p.cards.length
+            && g.cards.every(c => w.p.cards.includes(c)));
+          const grpSig = natSig(grp.cards);
+          for (const x of scored) {
+            if (x === w || !x.keep || x.p.t !== w.p.t || x.after < w.after) continue;
+            if (natSig(x.p.cards) !== grpSig) continue;
+            const overlap = x.p.cards.filter(c => grp.cards.includes(c)).length;
+            if (overlap > 0 && overlap < grp.cards.length) {
+              bump(x, 'groupNotAligned', -160); x.keep = false;
+              x.facts.push({ k: 'groupNotAligned', kind: grp.kind });
+              x.why.push(`底部组牌里这手${grp.label || grp.kind}是现成整组，另出同型一手只抽走它 ${overlap} 张、手数还一样（${x.after} 手）——按底部组牌整走，别把实体牌换来换去`);
+              if (!(w.facts || []).some(f => f.k === 'groupAligned')) {
+                bump(w, 'misc', 12);
+                w.facts.push({ k: 'groupAligned' });
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -3589,7 +3692,13 @@ export function advise(ctx) {
     const altBombPass = (!o.combo && lastPlayer !== partnerSeat) ? (() => {
       const bc = scored.filter(x => TIER(x.p) >= 1);
       if (!bc.length) return null;
-      const b = bc.slice().sort((a, b2) => b2.s - a.s)[0];
+      /* fix114：payback 收窄后，带"拆同花顺/手数暴涨"账的那门炸可能分数下滑，
+       * 让另一门只有"大炸留收官"的炸顶上，于是故事线把真正的代价藏了起来。
+       * 劝不要时要把代价最重、最值得玩家看清的那门炸摆到台面上。 */
+      const detailScore = (x) => (x.s || 0)
+        + ((x.facts || []).some(f => f.k === 'keepTonghua') ? 1000 : 0)
+        + ((x.facts || []).some(f => f.k === 'handsBlowup') ? 500 : 0);
+      const b = bc.slice().sort((a, b2) => detailScore(b2) - detailScore(a))[0];
       return { name: comboText(b.p, lv), after: b.after,
         facts: (b.facts || []).filter(f => ['keepTonghua', 'bigBombEarly', 'keepBomb',
           'bombRisk', 'handsBlowup', 'assetTear'].includes(f.k)) };

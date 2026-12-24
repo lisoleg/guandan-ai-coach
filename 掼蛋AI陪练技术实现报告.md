@@ -2099,7 +2099,63 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 - 环境适配：Studio 自带 JBR 25 与 Gradle 8.14.3 不兼容（class file major version 69），改用 JDK 24；SDK 仅有 `android-37.0`，故 `compileSdkVersion` 改 37、`targetSdkVersion` 保持 36；`android.overridePathCheck=true` 支持中文项目路径；C 盘空间不足时把 `GRADLE_USER_HOME` 与 `TMP/TEMP` 指到 D 盘，Gradle 包走腾讯镜像、Maven 依赖走阿里云镜像。
 - 当前为 debug 签名可直接安装试玩；上架 Google Play 仍需正式 keystore + `assembleRelease`，详见 `MOBILE.md` 第七节。
 
-## 十一、附录：关键命令
+## 十、fix113：九图反馈与「防复发」机制（2026-12-25）
+
+### 1. 背景：为什么问题会一再出现
+用户连续多轮实测后提出「问题好像解决不完啊，每次打都会发现问题，有些问题还一再出现，怎么办啊」。
+复盘前 5 轮补丁，根因不是「规则不够多」，而是**三处口径分裂**：
+1. **最佳组牌与候选实体牌分裂**：`arrangeHand` 理出的组牌（如顺子含 ♥7）与 `freeVariant` / 候选枚举出的实体牌（♦7 / 逢人配）不是同一套，于是「底部组牌 ♥7、推荐 ♦7」「把配补 K 炸改铸成三带二」反复出现；
+2. **炸弹纪律与全硬手牌分裂**：`must` / `hardLeadEarly` / `bigBombEarly` 全是防守视角，整手全炸时把全部整炸剪光，`usable` 为空后靠兜底选了被 `levelTrio2Waste` 剪掉的级牌三带二；
+3. **两套 AI 分裂**：教练引擎 `coach/brain.js` 与实战座位 AI `guandan-ai.js` 对「对家出小单」的口径不同（后者一律 PASS）。
+
+**防复发机制（已落地，不靠「下次再补一条」）**：
+- **一图一探针一条账本**：每张截图固化成 `test/probe-vNNN.mjs` 的 `ITEM-I*` 断言并登记 `test/cases/casebook.json` A 层；A/B 层 `open` 即闸门红（容忍度 0），`fixed` 必须能在探针源码反查证据；
+- **唯一组牌口径**：`arrangeHand` 是最佳组牌唯一来源；`freeVariant` 对整组不再换实体牌，G9 不变量只剪「同点数骨架、只换实体牌/逢人配顶替却没更省手数」的候选，`wildRepurpose` 把「用光配补炸/天王却改铸成别的牌型」统一判为拆硬组；
+- **两套 AI 同场景矩阵**：同一张截图同时写教练引擎 `advise` 与座位 AI `createAI` 断言（图 6 即如此）；
+- **唯一放行标准**：`node test/gate.mjs --full` 全绿 + `node test/diag-feng-progress.mjs 120` 稳定性零卡死，才允许打包交付。
+
+### 2. 九张截图逐条修复
+| 图 | 用户反馈 | 修复位置与做法 |
+|---|---|---|
+| 1 | 2222 炸别拆成三带二，先出 6666 再出 9 | `bigTrio2Clear` 加 `breaksLiveBomb` 门槛，3 张级牌+未用配 / 4 张同级牌不算「清死料」；`levelTrio2Waste` + `bombBreakTrio2` 剪枝活炸三带二，6666 整炸保留 |
+| 2 | 该出 K 再用王收，过早拿牌权 | 压对手分支加 `jokerTooEarly`：跟小单（≤J）、有现成 K/A 档单张、对手未到危险线时剪掉王单张 |
+| 3 | 剩的全是炸弹，先开炸拿头游 | `must` 纳入 `allHardHand`；`hardLeadEarly` 与 G1 `bigBombEarly` 在整手/余牌全硬时豁免，`usable` 不再为空 |
+| 4 | 三张 9 中一张在同花顺，该出对 9 | `arrangeHand` 三路优选放宽 `okFewer`：配改补【级牌】炸、手数严格更少且保留现成对子时胜出，对 9 成为整组（限定级牌炸，避免误改 K/J 炸的既有理牌） |
+| 5 | 又乱拆同花顺，不值得 | `keepTonghua` / `assetTear` / `handsBlowup` 硬否决，探针固化过牌 |
+| 6 | 左手 AI 对家出小 4 应走小 8 | `guandan-ai.js` `bestFollow` 在对家普通小单（≤J）且自己不抢冲时，挑刚好够压且 `breakCost=0` 的最小散单跟走 |
+| 7 | 底部 ♥7 却推荐 ♦7，按底部组牌走 | `freeVariant` 加 `isWholeGroup` 守卫；G9 不变量按 `natSig` 锁定同点数组合，剪枝换实体牌的候选，顺子 4→8 用 ♥7 实体牌 |
+| 8 | 别把炸弹放进三带二，先出 7 再炸收 | `brain.js` 新增 `wildRepurpose`：用光配补炸/天王却没按原牌型整出 = 拆硬组，优先于 `splitHard` 判定；配补同花顺整组重组不在此列 |
+| 9 | 刷新页面回放就没了；出牌遮挡手牌 | `openReplay` 在 `!game` 时读 `gdLastArchive`/最新自动存档调 `openArchive`；开始页加「回放上一局」；`CHEAT_SUIT` 与花色按钮统一 `0♠1♥2♦3♣`；`.played` 与 `.card.sel` 半透明 |
+
+### 3. 验证与账本
+- 新增 `test/probe-v113.mjs` **15/0**（注册进 `gate.mjs`）；`casebook.json` 新增原则 9 条、A 层案例 9 例，共 73 例 / 48 原则，A/B 零挂账。
+- 首轮全量闸门暴露 4 处历史探针回归（`probe-v54` S6、`probe-v60` S3、`probe-v64` S2、`probe-v80` S1）：逐条二分定位为 `okFewer` / `wildRepurpose` / G9 触发面过宽，按「只认级牌炸」「只认配补炸/天王被改铸」「只认 `natSig` 相同」收窄后，五个探针全绿——这正是「一图一探针」防复发机制的第一次实战兑现。
+- `node test/gate.mjs --full` 全绿 135 关；`node test/diag-feng-progress.mjs 120` 稳定性 120/120、零出牌 0、卡死 0、1343s；源码全 LF。
+
+## 十一、fix114：拆顺子多出单牌与「回收大对」口径（2026-12-25）
+
+### 1. 用户反馈与根因
+用户新截图：「多一手多出很多单牌没必要吧」。
+场景：打 2（级牌 rank15），22 张 = 6 张 10 炸 + 顺子 4→8 + 三个3带对级牌2 + 对J + 9♥9♦ + 6♠(第二副)6♦；王/8 张 K/4 张 A/4 张级牌2 已出。对手出普通三带二，唯一能压的普通牌型是「三个6带对9」——但 6 长在顺子 4→8 里，出完手数 6→7，顺子散成多张单牌。
+
+`coach/brain.js` 的 `payback` 只找 `rest` 里点数最高的级牌对/≥K 天然对，命中「三个3带对级牌2」里的对2，于是：
+- `paybackBigPair` 加 **+55**，把「三个6带对9」从 -27 抬到 +28 进 `usable`；
+- 同时 `noHandsUp`（-180 + `keep=false`）因 `payback === null` 才触发的豁免条件被绕开。
+
+**双重放水**：把嵌在别的整组里的对子误当成「额外留着的一手稳牌权」，而它原本就跟着三带二一起走，拆顺子多出来的散张却回不去。
+
+### 2. 修复
+- `payback` 保持 fix76 的宽松回收口径，新增 `paybackFake` **局部否决**：只在「`p.t==='trio2'` + `handsDelta>=1` + 部分抽用顺子/连对/钢板」且 `payback` 所指大对在 `guard.groups` 里并非独立 `pair`（原本嵌在三带二带牌别的整组里）时，把 `payback` 视为无效——`paybackBigPair` 不再 +55、`noHandsUp` 正常剪枝；
+- 首版曾把 `payback` 全局收紧为「出牌前后都独立成对」，全量闸门暴露 5 处历史探针回归（`probe-v50/v77/v78/v82/v83`），遂改为上述局部否决：历史回收账全部恢复，仅目标病态被拦——这是「一图一探针」防复发机制的第二次实战兑现；
+- `altBombPass` 挑「劝不要」时出账的炸弹候选，优先带 `keepTonghua` / `handsBlowup` 的那门，避免 `payback` 收窄后代价最重的炸在故事线里被别的炸盖掉（防 `probe-v99` S9 故事线漏账）；
+- `test/test-mobile.mjs` 双端版本断言改从 `package.json` 读唯一版本，消除 bump 版本后的硬编码漂移；双端版本统一 1.5.0 / versionCode 125。
+
+### 3. 验证与防复发
+- 新增 `test/probe-v114.mjs` **6/0**（注册进 `gate.mjs`）：`ITEM-J1` 三种桌面均劝不要、`ITEM-J2` `noHandsUp` 剪枝且无 `paybackBigPair` 假账、`ITEM-J3` 组牌口径、`ITEM-J4` 独立对K 正例不误伤、`ITEM-J5` 文案不拿嵌组对子当回收资产、`ITEM-J6` 三端版本一致；- `casebook.json` 新增 A 层原则 `P-PAYBACK-PAIR-MUST-BE-INDEPENDENT` 与案例 `C-0114-01`，共 74 例 / 49 原则，A/B 零挂账（并出现 `P-BOMB-BAIT-BEFORE-TONGHUA` 满 3 例的升级信号，留待下轮按规则级落地）；
+- `node test/gate.mjs --full` 全绿 **137 关**（含全量探针与强度）；`node test/diag-feng-progress.mjs 120` 稳定性 **120/120、seat0 零出牌 0、卡死/异常 0、1354s**；源码全 LF。
+- 交付包 `D:/guandan_v03/掼蛋AI陪练_v1.5_fix114.zip`（273 文件，自检 OK）；APK `D:/guandan_v03/掼蛋AI陪练_v1.5_fix114_Android.apk`（15 MB，com.guandan.aicoach，1.5.0 / versionCode 125，compileSdk 37 / targetSdk 36）。
+
+## 十二、附录：关键命令
 
 ```bash
 cd D:/guandan_v03/掼蛋AI陪练_v0.4

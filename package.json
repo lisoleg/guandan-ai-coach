@@ -1,6 +1,6 @@
 {
   "name": "guandan-ai-coach",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "掼蛋 AI 陪练 —— 网页 + Android + iOS 三端（Capacitor 外壳 + AdMob 封面广告）",
   "scripts": {
