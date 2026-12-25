@@ -2155,7 +2155,26 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 - `node test/gate.mjs --full` 全绿 **137 关**（含全量探针与强度）；`node test/diag-feng-progress.mjs 120` 稳定性 **120/120、seat0 零出牌 0、卡死/异常 0、1354s**；源码全 LF。
 - 交付包 `D:/guandan_v03/掼蛋AI陪练_v1.5_fix114.zip`（273 文件，自检 OK）；APK `D:/guandan_v03/掼蛋AI陪练_v1.5_fix114_Android.apk`（15 MB，com.guandan.aicoach，1.5.0 / versionCode 125，compileSdk 37 / targetSdk 36）。
 
-## 十二、附录：关键命令
+## 十二、fix115/116：Android 缺省横屏、必赢级牌压阵与零网络 SDK 直连构建（2026-12-26）
+
+### 1. 用户反馈与根因
+- **fix115（横屏与分辨率）**：`AndroidManifest` 原本锁 `portrait`，`index.html` 牌面 64×88 定值、无任何媒体查询，横屏手机（高度约 400 CSS px）会挤爆。
+- **fix116（三图：拆级牌 2 炸弹 vs 先打 2 留双炸用同花顺收）**：自由领出时若手里有必赢的级牌单/对（`unseenBeaterCount===0`，外面无王也无更大级牌），教练仍可能把同花顺/炸弹当开场炮。残局 `hardLeadEarly` 豁免叠加 `endTonghuaLead +70` 会把同花顺顶成首选，与「先打 2 白拿牌权、同花顺留收」及 📖《大斧部督官》「终极资产不乱狙、不当开场炮」口径自相矛盾。
+- **构建路径**：Studio 自带 JBR 25 与 Gradle 8.14.3 不兼容，历史构建需要 JDK 24 + 腾讯/阿里云镜像联网拉依赖。用户明确要求走「零网络依赖的 SDK 直连构建」。
+
+### 2. 修复
+- **横屏适配**：`android:screenOrientation="sensorLandscape"`；视口 `viewport-fit=cover`，`body` 加 `env(safe-area-inset-left/right)`、`#handwrap` 加 `env(safe-area-inset-bottom)`；牌面/字号/按钮/手牌区全部参数化为 `--cw/--ch/--cov/--hwpad/--bar*` 变量，三档媒体查询（1100px / 560px / 460px）覆盖平板、中屏与矮屏横屏手机；`.card .csvg` 同步按变量缩放。
+- **必赢级牌压阵**：`coach/brain.js` 在 fix73 不变量块新增 `assetNotOpener` 硬否决——自由领出、存在必赢级牌单/对、`TIER(x.p)>0` 的炸弹级资产 `after` 不比它更少时，剪掉炸弹级资产并给级牌抬分；`after===0` 或领炸严格省手数不拦。同时发现 G9/fix116 曾被误写进 `for (const x of scored)` 循环内导致抬分重复入账，已一并移到循环外。
+- **零网络 SDK 直连构建**：新增 `build_apk_direct.py`，仅用本机 Android Studio JBR + SDK build-tools（`aapt.exe`/`zipalign.exe`/`apksigner.bat`），解析二进制 AXML 字符串池与属性表定点改写 `versionCode`/`versionName`/`screenOrientation`（保留基线 APK 已合并的全部 AAR 清单、resources.arsc、classes*.dex、JNI 与资源，杜绝资源 ID 漂移），替换最新 `assets/public`，排除旧 v1 签名块后 `zipalign` + `apksigner` v1/v2 重签并自检。全程零网络、零 Gradle；Java 源码/原生依赖变更时仍需走 Gradle 刷新基线 APK。
+- 三端版本统一 **1.5.1 / versionCode 126**。
+
+### 3. 验证与防复发
+- 新增 `test/probe-v116.mjs` **6/0**（注册进 `gate.mjs`）：`ITEM-K1` 同花顺不当开场炮、`ITEM-K2` 抬分只入账一次、`ITEM-K3` 领炸严格省手数不误伤、`ITEM-K4` 不同对手牌数下一致、`ITEM-K5` 横屏与适配 CSS、`ITEM-K6` 直连构建脚本与三端版本一致；
+- `casebook.json` 新增原则 `P-ASSET-NOT-OPENER`、`P-ANDROID-LANDSCAPE-DIRECT-BUILD` 与 A 层案例 `C-0116-01`/`C-0116-02`，共 76 例 / 51 原则，A/B 零挂账；
+- `node test/gate.mjs --full` 全绿 **139 关**（含全量探针与强度）；`node test/diag-feng-progress.mjs 120` 稳定性 **120/120、seat0 零出牌 0、卡死/异常 0、1518s**；源码全 LF；
+- 直连产物 `D:/guandan_v03/掼蛋AI陪练_v1.5.1_Android.apk`（13.76 MB，1.5.1 / 126，`screenOrientation=0x6` = sensorLandscape，v1+v2 签名通过，APK 内 `assets/public/coach/brain.js` 与源码一致），构建日志：`Manifest 改写: versionCode 125→126, versionName 1.5.0→1.5.1, screenOrientation 1→6`；交付包 `D:/guandan_v03/掼蛋AI陪练_v1.5.1_fix116.zip`（275 文件，自检 OK）。
+
+## 十三、附录：关键命令
 
 ```bash
 cd D:/guandan_v03/掼蛋AI陪练_v0.4

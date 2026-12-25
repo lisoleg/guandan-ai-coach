@@ -296,6 +296,18 @@
       "rule": "仅当拆顺子/连对/钢板凑三带二且手数不降反升时，payback 所指的级牌对/≥K 大对若原本嵌在别的整组（如三带二带牌）里，不得记 paybackBigPair(+55) 或豁免 noHandsUp；其余场景维持 fix76 的宽松回收口径。"
     },
     {
+      "id": "P-ASSET-NOT-OPENER",
+      "layer": "A",
+      "title": "必赢级牌在手时，炸弹级资产不当开场炮",
+      "rule": "自由领出且手里有必赢的级牌单/对（外面无王也无更大级牌）、领它手数不吃亏时，同花顺/炸/天王不得当开场炮，assetNotOpener 硬否决并把级牌抬分；领炸严格省手数（after 更少）或炸完即走（after=0）不拦。不变量必须写在 scored 循环外，抬分只入账一次。"
+    },
+    {
+      "id": "P-ANDROID-LANDSCAPE-DIRECT-BUILD",
+      "layer": "A",
+      "title": "Android 缺省横屏、多分辨率适配且可零网络直连出包",
+      "rule": "AndroidManifest 缺省 sensorLandscape；前端视口 viewport-fit=cover + 刘海/底部安全区 + 牌面参数化三档媒体查询；build_apk_direct.py 仅用本机 JBR + SDK build-tools 定点改写二进制 Manifest 并替换 assets/public，zipalign + apksigner v1/v2 自校验，零网络零 Gradle。"
+    },
+    {
       "id": "P-PARTNER-3-FEED-TRIO",
       "layer": "B",
       "title": "对家只剩3张时优先喂三张型送他一手走完",
@@ -1561,6 +1573,36 @@
         { "file": "test/probe-v114.mjs", "item": "ITEM-J3" },
         { "file": "test/probe-v114.mjs", "item": "ITEM-J4" },
         { "file": "test/probe-v114.mjs", "item": "ITEM-J5" }
+      ]
+    },
+    {
+      "id": "C-0116-01",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-ASSET-NOT-OPENER",
+      "say": "保险的打法还是先打2留下两个炸弹，用同花顺收",
+      "expect": "自由领出且手里有必赢级牌对/单、外面无王无更大级牌、领级牌不比领炸弹级资产多费手数时，不把同花顺/炸弹当开场炮；先用级牌白拿牌权，炸弹级资产留作后手收账。领炸严格省手数时不拦。",
+      "status": "fixed",
+      "fix": "brain.js 在 fix73 不变量块（scored 循环外）新增 assetNotOpener 硬否决与必赢级牌抬分；同步把 G9 移出 scored 循环消除重复入账。📖《大斧部督官》：终极资产不乱狙、不当开场炮。",
+      "evidence": [
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K1" },
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K2" },
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K3" },
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K4" }
+      ]
+    },
+    {
+      "id": "C-0116-02",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-ANDROID-LANDSCAPE-DIRECT-BUILD",
+      "say": "android改为缺省横屏，并注意适配不同分辨率；有 Android Studio 自带 JBR 与完整 build-tools ⇒ 走零网络依赖的 SDK 直连构建",
+      "expect": "Android 缺省横屏、不同分辨率下牌面与按钮不挤不裁；出包不依赖联网下载 Gradle 发行版与 Maven 镜像。",
+      "status": "fixed",
+      "fix": "AndroidManifest 改 sensorLandscape；index.html 视口 viewport-fit=cover + 安全区 + 牌面变量三档媒体查询；build_apk_direct.py 以本机 JBR + SDK build-tools 定点改写二进制 AXML 与 assets/public，zipalign + apksigner v1/v2 自校验（1.5.1/126、screenOrientation=6）。",
+      "evidence": [
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K5" },
+        { "file": "test/probe-v116.mjs", "item": "ITEM-K6" }
       ]
     }
   ]

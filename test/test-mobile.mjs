@@ -154,7 +154,8 @@ await check('S8 android native config', () => {
   if (!/ca-app-pub-\d{16}~\d{10}/.test(m)) throw new Error('bad AdMob app id format');
   if (!m.includes('com.google.android.gms.permission.AD_ID')) throw new Error('missing AD_ID permission');
   if (!m.includes('ACCESS_NETWORK_STATE')) throw new Error('missing network state permission');
-  if (!m.includes('android:screenOrientation="portrait"')) throw new Error('portrait lock missing');
+  /* fix115：改为缺省横屏（随重力在左右横屏间翻转） */
+  if (!m.includes('android:screenOrientation="sensorLandscape"')) throw new Error('landscape lock missing');
   const g = read('android/app/build.gradle');
   if (!g.includes(`versionName "${VERSION}"`)) throw new Error('android versionName');
   if (!g.includes('keystore.properties')) throw new Error('release signing hook missing');

@@ -133,3 +133,21 @@ npx cap open ios        # 或 open ios/App/App.xcworkspace
   Gradle 8.14.3 发行包可从 `https://mirrors.cloud.tencent.com/gradle/gradle-8.14.3-all.zip` 加速下载；Maven 依赖走 `init.gradle` 里的阿里云镜像。
 - **上架发布包**仍需生成正式签名 keystore 并跑 `assembleRelease`（`store/release-checklist.md` 有逐项清单）；当前 APK 是 debug 签名，适合安装试玩，不可直接上架 Google Play。
 - **iOS IPA** 只能在 macOS/Xcode 上编译，这是 Apple 的工具链限制；原生工程、签名钩子、图标/启动图、广告位与配置均已就绪。
+
+## 八、零网络 SDK 直连构建（fix115/116，缺省横屏）
+
+只改前端资源与 Manifest 时，无需联网、无需 Gradle、无需 JDK 24，直接跑：
+
+```bash
+cd D:/guandan_v03/掼蛋AI陪练_v0.4
+npm run mobile:build-www
+python build_apk_direct.py
+```
+
+`build_apk_direct.py` 使用 Android Studio 自带 JBR（`D:/Program Files/Android/Android Studio/jbr`）+ SDK build-tools 36.0.0：
+1. 解析基线 APK 的二进制 `AndroidManifest.xml`，定点改写 `versionCode`/`versionName`/`screenOrientation`；
+2. 保留基线 APK 的 `resources.arsc`、`classes*.dex`、AAR 合并清单、JNI 与资源，替换 `assets/public`；
+3. 剔除旧 v1 签名块，`zipalign -p -f 4` 对齐后用 `apksigner` v1+v2 重签并自校验（badging/版本/方向/签名）。
+
+产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.1_Android.apk`（1.5.1 / versionCode 126，`sensorLandscape`）。
+**边界**：仅适用于前端/Manifest 增量发版；若改动 `MainActivity.java` 或原生依赖，仍需走 Gradle `assembleDebug` 刷新基线 APK。

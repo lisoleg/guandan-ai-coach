@@ -3367,6 +3367,7 @@ export function advise(ctx) {
        * 候选一律剪枝，并把底部整组那手抬上来。
        * 只认 natSig 相同：点数骨架不同（如三个3带对Q vs 底部三个9带对Q）
        * 是两条不同的出牌路线，不能一刀切剪掉（probe-v80 S1）。 */
+    }
       if (isFree) {
         const g9Whole = scored.filter(y => y.keep && ['shunzi', 'liandui', 'gangban', 'pair', 'triple', 'trio2'].includes(y.p.t)
           && (guard.groups || []).some(g => g.kind === y.p.t && g.cards.length === y.p.cards.length
@@ -3391,7 +3392,40 @@ export function advise(ctx) {
           }
         }
       }
-    }
+      /* fix116（2026-12-26，用户图1/图3"保险的打法还是先打2留下两个炸弹，
+       * 用同花顺收"）：自由领出时，最优先候选若把炸弹级资产（同花顺/炸/
+       * 天王）当开场炮，而手里存在必赢的级牌单张（unseenBeaterCount===0：
+       * 外面没王、也没有更大的级牌，领出去必拿牌权）且领它手数不吃亏
+       * （after 不比炸弹级资产那一手多），就先走级牌单——炸弹级资产留作
+       * 收尾（同花顺收），📖《大斧部督官》：终极资产不乱狙、不当开场炮。
+       * 炸完即走（after=0）或领炸能省手数（after 更少）的情形不拦，
+       * G1/G5/头游冲线另有其账。 */
+      if (isFree) {
+        /* 必赢级牌候选：单张或对子（全由级牌组成、不含王），外面无王也无更大的
+         * 级牌时领出去必拿牌权；同手数优先更省的那手，再优先单张（花得少）。 */
+        const lvOpenCands = scored.filter(y => y.keep && TIER(y.p) === 0
+          && (y.p.t === 'single' || y.p.t === 'pair')
+          && y.p.cards.every(c => !isJoker(c) && rankOf(c) === lv)
+          && unseenBeaterCount(y.p, myHand, seen, lv) === 0)
+          .sort((a, b) => a.after - b.after || a.p.cards.length - b.p.cards.length);
+        const lvOpen = lvOpenCands[0];
+        if (lvOpen) {
+          let bumped = false;
+          for (const x of scored) {
+            if (!x.keep || x === lvOpen || TIER(x.p) <= 0) continue;
+            if (x.after === 0 || x.after < lvOpen.after) continue;
+            bump(x, 'assetNotOpener', -170); x.keep = false;
+            x.facts.push({ k: 'assetNotOpener', after: x.after });
+            x.why.push(`手里有必赢的级牌${lvOpen.p.t === 'single' ? `单${rn(lv, lv)}` : `对${rn(lv, lv)}`}（外面没王也没更大的级牌，领它白拿一次牌权），先用它开场，${x.p.t === 'tonghua' ? '同花顺' : '炸弹'}留作后手收账——别把压过一切碎牌的终极资产当开场炮乱狙`);
+            if (!bumped) {
+              bumped = true;
+              bump(lvOpen, 'misc', 14);
+              lvOpen.facts.push({ k: 'lvSingleOpensCollect' });
+              lvOpen.why.push(`先打必赢的级牌${lvOpen.p.t === 'single' ? `单${rn(lv, lv)}` : `对${rn(lv, lv)}`}拿牌权，炸弹级资产（同花顺/炸）留在后面收账，手数不吃亏（${lvOpen.after} 手）`);
+            }
+          }
+        }
+      }
   }
   /* fix66-B（2026-12-06，img2"这里出 qqqjj 而不是 qqqaa 是不是更稳，aa 留着万一
    * 要拆牌更大"）：带牌只是凑数——带牌被压的风险为零，压不压得住全看三头。同三头

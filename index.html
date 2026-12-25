@@ -2,11 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>掼蛋 · AI 陪练</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
-body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eee;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0b1220}
+body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eee;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0b1220;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+/* fix115：Android 缺省横屏后的分辨率适配——牌面/按钮/手牌区全部走变量，按视口三档缩放 */
+:root{--cw:64px;--ch:88px;--cov:-24px;--crk:25px;--cstl:34px;--cst:16px;--cmid:27px;--handmin:112px;--hwpad:72px 6px 4px;--barfw:19px;--barpw:11px 26px;--barmw:130px;--bargap:22px}
 /* ── 顶栏（本局打 X 徽章 + 牌账 + 双方等级） ── */
 header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid rgba(255,213,79,.2);z-index:2;gap:8px}
 .badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#3a2c0e,#241a06);border:1px solid #b8860b;border-radius:6px;padding:3px 10px;color:#ffd54f;font-weight:800;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap}
@@ -62,13 +64,13 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .sug:hover{border-color:#ffd54f;color:#ffe082}
 .sug.wild{border-color:#b8860b;background:linear-gradient(180deg,#3a2c0e,#241a06);color:#ffd54f}
 /* ── 手牌（大牌直线排列，边锋式） ── */
-#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:72px 6px 4px;border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
-#hand{display:flex;justify-content:center;align-items:flex-end;min-height:112px}
-.card{width:64px;height:88px;border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:-24px;cursor:pointer;transition:transform .13s}
+#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:var(--hwpad);padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
+#hand{display:flex;justify-content:center;align-items:flex-end;min-height:var(--handmin)}
+.card{width:var(--cw);height:var(--ch);border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:var(--cov);cursor:pointer;transition:transform .13s}
 #hand .card:first-child{margin-left:0}
-.card .rk{position:absolute;top:3px;left:6px;font-size:25px;line-height:1;font-family:Georgia,'Times New Roman',serif}
-.card .st{position:absolute;top:10px;left:34px;font-size:16px;line-height:1}
-.card .mid{position:absolute;bottom:12px;right:9px;font-size:27px;opacity:.85}
+.card .rk{position:absolute;top:3px;left:6px;font-size:var(--crk);line-height:1;font-family:Georgia,'Times New Roman',serif}
+.card .st{position:absolute;top:10px;left:var(--cstl);font-size:var(--cst);line-height:1}
+.card .mid{position:absolute;bottom:12px;right:9px;font-size:var(--cmid);opacity:.85}
 .card.red{color:#d5312c}
 .card.jk .jk-t{writing-mode:vertical-lr;position:absolute;top:4px;left:5px;font-size:10px;font-weight:900;letter-spacing:2px;line-height:1}
 .card.jk.big .jk-t{color:#c0392b}
@@ -95,9 +97,21 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .card.sm .jk-t{font-size:7px}
 .card.sm .jk-b{font-size:14px}
 .card.sm.wild::after{font-size:6px}
+/* fix115：三档分辨率适配——中屏/矮屏一档、手机横屏一档；牌面/按钮同步缩 */
+@media (max-width:1100px),(max-height:560px){
+ :root{--cw:54px;--ch:74px;--cov:-20px;--crk:21px;--cstl:28px;--cst:14px;--cmid:23px;--handmin:96px;--hwpad:58px 6px 4px;--barfw:16px;--barpw:9px 20px;--barmw:110px;--bargap:14px}
+}
+@media (max-height:460px){
+ :root{--cw:46px;--ch:63px;--cov:-17px;--crk:18px;--cstl:24px;--cst:12px;--cmid:20px;--handmin:82px;--hwpad:48px 6px 4px;--barfw:14px;--barpw:7px 16px;--barmw:96px;--bargap:10px}
+ .card.sm{width:38px;height:53px;margin-left:-21px}
+ .card .cor .r{font-size:13px}
+ .card .cor .s{font-size:9px}
+ .card .pip{font-size:20px}
+ #tip{font-size:12.5px}
+}
 /* ── 操作按钮（悬浮手牌上方中央，边锋式大按钮） ── */
-#bar{position:absolute;top:5px;left:0;right:0;display:flex;gap:22px;justify-content:center;z-index:6;background:transparent;pointer-events:none}
-#bar button{pointer-events:auto;min-width:130px;padding:11px 26px;border:0;border-radius:14px;font-size:19px;font-weight:800;cursor:pointer;letter-spacing:2px;transition:filter .15s}
+#bar{position:absolute;top:5px;left:0;right:0;display:flex;gap:var(--bargap);justify-content:center;z-index:6;background:transparent;pointer-events:none}
+#bar button{pointer-events:auto;min-width:var(--barmw);padding:var(--barpw);border:0;border-radius:14px;font-size:var(--barfw);font-weight:800;cursor:pointer;letter-spacing:2px;transition:filter .15s}
 #bar button:not(:disabled):hover{filter:brightness(1.08)}
 #btnPlay{background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c,0 6px 14px rgba(0,0,0,.45)}
 #btnPlay:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
@@ -321,7 +335,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .card .pip{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);font-size:27px;opacity:.9}
 /* J/Q/K 双头人像：外框 + SVG（继承红/黑着色） */
 .card .court{position:absolute;left:8px;right:8px;top:21px;bottom:21px;border:1.5px solid currentColor;border-radius:4px;display:flex;align-items:center;justify-content:center;opacity:.95}
-.card .csvg{width:34px;height:38px;display:block}
+.card .csvg{width:calc(var(--cw) * .53);height:calc(var(--ch) * .43);display:block}
 .card .csvg .fg *{fill:currentColor}
 .card .csvg .fg text{fill:currentColor;font-family:Georgia,serif}
 .card .csvg .skin{fill:#fdfdfd;stroke:currentColor;stroke-width:1.1}
