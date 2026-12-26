@@ -367,6 +367,18 @@
       "layer": "A",
       "title": "技巧覆盖补缺不许挤掉核心叙事",
       "rule": "技巧页 34 条 rule 必须都能在实战提示中找到对应账，但扩展引用名额/句数不能抢先占用 620 字护栏：whyLines 保持原核心预算，稀有局面账在核心句定型后才追加，超长时退化为在 main 句尾补挂 📖 引用；被否决候选里的技巧证据（炸完不送小单、别拆同花顺配小炸、逢五出双/逢六出三的取舍）单独补一行，并用跨局抽样验证 34/34 全覆盖。"
+    },
+    {
+      "id": "P-UI-READABLE-HAND",
+      "layer": "A",
+      "title": "手牌重叠按真实视口与张数计算，露出宽度必须大于点数+花色角标宽度",
+      "rule": "不得把可用宽度写死 900px、牌宽写死 64px、露出上限写死 40px：高分辨率近方形视口（Mate7 卓易通 1743×1600）下 27 张牌会挤成一条、花色被下一张压住。按真实视口分档放大牌面与角标，用 handLayoutMetrics(vw,vh,n,gapCount) 动态算 reveal≥cornerWidth，空间紧张先压缩组间空隙，窗口缩放/横竖屏切换重排。"
+    },
+    {
+      "id": "P-UI-HEADER-NOCLIP",
+      "layer": "A",
+      "title": "顶栏在任意视口下不允许裁切按钮或竖排文字",
+      "rule": "header 必须 flex-wrap:wrap 且徽章/按钮 white-space:nowrap、flex-shrink:0，#memline 设 min-width；小屏档同步缩小字号与内边距使 640×360 仍能单行容纳全部按钮，避免某个按钮被 flex 挤成竖排、右侧按钮出屏。"
     }
   ],
   "cases": [
@@ -2091,6 +2103,50 @@
         {
           "file": "test/probe-v119.mjs",
           "item": "ITEM-A8"
+        }
+      ]
+    },
+    {
+      "id": "C-0120-01",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-UI-READABLE-HAND",
+      "say": "mate7卓易通安装运行后界面还是不太好，特别是牌看不清",
+      "expect": "1743×1600 等大视口下牌面、角标、提示字号按视口放大；27 张手牌铺满可用宽度而非挤在 900px 内，每张露出的点数+花色完整可读且整手不出屏；640×360 小屏同样不裁切。",
+      "status": "fixed",
+      "fix": "新增 js/hand-layout.js 纯几何模块与 @media (min-width:1400px) and (min-height:760px) 大屏档（84×116 牌、22/15 角标、露出≤57px）；index.html render() 改为 handLayoutMetrics(innerWidth,innerHeight,n,gapCount)，取消 900px 上限与 CW=64；补 resize/orientationchange 重排。",
+      "evidence": [
+        {
+          "file": "test/probe-v120.mjs",
+          "item": "ITEM-U1"
+        },
+        {
+          "file": "test/probe-v120.mjs",
+          "item": "ITEM-U2"
+        },
+        {
+          "file": "test/probe-v120.mjs",
+          "item": "ITEM-U3"
+        }
+      ]
+    },
+    {
+      "id": "C-0120-02",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-UI-HEADER-NOCLIP",
+      "say": "顶栏作弊竖排、接管与音效按钮被裁掉",
+      "expect": "顶栏按钮在所有视口单行/自动换行完整可见，不放任 flex 压缩导致文字竖排或右侧按钮出屏。",
+      "status": "fixed",
+      "fix": "header 加 flex-wrap:wrap，#btnTips/#trkBtn/#cheatBtn/#aiBtn/#sfxBtn 统一 nowrap+flex-shrink:0，#memline 设 min-width；三档矮屏顶栏字号与内边距同步收紧。",
+      "evidence": [
+        {
+          "file": "test/probe-v120.mjs",
+          "item": "ITEM-U4"
+        },
+        {
+          "file": "test/probe-v120.mjs",
+          "item": "ITEM-U5"
         }
       ]
     }

@@ -149,7 +149,7 @@ python build_apk_direct.py
 2. 保留基线 APK 的 `resources.arsc`、`classes*.dex`、AAR 合并清单、JNI 与资源，替换 `assets/public`；
 3. 剔除旧 v1 签名块，`zipalign -p -f 4` 对齐后用 `apksigner` v1+v2 重签并自校验（badging/版本/方向/签名）。
 
-产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.4_Android.apk`（1.5.4 / versionCode 129，`sensorLandscape`）。
+产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.5_Android.apk`（1.5.5 / versionCode 130，`sensorLandscape`）。
 **边界**：仅适用于前端/Manifest 增量发版；若改动 `MainActivity.java` 或原生依赖，仍需走 Gradle `assembleDebug` 刷新基线 APK。
 
 ## 九、老机型 WebView 适配（fix117，华为 Mate7）
@@ -168,3 +168,10 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **技巧引用**：提示/复盘里的 `（📖《技巧名》）` 可点击跳转到技巧页 `#tip-<id>` 并高亮，文本统一 HTML 转义。
 - **接管节奏**：`humanPace` 按牌型区间加抖动（过牌 0.52~0.92s、单张 0.65~1.15s、整组 0.9~1.5s、炸 1.3~2.1s、天王 1.8~2.6s），不再固定 1 秒。
 - **技巧覆盖**：34 条 rule 技巧全部在实战提示/双贡局首攻中出现并真实生效；`node test/probe-v119.mjs` 守门，全量闸门 145 关通过。
+
+
+## 十一、fix120：Mate7 卓易通大屏牌面可读 + 顶栏防裁切（1.5.5 / 130）
+
+- **手牌自适应**：`js/hand-layout.js` 按视口与张数算重叠，取消 900px 宽度上限与 64px 牌宽写死；大屏档 84×116 牌、22/15 角标、每张露出 56px，点数花色全清晰；640×360 超矮档 38×52 牌、露出 22px ≥ 角标宽度。窗口尺寸变化自动重排。
+- **顶栏**：支持自动换行，全部按钮 `white-space:nowrap`+不收缩，矮屏紧凑字号，不再出现"作弊"竖排或"接管/音效"被裁。
+- **守门**：`node test/probe-v120.mjs` 5/0，全量闸门通过。

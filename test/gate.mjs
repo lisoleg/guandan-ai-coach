@@ -134,6 +134,7 @@ run('横屏适配/必赢级牌压阵/零网络直连构建（fix115/116）', 'pr
 run('三图反馈：不拆钢板/假抽样残局收敛/不挡对家窗口（fix117）', 'probe-v117.mjs');
 run('Mate7 老 WebView 兼容与超矮屏适配（fix117）', 'probe-v118.mjs');
 run('存档回填/📖可点跳转/拟人节奏/技巧全覆盖（fix119）', 'probe-v119.mjs');
+run('Mate7 卓易通大屏牌面可读/顶栏防裁切（fix120）', 'probe-v120.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

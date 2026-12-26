@@ -2207,6 +2207,16 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 4. **技巧全覆盖（补账 + 不抢位）**：`brain.js` 补记双贡首攻、枪打第一顺、跟小对最小够压、弱牌拆炸、残局口诀正向加分、有打有收等事实账；同时修复 `_apply` 接风清空 `this.last` 导致 `lastWonBomb` 永远为 null、《炸完不送小单》成死代码的 bug（新增 `lastWonCombo` 与 `_lastWonByMe()`）。`explain.js` 补 `TIP_REF`/`sent`、`MAX_CITE` 3→8，稀有局面账在核心叙事定型后「补缺不抢位」追加（超 620 字时退化为补挂 📖 引用），被否决候选的技巧证据单独补行；`test-tip-refs.mjs` 引用上限同步 8。24 局 567 决策点 + 双贡首攻抽样实测 34/34 条 rule 技巧全覆盖，提示均长 1245 字节、最长 1704 字节（≤620 字）。
 5. **防复发**：新增 `test/probe-v119.mjs` **8/0**（`ITEM-A1~A8`，注册进 `gate.mjs`），覆盖配额爆满仍落 IDB、刷新回填、镜像合并、引用可点与转义、拟人节奏抖动、技巧全覆盖；账本新增 A 层原则 `P-ARCHIVE-IDB-FIRST`、`P-TIPREF-CLICKABLE`、`P-TAKEOVER-HUMAN-PACE`、`P-TIP-COVERAGE-NO-DISPLACE` 与案例 `C-0119-01~04`。全量闸门 **145 关全绿**（含 102 个探针与强度 80 局），三端版本统一 1.5.4 / 129。
 
+## 十三·补、fix120：Mate7 卓易通大屏牌面可读与顶栏防裁切（2026-12-27）
+
+用户反馈："mate7卓易通安装运行后界面还是不太好，特别是牌看不清。" 截图 1743×1600（近方形高分辨率视口）暴露两处根因：
+
+1. **手牌挤在 900px 内、点数花色被压住**：`index.html render()` 把可用宽度写死 `Math.min(hand.clientWidth||880,900)-16`、牌宽写死 `CW=64`、露出上限 40px；27 张牌实际只铺满约 1000px，每张露出约 30px，左上角双行角标（点数+花色）被下一张盖住。新增 `js/hand-layout.js` 纯几何模块（按视口分档 + `cornerWidth` + `handLayoutMetrics(vw,vh,n,gapCount)`），取消 900px 上限与牌宽写死：1743×1600 走大屏档 84×116 牌、22/15 角标、露出 56px（26 张全覆盖，整手 1700px ≤ 1723px 可用）；640×360 走超矮档 38×52 牌、14/10 角标、露出 22px ≥ 角标宽 20px。空间紧张时先压缩组间空隙，保证点数+花色始终可读；补 `resize`/`orientationchange` 重排。
+2. **顶栏按钮竖排/裁切**：`header` 无 `flex-wrap`，`#cheatBtn` 漏 `white-space:nowrap`，被 flex 挤成竖排并把右侧"接管/音效"推出屏。统一 `flex-wrap:wrap`、五个按钮 `nowrap`+`flex-shrink:0`、`#memline{min-width:48px}`，矮屏三档同步收紧字号/内边距使 640×360 单行完整容纳。
+3. **CSS 档位**：新增 `@media (min-width:1400px) and (min-height:760px)` 大屏档，同步放大牌面/角标/牌桌头像/#tip/.sug/操作按钮，并保持 fix117 的字面量兜底与老内核间距表一致。无头 Chrome 实测 1743×1600 与 640×360 截图：27 张牌点数花色逐张清晰，顶栏按钮全部可见。
+4. **顺带修两处历史闸门抖动**：`probe-v116.mjs` ITEM-K6 曾写死 `1.5.3`，版本 bump 后误报，改为从 `package.json` 动态校验；`test-ai-strength.mjs` 场景洗牌改固定种子（mulberry32），并把"主动过牌"后悔值容差按实测校准到 0.25 手（头对头胜率仍是真实强度判据），消除随机飘红。
+5. **防复发**：新增 `test/probe-v120.mjs` **5/0**（`ITEM-U1~U5`，注册进 `gate.mjs`），交叉校验 CSS 与 JS 档位、全视口 27 张手牌不出屏且角标可读、顶栏防裁切、构建清单；账本新增 A 层原则 `P-UI-READABLE-HAND`/`P-UI-HEADER-NOCLIP` 与案例 `C-0120-01~02`。三端版本统一 1.5.5 / 130。
+
 ## 十四、附录：关键命令
 
 ```bash

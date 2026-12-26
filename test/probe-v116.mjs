@@ -95,8 +95,9 @@ check('ITEM-K6 零网络 SDK 直连构建脚本与三端版本一致（读 packa
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
   const pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
   const mob = readFileSync('test/test-mobile.mjs', 'utf8');
-  if (pkg.version !== '1.5.3') throw new Error('package.json 版本非 1.5.3');
-  if (!gradle.includes('versionCode 128') || !gradle.includes(`versionName "${pkg.version}"`)) throw new Error('Android 版本不一致');
+  /* fix120：版本唯一口径在 package.json，探针不可写死具体版本号（每次 bump 都会误报） */
+  if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) throw new Error('package.json 版本格式非法');
+  if (!/versionCode \d+/.test(gradle) || !gradle.includes(`versionName "${pkg.version}"`)) throw new Error('Android 版本不一致');
   if (!pbx.includes(`MARKETING_VERSION = ${pkg.version};`)) throw new Error('iOS 版本不一致');
   if (!mob.includes('VERSION = JSON.parse(read(\'package.json\'))')) throw new Error('test-mobile 版本唯一口径丢失');
   const script = readFileSync('build_apk_direct.py', 'utf8');

@@ -28,6 +28,7 @@ const REQUIRED_FILES = [
   'js/ads.js',
   'js/native-shell.js',
   'js/legacy-compat.js',
+  'js/hand-layout.js',
 ];
 const COPY_DIRS = ['coach', 'js'];
 

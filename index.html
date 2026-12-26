@@ -12,10 +12,10 @@ body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;colo
  * 每条声明先写死字面量再跟 var()/env()，老内核自动用前一条；gap 由 js/legacy-compat.js 补 margin。 */
 :root{--cw:64px;--ch:88px;--cov:-24px;--crk:25px;--cstl:34px;--cst:16px;--cmid:27px;--handmin:112px;--hwpad:72px 6px 4px;--barfw:19px;--barpw:11px 26px;--barmw:130px;--bargap:22px}
 /* ── 顶栏（本局打 X 徽章 + 牌账 + 双方等级） ── */
-header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid rgba(255,213,79,.2);z-index:2;gap:8px}
-.badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#3a2c0e,#241a06);border:1px solid #b8860b;border-radius:6px;padding:3px 10px;color:#ffd54f;font-weight:800;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap}
+header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid rgba(255,213,79,.2);z-index:2;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#3a2c0e,#241a06);border:1px solid #b8860b;border-radius:6px;padding:3px 10px;color:#ffd54f;font-weight:800;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap;flex-shrink:0}
 .badge small{font-weight:600;color:#c9a44a;font-size:11px}
-#memline{color:#9fc4e8;font-size:11px;flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(10,25,45,.55);border-radius:14px;padding:3px 10px}
+#memline{color:#9fc4e8;font-size:11px;flex:1;min-width:48px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(10,25,45,.55);border-radius:14px;padding:3px 10px}
 .lv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;box-shadow:0 0 5px currentColor}
 /* ── 牌桌（深夜蓝 + 圆桌金环 + 水印） ── */
 #table{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse 68% 62% at 50% 40%,#2c4d78 0%,#1e3c62 42%,#0b1220 78%);box-shadow:inset 0 0 80px rgba(0,0,0,.5)}
@@ -199,7 +199,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 /* ── 音效开关 ── */
 #sfxBtn{background:rgba(10,25,45,.8);border:1px solid #3d5a80;color:#cfe8ff;border-radius:10px;font-size:14px;padding:2px 8px;cursor:pointer}
 #sfxBtn.off{opacity:.45}
-#btnTips,#trkBtn,#aiBtn{background:rgba(10,25,45,.8);border:1px solid #3d5a80;color:#cfe8ff;border-radius:10px;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer;white-space:nowrap}
+#btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{background:rgba(10,25,45,.8);border:1px solid #3d5a80;color:#cfe8ff;border-radius:10px;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer;white-space:nowrap;flex-shrink:0}
 #btnTips:hover,#trkBtn:hover,#aiBtn:hover{border-color:#d4af37}
 #aiBtn.on{border-color:#43c978;color:#a5f0be;background:rgba(67,201,120,.18)}
 /* ── 记牌器（训练） ── */
@@ -320,8 +320,8 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .card.jk.big{background:linear-gradient(160deg,#fff2ee,#ffd6cf);border-color:#c0392b;box-shadow:0 2px 6px rgba(0,0,0,.5),0 0 0 2px rgba(192,57,43,.28)}
 /* ── 标准扑克牌面：双角标（左上+右下倒置）、中央花色/人像框 ── */
 .card .cor{position:absolute;top:3px;left:5px;text-align:center;line-height:1;pointer-events:none}
-.card .cor .r{display:block;font-size:16px;font-family:Georgia,'Times New Roman',serif}
-.card .cor .s{display:block;font-size:11px;margin-top:-1px}
+.card .cor .r{display:block;font-size:18px;font-family:Georgia,'Times New Roman',serif}
+.card .cor .s{display:block;font-size:12px;margin-top:-1px}
 .card .cor.b{top:auto;left:auto;bottom:3px;right:5px;transform:rotate(180deg)}
 .card .pip{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);font-size:27px;opacity:.9}
 /* J/Q/K 双头人像：外框 + SVG（继承红/黑着色） */
@@ -416,6 +416,10 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
  .card .mid{font-size:23px}
  #bar{gap:14px}
  #bar button{min-width:110px;padding:9px 20px;font-size:16px}
+ header{padding:4px 8px;font-size:12px}
+ .badge{font-size:12px;padding:2px 7px}
+ #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:11px;padding:2px 7px}
+ #memline{min-width:32px;font-size:10px}
 }
 @media (max-height:460px){
  :root{--cw:46px;--ch:63px;--cov:-17px;--crk:18px;--cstl:24px;--cst:12px;--cmid:20px;--handmin:82px;--hwpad:48px 6px 4px;--barfw:14px;--barpw:7px 16px;--barmw:96px;--bargap:10px}
@@ -426,12 +430,17 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
  .card .st{left:24px;font-size:12px}
  .card .mid{font-size:20px}
  .card.sm{width:38px;height:53px;margin-left:-21px}
- .card .cor .r{font-size:13px}
- .card .cor .s{font-size:9px}
+ .card .cor{left:4px}
+ .card .cor .r{font-size:15px}
+ .card .cor .s{font-size:10px}
  .card .pip{font-size:20px}
  #tip{font-size:12.5px}
  #bar{gap:10px}
  #bar button{min-width:96px;padding:7px 16px;font-size:14px}
+ header{padding:3px 6px;font-size:11px}
+ .badge{font-size:11px;padding:2px 6px}
+ #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:10.5px;padding:2px 5px}
+ #memline{min-width:24px;font-size:10px}
 }
 @media (max-height:400px){
  :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
@@ -448,9 +457,17 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
  .card.xs{width:36px;height:50px;margin-left:-21px}
  .card.xs .rk{font-size:14px}
  .card.xs .mid{font-size:12px}
+ .card .cor{top:2px;left:3px}
+ .card .cor .r{font-size:14px}
+ .card .cor .s{font-size:10px}
+ .card .pip{font-size:14px}
  #bar{top:3px;gap:8px}
  #bar button{min-width:78px;padding:5px 12px;font-size:12px;border-radius:10px}
  #btnPass{min-width:66px}
+ header{padding:2px 5px;font-size:10px}
+ .badge{font-size:10px;padding:1px 5px;border-radius:5px}
+ #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:10px;padding:1px 4px;border-radius:7px}
+ #memline{min-width:18px;padding:1px 4px;font-size:9px}
  .avatar{width:32px;height:32px;font-size:14px}
  .player{padding:2px 8px 2px 3px;gap:5px}
  .zone.p3 .player,.zone.p1 .player{padding:2px 3px 2px 8px}
@@ -471,6 +488,48 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
  #setup label{padding:6px 10px}
  #setup button{padding:8px;font-size:14px}
  #review,#history,#tipsBox{padding:10px}
+}
+/* fix120：大屏高分辨率档（Mate7 卓易通 1743×1600 等近方形视口）——
+ * 牌面/角标/按钮/提示整体放大，避免"屏幕很大但牌很小、花色被压住" */
+@media (min-width:1400px) and (min-height:760px){
+ :root{--cw:84px;--ch:116px;--cov:-28px;--crk:0px;--cstl:0px;--cst:0px;--cmid:36px;--handmin:132px;--hwpad:86px 14px 8px;--barfw:22px;--barpw:13px 30px;--barmw:150px;--bargap:24px}
+ .card{width:84px;height:116px;margin-left:-28px;border-radius:10px}
+ .card .cor{top:5px;left:7px}
+ .card .cor .r{font-size:22px}
+ .card .cor .s{font-size:15px;margin-top:1px}
+ .card .cor.b{bottom:5px;right:7px}
+ .card .pip{font-size:36px}
+ .card .court{left:10px;right:10px;top:28px;bottom:28px}
+ .card .csvg{width:44px;height:50px}
+ .card.jk .jkt{font-size:12px;top:5px;left:6px}
+ .card.jk .csvg{width:48px;height:54px}
+ .card.jk .jk-b{font-size:18px;right:9px;bottom:5px}
+ .card.wild::after{font-size:12px}
+ .card.sm{width:58px;height:80px;margin-left:-30px}
+ .card.sm .cor .r{font-size:16px}
+ .card.sm .cor .s{font-size:11px}
+ .card.sm .pip{font-size:22px}
+ .card.sm .court{left:7px;right:7px;top:17px;bottom:17px}
+ .card.sm .csvg{width:30px;height:34px}
+ .card.xs{width:58px;height:80px;margin-left:-34px}
+ .card.xs .cor .r{font-size:16px}
+ .card.xs .cor .s{font-size:11px}
+ .card.xs .pip{font-size:22px}
+ #handwrap{padding:86px 14px 8px}
+ #hand{min-height:132px}
+ header{padding:8px 16px;font-size:15px}
+ .badge{font-size:15px;padding:5px 13px}
+ #memline{font-size:13px;min-width:80px}
+ #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:14px;padding:5px 12px}
+ #tip{font-size:15px;max-height:180px}
+ #tip .think .step{font-size:14px}
+ .sug{font-size:13.5px;padding:5px 13px;max-width:40%}
+ .avatar{width:56px;height:56px;font-size:22px}
+ .nm{font-size:14px}
+ .ct{font-size:18px}
+ #lastCombo{font-size:19px;padding:6px 22px}
+ #table::after{font-size:170px}
+ #bar button{min-width:150px;padding:13px 30px;font-size:22px}
 }
 </style>
 </head>
@@ -662,8 +721,17 @@ import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice, 
 import { initAds, showCoverAd, hideCoverAd, maybeShowAppOpen, maybeShowInterstitial } from './js/ads.js';
 import { initNativeShell } from './js/native-shell.js';
 import { applyLegacyCompat } from './js/legacy-compat.js';
+import { handLayoutMetrics } from './js/hand-layout.js';
 /* fix117：老 Android WebView（Mate7）flex gap / inset / env 兼容垫片，必须在首帧布局前执行 */
 window.__legacyCss = applyLegacyCompat();
+/* fix120：卓易通窗口缩放 / 横竖屏切换后重算手牌重叠，避免沿用旧视口的负边距 */
+let __layoutTimer = null;
+const __relayout = () => {
+  clearTimeout(__layoutTimer);
+  __layoutTimer = setTimeout(() => { if (typeof game !== 'undefined' && game) render(); }, 60);
+};
+window.addEventListener('resize', __relayout);
+window.addEventListener('orientationchange', () => setTimeout(__relayout, 160));
 window.__modulesReady = true;
 /* fix107/119：从 IndexedDB 主库回填，回填完成后强制重画历史列表（含"正在读取"占位） */
 window.__archiveReady = false;
@@ -1245,16 +1313,11 @@ function render() {
   const groups = handLayout();
   const n = groups.reduce((t, g) => t + g.cards.length, 0);
   const gapCount = sortMode === 'struct' ? Math.max(0, groups.length - 1) : 0;
-  const CW = 64;   // 牌宽
-  // 动态重叠：牌多时自动收紧间距，保证整手牌不出屏（露出 12~40px）
-  const avail = Math.min(hand.clientWidth || 880, 900) - 16;
-  let reveal = n > 1 ? Math.max(12, Math.min(40, (avail - 64 - gapCount * 12) / (n - 1))) : 0;
-  let gapW = 12;
-  if (n > 1 && 64 + (n - 1) * reveal + gapCount * gapW > avail) {
-    gapW = Math.max(2, (avail - 64 - (n - 1) * reveal) / gapCount);   // 空间不够时压缩组间间隙
-  }
-  const mlIn = (reveal - CW).toFixed(1) + 'px';                       // 组内重叠
-  const mlGap = (reveal - CW + gapW).toFixed(1) + 'px';               // 组首：比组内多让出 gapW 空隙
+  /* fix120：按真实视口宽度与手牌张数算重叠，取消 900px 上限与 CW=64 写死；
+   * 每张露出宽度 ≥ 左上角"点数+花色"所需宽度，避免 Mate7 卓易通牌看不清 */
+  const m = handLayoutMetrics(window.innerWidth, window.innerHeight, n, gapCount);
+  const mlIn = m.mlIn + 'px';                                  // 组内重叠
+  const mlGap = m.mlGap + 'px';                                // 组首：比组内多让出 gapW 空隙
   let firstGroup = true;
   handOrder = [];
   for (const g of groups) {
