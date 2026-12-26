@@ -2174,7 +2174,40 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 - `node test/gate.mjs --full` 全绿 **139 关**（含全量探针与强度）；`node test/diag-feng-progress.mjs 120` 稳定性 **120/120、seat0 零出牌 0、卡死/异常 0、1518s**；源码全 LF；
 - 直连产物 `D:/guandan_v03/掼蛋AI陪练_v1.5.1_Android.apk`（13.76 MB，1.5.1 / 126，`screenOrientation=0x6` = sensorLandscape，v1+v2 签名通过，APK 内 `assets/public/coach/brain.js` 与源码一致），构建日志：`Manifest 改写: versionCode 125→126, versionName 1.5.0→1.5.1, screenOrientation 1→6`；交付包 `D:/guandan_v03/掼蛋AI陪练_v1.5.1_fix116.zip`（275 文件，自检 OK）。
 
-## 十三、附录：关键命令
+## 十三、fix117：残局贪心收敛、不挡对家窗口与前瞻确定性（2026-12-26）
+
+### 1. 用户反馈与根因
+- **图1/图2「这里一定不能出三张啊，出钢板不就好了」**：打2 第16轮，17 张 = `999 + 10♣10♠10♥`（钢板 9-10）+ `A♣ 2♣ 3♠ 4♦ 5♣ K♥K♠ Q♣Q♠ J♣ 6♥`，两家已走完、对手剩 3 张（`alive=2 && total=20`）。教练引擎本来能正确首选 6→5 的现成整组，但 `guandan-game.teach()` 满足残局条件调用了 `makeEndgameHook`，`endgameAdvice` 以「100% 的抽样里这是首选」接管了决策。根因有两层：① `endgameAdvice` 的 `sc` 只看「这手/剩牌能不能被对手压」，不含手数与最佳组牌账，本来只适合 ≤8 张的两手残局，却在 17 张（6 手）时越界拆钢板出三个9，并绕过 G1–G9 全量不变量；② `for (let i=0;i<samples;i++)` 完全确定性，文案却写「100% 抽样 / 模拟了很多遍」，与事实不符。
+- **图3「为什么不出J，左手ai当时出的7，是为了确保拿到牌权吗」**：跟左手AI单7、对家只剩 3 张、王已出完。`lvTopSingle`（`unseenBeaterCount===0`）无条件 `+50`，拿全场最大级牌2把下家对手与对家一并顶死，与同屏「第一优先级是把牌权喂给他」自相矛盾。左手AI出 7 手里留着 `3333炸 + 级牌2`，是甩小牌/给对家递窗口，不是抢牌权；出 J 最小够压、把级牌2留到后面收牌权才对。
+- **代码深审另发现两处硬伤**：① `guandan-archive.recomputeAdvice` 在 `snap.lastPlayer===0`（我拿牌权）时仍把 `snap.last`（我自己上一手）传进残局穷举与脑引擎，实时 `teach()` 则按 `free ? null : last` 置空，同一局面回放与实时建议会不一致；② `coach/lookahead.js` 把 4ms 墙钟预算传给 `minHands`，负载一抖精搜中途超时退回 `ceil(n/4)` 启发值（实测 11 张算成 3 手而非精确 5 手），`planGap` 抖动导致同一局面两次建议不同。
+
+### 2. 修复
+- **`guandan-teach.js`**：`endgameAdvice` 增加 `hand0.length > 8` 返回 `null` 的守卫，>8 张退回教练全量打分（G1–G9 + 手数/最佳组牌）；删除确定性 `samples` 循环与假百分比，文案改为「按已出的牌逐手算过 / 把剩牌每种出法都算了一遍」，保留「接不住 / 可能压得住」口径。
+- **`coach/brain.js` + `coach/explain.js` + `test-certificate.mjs`**：fix73 不变量块新增 `partnerWindowBlock` 硬否决——对手领 ≤J 小单、对家仍活且剩 ≤5 张、对手未到 1~3 张收尾线、存在最小够压且不拆结构的普通单张时，剪掉 `unseenBeaterCount===0` 的级牌/王单（`−160`），给最小够压单抬分并挂 `partnerWindowKeep`；两条事实补进解释层并挂 📖《别挡对家》《队友剩牌的送牌表》，决策证书 KNOWN 同步登记。顺带修掉 `级牌级牌` 重复文案。
+- **`guandan-archive.js`**：统一 `free0 / last0`，`snap.lastPlayer===0` 时 `last` 置 `null`，残局回调与脑引擎同口径。
+- **`guandan-teach.js` + `coach/lookahead.js`**：`minHands` 支持调用方指定 `nodeCap` 并写进缓存键；`lookahead` 用 `{ budget: 10000, nodeCap: 3000 }` 确定性精算，消除墙钟抖动。
+
+### 3. 验证与防复发
+- 新增 `test/probe-v117.mjs` **7/0**（注册进 `gate.mjs`）：`ITEM-L1` 17 张不进残局贪心、`ITEM-L2` 首选 6→5 整组且钢板不散架、`ITEM-L3` 真残局诚实文案、`ITEM-L4` 对家剩3张出 J 带 `partnerWindowBlock/Keep` 账、`ITEM-L5` 对家走完不误伤、`ITEM-L6` 回放 free 口径、`ITEM-L7` 证书类目与 LF；
+- `casebook.json` 新增 A 层原则 `P-ENDGAME-HEURISTIC-SCOPE`、`P-PARTNER-WINDOW-NOT-TOP-SINGLE`、`P-RECOMPUTE-FREE-LAST`、`P-LOOKAHEAD-DETERMINISTIC` 与案例 `C-0117-01~03`；
+- 全量闸门与稳定性结果见交付记录；源码全 LF。
+
+### 4. 华为 Mate7 老 WebView UI 适配（同 fix117 交付）
+- **根因**：Mate7（1920×1080 6 英寸，横屏 CSS 视口约 640×360）系统 WebView 停在 Chromium 51~80，不支持 `inset`（87+）、`flex gap`（84+）、`env()`（69+）；老内核 CSSOM 直接丢弃 `gap` 声明，运行时读不到间距。原 `index.html` 全屏覆盖层用 `position:fixed;inset:0`，老内核定位塌陷；40 余处弹性布局靠 `gap`，老内核全部贴死；且最矮档仅 `max-height:460px`，360px 横屏下牌桌挤爆。
+- **修复**：① 全部 `inset` 替换为 `top/right/bottom/left` 四方向定位；② 所有 `var(--*)` 与 `env()` 声明前补字面量兜底（老内核取前一条，现代内核取后一条）；③ 样式表末尾新增 `@media (max-height:400px)` 超矮档，牌面 38×52、手牌区 58px、头像 32px、按钮 12px/78px，开局页可滚；④ 新增 `js/legacy-compat.js`，用显式 `LEGACY_GAP_MAP` + 超矮档覆写表生成 `> * + *{margin-*:…!important}` 垫片，并按可视高锁定 `body`；现代内核 `detectLegacyCss` 判定后直接返回 `false`，零注入；⑤ 接入 `index.html` 与 `scripts/build-mobile-www.mjs` 清单。
+- **防复发**：`test/probe-v118.mjs` **8/0**（注册进 `gate.mjs`）——逐条交叉校验 CSS 与 `LEGACY_GAP_MAP` 无漏项无漂移、四方向/字面量兜底齐全、Mate7 视口垫片输出正确、新旧内核行为正确；账本新增 A 层原则 `P-MATE7-LEGACY-WEBVIEW` 与案例 `C-0117-04`。三端版本统一 1.5.3 / 128。
+
+## 十三·补、fix119：存档持久化 / 可点技巧引用 / 拟人接管 / 技巧全覆盖（2026-12-27）
+
+用户四项反馈："技巧页的所有技巧感觉并没有都被实现或者出现在提示中；📖 技巧页引用 应该可以点击跳到技巧页对应技巧说明；接管模式下各家出牌模仿人类，慢一点；刷新页面后看不到历史对局了。"
+
+1. **刷新丢历史（根因 + 重构）**：旧 `guandan-archive.js` 把每步四家手牌与 `advice.snap.seen` 全写进 localStorage，30 局即撑爆 5MB；`writeRaw` 失败后 `writeAll` 直接 `return false`，连 IndexedDB 镜像都被跳过，且每次写 IDB 先 `clear()` 全表。重构为「会话内存缓存 `memCache` + IndexedDB 主库 + localStorage 尽力镜像」：镜像按 6/3/1 局降级、失败不影响主库；写入无条件 `idbMirror`；启动 `hydrateArchive()` 读 IDB 与本机镜像按 id 合并回填，`isArchiveHydrated()` 供 UI 显示「正在读取本地存档…」，回填完成后 `openHistory()` 刷新列表。
+2. **📖 引用可点击跳转**：`index.html` 新增 `htmlEsc` / `tipIdOfShort` / `tipifyHtml` / `window.openTip`，用 `tips.js` 的 `tipShortTitle→id` 映射把 `（📖《技巧名》）` 包成可点击、可键盘聚焦的 `.tipref`；点击打开技巧页、滚动到 `#tip-<id>` 并 `.hl` 高亮 1.8s；主提示、逐手点评、回放与建议对比全部共用该函数，文本统一转义防 XSS。
+3. **接管拟人节奏**：`guandan-game.js` 新增 `humanPace` 与 `_paceDelay(combo)`（过牌 520~920ms、单张 650~1150ms、对子 750~1250ms、整组 900~1500ms、炸/同花顺 1300~2100ms+长度、天王 1800~2600ms，均带随机抖动）；`_autoLoop` 先算 tip 再按 `takeoverMs → autoMs → _paceDelay` 停顿，`setAuto(true)` 清固定拍子，测试 `autoMs:0` 保持瞬时。
+4. **技巧全覆盖（补账 + 不抢位）**：`brain.js` 补记双贡首攻、枪打第一顺、跟小对最小够压、弱牌拆炸、残局口诀正向加分、有打有收等事实账；同时修复 `_apply` 接风清空 `this.last` 导致 `lastWonBomb` 永远为 null、《炸完不送小单》成死代码的 bug（新增 `lastWonCombo` 与 `_lastWonByMe()`）。`explain.js` 补 `TIP_REF`/`sent`、`MAX_CITE` 3→8，稀有局面账在核心叙事定型后「补缺不抢位」追加（超 620 字时退化为补挂 📖 引用），被否决候选的技巧证据单独补行；`test-tip-refs.mjs` 引用上限同步 8。24 局 567 决策点 + 双贡首攻抽样实测 34/34 条 rule 技巧全覆盖，提示均长 1245 字节、最长 1704 字节（≤620 字）。
+5. **防复发**：新增 `test/probe-v119.mjs` **8/0**（`ITEM-A1~A8`，注册进 `gate.mjs`），覆盖配额爆满仍落 IDB、刷新回填、镜像合并、引用可点与转义、拟人节奏抖动、技巧全覆盖；账本新增 A 层原则 `P-ARCHIVE-IDB-FIRST`、`P-TIPREF-CLICKABLE`、`P-TAKEOVER-HUMAN-PACE`、`P-TIP-COVERAGE-NO-DISPLACE` 与案例 `C-0119-01~04`。全量闸门 **145 关全绿**（含 102 个探针与强度 80 局），三端版本统一 1.5.4 / 129。
+
+## 十四、附录：关键命令
 
 ```bash
 cd D:/guandan_v03/掼蛋AI陪练_v0.4

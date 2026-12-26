@@ -2378,6 +2378,12 @@ export function advise(ctx) {
         add('misc', 26);
         why.push(`${oppSeats.map(seatCn).join('、')}这一型都接过不（前面都不要过），出它最省、牌权也留得住`);
         facts.push({ k: 'readVoid', seats: oppSeats.map(seatCn).join('、'), t: typeCn(p.t) });
+        /* fix119：卡下家比只压上家值钱——下家（下一手先动的人）接不住这一型，
+         * 牌权才真正留在自己手里（技巧页《卡下家比压上家更值钱》）。 */
+        const nxSeat = (() => { for (let k2 = 1; k2 <= 3; k2++) { const s2 = (mySeat + k2) % 4; if ((counts[s2] ?? 0) > 0) return s2; } return null; })();
+        if (nxSeat != null && nxSeat !== partnerSeat && cannotBeat(nxSeat, p)) {
+          facts.push({ k: 'guard', who: seatCn(nxSeat) });
+        }
       }
       /* fix71-G（2026-12-07，img3"这里开局为什么不跑小单张5不理解"）：牌还一大把
        * （≥18 张）时，孤张小单（≤7、不在任何组里）是全手最难走的牌——越拖越
@@ -3081,7 +3087,13 @@ export function advise(ctx) {
     if (eg.delta) {
       add('misc', eg.hard ? -260 : eg.delta);
       if (eg.why.length) why.push(eg.why[0]);
-      if (eg.hard && eg.why.length) facts.push({ k: 'endgameRule', why: eg.why[0] });
+      if (eg.hard && eg.why.length) facts.push({ k: 'endgameRule', why: eg.why[0], n: liveOppMin() });
+      /* fix119：残局表"逢五出双/逢六出三"的正向加分也要记账——原先只记
+       * endgameRule 硬封杀，真正按口诀出对子/三张时 story 反而看不见这条技巧。 */
+      if (isFree && eg.delta > 0 && (liveOppMin() === 5 || liveOppMin() === 6)
+          && ((liveOppMin() === 5 && p.t === 'pair') || (liveOppMin() === 6 && p.t === 'triple'))) {
+        facts.push({ k: 'endgamePrefer', n: liveOppMin(), t: p.t });
+      }
     }
 
     /* ===== fix67（2026-12-06，8 条截图反馈：控制张当普通牌 / 拆成品换牌权 / 文案不实）===== */
@@ -3116,7 +3128,7 @@ export function advise(ctx) {
       && unseenBeaterCount(p, myHand, seen, lv) === 0;
     if (lvTopSingle && !isFree) {
       add('misc', 50);
-      why.push(`王已经出完了，级牌${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
+      why.push(`王已经出完了，${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
       facts.push({ k: 'levelSingleTopControl', rank: lv });
     }
     /* fix54-C 豁免：拆对王出一张王上去没人接得住＝必拿牌权，不算"拆大对"。 */
@@ -3191,6 +3203,109 @@ export function advise(ctx) {
       parts, restScore: +(s - accounted).toFixed(3) };
   });
   scored.sort((a, b) => b.s - a.s);
+  /* ══ fix119（2026-12-26，用户"技巧页的所有技巧感觉并没有都被实现或者出现在提示中"）══
+   * 9 局 284 个决策点全量抽样：37 条技巧里 20 条 rule 在提示 story 中 0 出现。
+   * 逐条审计后根因有三类：① 只有解释文案没有事实（如对子先行、顶上家、卡下家、
+   * 最小够压对子、红配做大炸、AK 防守拆对、弱牌拆炸）；② 事实条件写死/写错
+   * 永远进不来（枪打第一顺用 'straight' 判 'shunzi'、残局口诀只覆盖 ≤3 张）；
+   * ③ 事实有但被前两条手数账挤掉引用名额（readVoid/probe/paybackBigPair）。
+   * 这里在候选打分之后补"事实账"（不改分数，不改变任何既有出牌决策），
+   * explain.js 负责翻译成一句理由并挂 📖 引用；test/probe-v119.mjs 逐条固化。 */
+  {
+    const oppNear = liveOppNear();
+    const oppN = liveOppMin();
+    const lastPairOrd = (!isFree && last && last.t === 'pair' && lastPlayer !== partnerSeat)
+      ? ordOf(last.rank ?? last.cards?.[0] ?? 0, lv) : null;
+    let nextSeatAlive = null;
+    for (let k = 1; k <= 3; k++) { const s2 = (mySeat + k) % 4; if ((counts[s2] ?? 0) > 0) { nextSeatAlive = s2; break; } }
+    /* 跟小对时所有"够压的对子候选"按比较序排——用来判哪只是最小够压 */
+    const pairCands = lastPairOrd != null && lastPairOrd <= 10
+      ? scored.filter(x => x.keep && x.p.t === 'pair'
+          && orderOfRank(x.p.rank ?? rankOf(x.p.cards[0]), lv) > lastPairOrd
+          && !x.p.cards.some(c => isJoker(c) || isWildCard(c, lv)))
+        .sort((a, b) => orderOfRank(a.p.rank ?? rankOf(a.p.cards[0]), lv)
+          - orderOfRank(b.p.rank ?? rankOf(b.p.cards[0]), lv))
+      : [];
+    const minPairCand = pairCands[0] || null;
+    for (const x of scored) {
+      const p = x.p, fx = x.facts || (x.facts = []);
+      const has = (k2) => fx.some(f => f.k === k2);
+      const put = (o) => { if (!has(o.k)) fx.push(o); };
+      const t = p.t;
+      /* ① 情况不明，对子先行：开局领小对子（≤9、不拆结构）探路 */
+      if (isFree && early && t === 'pair' && !x.brk
+          && !p.cards.some(c => isJoker(c) || isWildCard(c, lv))
+          && orderOfRank(p.rank ?? rankOf(p.cards[0]), lv) <= 9) {
+        put({ k: 'pairProbe', rank: p.rank ?? rankOf(p.cards[0]) });
+      }
+      /* ② 有鬼打一张，无鬼打一夯 */
+      if (isFree && early && t === 'single' && !p.cards.some(c => isJoker(c))
+          && myHand.some(c => isJoker(c))) {
+        put({ k: 'jokerSingleLead', rank: rankOf(p.cards[0]) });
+      }
+      if (isFree && early && t === 'trio2' && !myHand.some(c => isJoker(c))) {
+        put({ k: 'noJokerTrio2Lead', trio: p.trio, pair: p.pair });
+      }
+      /* ③ 枪打第一顺：对手领顺子，手里有炸就该拦 */
+      if (!isFree && last && last.t === 'shunzi' && lastPlayer !== partnerSeat
+          && (t === 'bomb' || t === 'tonghua' || t === 'saturn')) {
+        put({ k: 'gunFirst' });
+      }
+      /* ④ 顶上家：上家（轮到我之前那个活人位）领的牌，这手压上去 */
+      if (!isFree && last && lastPlayer !== partnerSeat && lastPlayer !== mySeat
+          && (lastPlayer + 1) % 4 === mySeat) {
+        put({ k: 'topBlock', seat: lastPlayer });
+      }
+      /* ⑤ 卡下家：领出且下家不是对家，下家接不住这一型/读牌空门 */
+      if (isFree && nextSeatAlive != null && nextSeatAlive !== partnerSeat
+          && TIER(p) === 0
+          && (cannotBeat(nextSeatAlive, p) || unseenBeaterCount(p, myHand, seen, lv) === 0)) {
+        put({ k: 'guard', who: seatCn(nextSeatAlive) });
+      }
+      /* ⑥ 谁打谁收，有打必有收：这手出完还留着能收牌权的牌 */
+      if (has('recapture') || has('recapturePair')) put({ k: 'playRecapture' });
+      /* ⑦ 红配做大炸：炸弹/同花顺里有逢人配补牌 */
+      if ((t === 'bomb' || t === 'tonghua') && p.cards.some(c => isWildCard(c, lv))) {
+        put({ k: 'wildBomb', t });
+      }
+      /* ⑧ 跟小对用最小够压：桌上是小对（≤10），这手正是最小够压，且还有更大对备选 */
+      if (minPairCand === x && pairCands.length >= 2 && lastPairOrd != null && lastPairOrd <= 10) {
+        const big = pairCands[pairCands.length - 1];
+        put({ k: 'minPairBeat', rank: last.rank, pick: p.rank ?? rankOf(p.cards[0]),
+          alt: big?.p?.rank ?? rankOf(big.p.cards[0]) });
+      }
+      /* ⑨ 防守阶段拆对A/对K：手上有天然对A/K，这手只抽了其中一张出去 */
+      if (roles && roles.mine !== 'lead' && p.cards.length && !isJoker(p.cards[0])) {
+        for (const r2 of [14, 13]) {
+          const n2 = rankNatCnt.get(r2) || 0;
+          const used2 = p.cards.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r2).length;
+          if (n2 >= 2 && used2 === 1) { put({ k: 'akSplitDefense', rank: r2 }); break; }
+        }
+      }
+      /* ⑩ 弱牌防守型拆炸弹兜底 / 别拆同花顺去配小炸弹 */
+      if (x.split && x.split.kind === 'bomb' && roles && roles.mine === 'support'
+          && (x.handsDelta ?? 0) <= 1) {
+        put({ k: 'weakBombSplit' });
+      }
+      if (x.brk && /同花顺/.test(x.brk) && t === 'bomb') {
+        put({ k: 'tonghuaSmallBomb' });
+      }
+      /* ⑪ 残局口诀：对手剩 4~10 张时把这手的应对计划记成事实 */
+      if (oppNear && oppNear.seat !== partnerSeat && oppN >= 4 && oppN <= 10) {
+        if (oppN === 4 && TIER(p) === 0) put({ k: 'endFour', n: oppN });
+        else if (oppN === 5) {
+          put({ k: 'endFive', n: oppN });
+          if (t === 'pair') put({ k: 'endFivePair', n: oppN });
+        } else if (oppN === 6) {
+          put({ k: 'endSix', n: oppN });
+          if (t === 'triple' || t === 'trio2') put({ k: 'endSixTriple', n: oppN });
+        } else if (oppN === 7 || oppN === 8) put({ k: 'endSevenEight', n: oppN });
+        else if ((oppN === 9 && t === 'single') || (oppN === 10 && t === 'pair')) {
+          put({ k: 'endNineTen', n: oppN });
+        }
+      }
+    }
+  }
   /* fix108：N 步前瞻——不只算"当下手数少了几手"，按最佳组牌把出完这手之后的
    * 牌往后推演 3 步，看后续是否顺、是否被迫提前开硬牌/丢牌权、最佳组牌是否被
    * 破坏。两个纪律：
@@ -3422,6 +3537,42 @@ export function advise(ctx) {
               bump(lvOpen, 'misc', 14);
               lvOpen.facts.push({ k: 'lvSingleOpensCollect' });
               lvOpen.why.push(`先打必赢的级牌${lvOpen.p.t === 'single' ? `单${rn(lv, lv)}` : `对${rn(lv, lv)}`}拿牌权，炸弹级资产（同花顺/炸）留在后面收账，手数不吃亏（${lvOpen.after} 手）`);
+            }
+          }
+        }
+      }
+      /* fix117（2026-12-26，用户图3"为什么不出J，左手ai当时出的7，是为了确保拿到牌权吗"）：
+       * 对手领小单（≤J），对家只剩 ≤5 张且还在场，我若拿全场最大单牌（王出完后的
+       * 级牌单/王单）压住，下家对手与对家都接不住——等于亲手把对家这一轮的窗口
+       * 封死，与同屏"第一优先级是把牌权喂给他"自相矛盾。左手出 7 是甩小牌/给对家
+       * 递窗口，不是抢牌权；有最小够压、不拆结构的普通单张时，出它把级牌留后面收。 */
+      if (!isFree && last && last.t === 'single' && lastPlayer !== partnerSeat
+          && liveOppMin() > 2 && myHand.length > 2) {
+        const pLeft = counts[partnerSeat] ?? (partner?.left ?? 27);
+        const lastOrd = orderOfRank(last.rank ?? rankOf(last.cards?.[0] ?? 0), lv);
+        if (pLeft > 0 && pLeft <= 5 && lastOrd <= 11) {
+          const cheap = scored.filter(y => y.keep && y.p.t === 'single'
+            && !isJoker(y.p.cards[0]) && !isWildCard(y.p.cards[0], lv)
+            && rankOf(y.p.cards[0]) !== lv
+            && orderOfRank(rankOf(y.p.cards[0]), lv) > lastOrd
+            && orderOfRank(rankOf(y.p.cards[0]), lv) < 16
+            && !(y.split && !y.split.soft))
+            .sort((a, b) => orderOfRank(rankOf(a.p.cards[0]), lv)
+              - orderOfRank(rankOf(b.p.cards[0]), lv))[0];
+          if (cheap) {
+            for (const x of scored) {
+              if (!x.keep || x.p.t !== 'single' || x.p.cards.length !== 1) continue;
+              const c = x.p.cards[0];
+              if (!isJoker(c) && rankOf(c) !== lv) continue;
+              if (unseenBeaterCount(x.p, myHand, seen, lv) > 0) continue;
+              bump(x, 'partnerWindowBlock', -160); x.keep = false;
+              x.facts.push({ k: 'partnerWindowBlock', n: pLeft });
+              x.why.push(`对家只剩 ${pLeft} 张，这一手出${isJoker(c) ? '王' : '级牌'}把牌权顶死，下家对手和对家都接不住——等于替对手封了对家的窗口；出单${rn(rankOf(cheap.p.cards[0]), lv)}最小够压，级牌留着后面收牌权`);
+            }
+            if (!cheap.facts.some(f => f.k === 'partnerWindowKeep')) {
+              bump(cheap, 'misc', 14);
+              cheap.facts.push({ k: 'partnerWindowKeep', n: pLeft });
+              cheap.why.push(`对家只剩 ${pLeft} 张，对手领的小单是给对家递窗口——出单${rn(rankOf(cheap.p.cards[0]), lv)}最小够压，把全场最大的级牌/王留着后面收，不挡对家`);
             }
           }
         }
@@ -3843,6 +3994,23 @@ export function advise(ctx) {
         : null,
       /* v100 图3：另一个同手数整组为什么不出（如 444555 钢板 vs 顺子10-A） */
       altWholeKeep: altWholeKeep,
+      /* fix119：被否决候选里的技巧证据（不会进 o.facts），交给文案层补一行 */
+      bombFeedTemptation: !!(lastWonBomb && isFree && o.combo
+        && scored.some(x => x.p !== o.combo
+          && (x.facts || []).some(f => f.k === 'bombThenFeed'))),
+      tonghuaBombRejected: !!o.combo && scored.some(x => x.p !== o.combo
+        && x.p.t === 'bomb' && x.brk && /同花顺/.test(x.brk)),
+      /* fix119：残局口诀"逢五出双/逢六出三"被手数账/硬资产否决时，把这笔取舍
+       * 讲出来——否则口诀只在被否决候选里，story 永远看不到《逢五出双》。 */
+      endgameHeuristicConflict: (() => {
+        if (!o.combo) return null;
+        const x = scored.filter(q => q.keep === false
+          && (q.facts || []).some(f => f.k === 'endgamePrefer') && (q.brk || q.handsDelta > 0))
+          .sort((a, b) => b.s - a.s)[0];
+        if (!x) return null;
+        const f = x.facts.find(q => q.k === 'endgamePrefer');
+        return { n: f.n, brk: x.brk || '整组' };
+      })(),
       /* fix73：账本行不再依赖各分支自己传（早开局/让牌等分支漏传就整行消失，
        * probe-v68 C1 就是这么丢的）——这里统一从 scored 里按选中牌面反查。 */
       ledger: o.ledger || (() => {

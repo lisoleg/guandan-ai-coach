@@ -42,7 +42,9 @@ const MH_CACHE_MAX = 600;
 export function minHands(hand, level, opts = {}) {
   const budget = opts.budget ?? 25;
   const last = opts.last ?? null;
-  const cacheKey = sig(hand) + '|' + level + '|' + (last ? `${last.t}:${last.rank ?? ''}:${last.high ?? ''}:${last.len ?? ''}:${last.trio ?? ''}:${last.pair ?? ''}` : '-');
+  const NODE_CAP = opts.nodeCap ?? 20000;
+  const cacheKey = sig(hand) + '|' + level + '|' + NODE_CAP
+    + '|' + (last ? `${last.t}:${last.rank ?? ''}:${last.high ?? ''}:${last.len ?? ''}:${last.trio ?? ''}:${last.pair ?? ''}` : '-');
   const cached = MH_CACHE.get(cacheKey);
   if (cached !== undefined) return cached;
 
@@ -63,8 +65,9 @@ export function minHands(hand, level, opts = {}) {
   /* 2026-11-17（用户反馈"同一局面两次提示不一样"根因）：旧版只用墙钟超时
    * （budget 毫秒）——机器负载一抖，精搜中途超时返回启发值，gain 就抖动，
    * 同一手牌两次建议可能不同。改为"节点数上限"为主（确定性，同样的牌
-   * 永远算到同样的深度），墙钟只作慢机兜底。 */
-  const NODE_CAP = 20000;
+   * 永远算到同样的深度），墙钟只作慢机兜底。
+   * fix117：nodeCap 可由调用方指定（lookahead 用 3000 + 10000ms 墙钟兜底），
+   * 既确定性又不吃 CPU；缓存键带上 nodeCap，避免不同口径互相污染。 */
 
   function go(cs, mustBeat) {
     if (!cs.length) return 0;
@@ -242,15 +245,22 @@ export function solveEndgameExact(pos, level, opts = {}) {
 }
 const TIER_ORDER = (c) => (c.t === 'saturn' ? 4 : c.t === 'tonghua' ? 3 : c.t === 'bomb' ? 2 : 0);
 
-/** 残局推荐：一手走完 > 对手接不住 > 用牌多；多次采样取众数
+/** 残局推荐：一手走完 > 对手接不住 > 用牌多；按已出的牌逐手算清
  *  2026-11-15 修（用户实例：7 张 = 同花顺+对A，旧版推荐先出同花顺）：
  *  旧评分只看"这一手对手接不接得住"——必胜的硬牌反而先走。但残局次序
  *  讲究"可能被压的先走、压不住的收官"：先出对A，被压也有同花顺兜底；
- *  先出同花顺，对A 可能被对级牌卡死。→ 评分加入"剩牌 vulnerability"。 */
+ *  先出同花顺，对A 可能被对级牌卡死。→ 评分加入"剩牌 vulnerability"。
+ *  fix117（2026-12-26，用户图1/图2"一定不能出三张啊，出钢板不就好了"）：
+ *  这套 sc 只看"这手/剩牌能不能被对手压"，没有手数与最佳组牌账，只适合
+ *  ≤8 张的真·两手残局。旧版在 17 张（6 手）时借 makeEndgameHook 接管了
+ *  教练引擎，绕过 G1–G9 与手数账，把现成钢板 9-10 拆成三个 9；而且
+ *  samples 循环完全确定性，文案却写"100% 的抽样里这是首选/模拟了很多遍"，
+ *  与事实不符。现在 >8 张直接返回 null，退回教练全量打分；文案也改为诚实口径。 */
 export function endgameAdvice(pos, level, samples = 20) {
+  const hand0 = pos.hands[pos.me];
+  if (hand0.length > 8) return null;
   const tally = new Map(), label = new Map();
   const key = (c) => c ? sig(c.cards) : 'pass';
-  const hand0 = pos.hands[pos.me];
   const oppCards = [0, 1, 2, 3].filter(s => s !== pos.me).flatMap(s => pos.hands[s]);
   /* fix87（2026-12-13）：旧写法只枚举 combo.t 同型牌判断"对手接不接得住"，
    * 漏掉炸弹/同花顺/天王跨型压（canBeat 允许 tier 更高的牌压普通牌型）。
@@ -264,41 +274,35 @@ export function endgameAdvice(pos, level, samples = 20) {
     if (!rest.length) return false;
     return enumerateCombos(rest, null, level).some(c => canBeatOpp(c));
   };
-  for (let i = 0; i < samples; i++) {
-    /* 2026-11-18（fix27）：跟牌候选同样要纳入炸弹/同花顺/天王（同 solveEndgame），
-     * 否则"握着炸弹却被建议过牌"（用户实测：左手AI剩3张出对8）。 */
-    const moves = pos.last && pos.turn !== pos.lastPlayer
-      ? [
-          ...enumerateCombos(hand0, pos.last.t, level).filter(c => canBeat(c, pos.last, level)),
-          ...enumerateCombos(hand0, 'bomb', level),
-          ...enumerateCombos(hand0, 'tonghua', level),
-          ...enumerateCombos(hand0, 'saturn', level),
-        ].filter(c => canBeat(c, pos.last, level))
-      : enumerateCombos(hand0, null, level);
-    moves.push(null);
-    const sc = (m) => {
-      if (!m) return 2;
-      if (m.cards.length === hand0.length) return 0;          // 一手走完
-      const mBeatable = canBeatOpp(m);
-      const restV = restVulnerable(m);
-      if (mBeatable && !restV) return 0;                      // 最优：可被压的先走，硬牌收官
-      if (!mBeatable && !restV) return 0.5;                   // 两手都压不住，怎么出都赢
-      if (!mBeatable && restV) return 1.2;                    // 最差次序：硬牌先走，剩牌可能被卡
-      return 1;                                               // 都可能被压，先出小的
-    };
-    moves.sort((x, y) => sc(x) - sc(y) || (y ? y.cards.length : 0) - (x ? x.cards.length : 0));
-    const mv = moves[0];
-    tally.set(key(mv), (tally.get(key(mv)) || 0) + 1); label.set(key(mv), mv);
-  }
-  const [bestK, n] = [...tally.entries()].sort((a, b) => b[1] - a[1])[0] || [null, 0];
-  const mv = label.get(bestK) || null;
+  const moves = pos.last && pos.turn !== pos.lastPlayer
+    ? [
+        ...enumerateCombos(hand0, pos.last.t, level).filter(c => canBeat(c, pos.last, level)),
+        ...enumerateCombos(hand0, 'bomb', level),
+        ...enumerateCombos(hand0, 'tonghua', level),
+        ...enumerateCombos(hand0, 'saturn', level),
+      ].filter(c => canBeat(c, pos.last, level))
+    : enumerateCombos(hand0, null, level);
+  moves.push(null);
+  const sc = (m) => {
+    if (!m) return 2;
+    if (m.cards.length === hand0.length) return 0;          // 一手走完
+    const mBeatable = canBeatOpp(m);
+    const restV = restVulnerable(m);
+    if (mBeatable && !restV) return 0;                      // 最优：可被压的先走，硬牌收官
+    if (!mBeatable && !restV) return 0.5;                   // 两手都压不住，怎么出都赢
+    if (!mBeatable && restV) return 1.2;                    // 最差次序：硬牌先走，剩牌可能被卡
+    return 1;                                               // 都可能被压，先出小的
+  };
+  moves.sort((x, y) => sc(x) - sc(y) || (y ? y.cards.length : 0) - (x ? x.cards.length : 0));
+  const mv = moves[0];
+  if (mv) { tally.set(key(mv), 1); label.set(key(mv), mv); }
   const safe = mv && !canBeatOpp(mv);
   return {
     combo: mv,
-    confidence: n / samples >= 0.6 ? 'high' : 'medium',
-    winRate: n / samples,
+    confidence: 'high',
+    winRate: mv ? 1 : 0,
     text: mv
-      ? `残局搜索：${comboText(mv, level)}，${(n / samples * 100 | 0)}% 的抽样里这是首选${safe ? '；按已出的牌，对手合起来都接不住' : '；注意对手可能压得住这一手'}${mv.cards.length < hand0.length ? `——这是把剩牌每种出法都模拟了很多遍选出的最快走法：先走它，剩 ${hand0.length - mv.cards.length} 张按硬牌收官排后面的次序，比按组牌从头顺着拆要快` : '——一手走完'}`
+      ? `残局搜索：${comboText(mv, level)}，${safe ? '按已出的牌，对手合起来都接不住' : '注意对手可能压得住这一手'}${mv.cards.length < hand0.length ? `——这是把剩牌每种出法都算了一遍选出的最快走法：先走它，剩 ${hand0.length - mv.cards.length} 张按硬牌收官排后面的次序，比按组牌从头顺着拆要快` : '——一手走完'}`
       : '残局搜索：建议过牌，等对手先表态',
   };
 }
@@ -481,7 +485,8 @@ export function makeEndgameHook({ hand, hands, seen, counts, last, level }) {
       }
     }
     const adv = endgameAdvice({ me: 0, hands: hands.map(h => h.slice()), turn: 0, last }, level, 12);
-    if (adv.combo) {
+    /* fix117：>8 张时 endgameAdvice 返回 null（退回教练全量打分），不能再假定其非空 */
+    if (adv && adv.combo) {
       return { combo: adv.combo, pass: false, reasons: [adv.text], window: null, yield: null,
         text: `${adv.text}。${comboText(adv.combo, level)} 出去后你基本就走完了`, altText: '' };
     }

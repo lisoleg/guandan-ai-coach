@@ -59,6 +59,8 @@ export class GuandanGame {
     this.aiSeat0 = !!opts.aiSeat0;             // 基准测试：座位 0 也交给 AI（四家全 AI 对战）
     this.seed = opts.seed ?? null;             // 固定牌运（配对实验）；null = 真随机
     this.auto = opts.auto ?? false;          // true = 人类位也自动出（演示/测试用）
+    this.humanPace = !!opts.humanPace;       // fix119：接管模式拟人节奏（按牌型 0.65~2.6 秒带抖动）
+    this.takeoverMs = opts.takeoverMs ?? null;
     this.history = [];
     this.roundNo = 0;
     this.teamScore = [0, 0];
@@ -140,6 +142,7 @@ export class GuandanGame {
     this.history = [];
     this.passLog = [];       // 谁在哪一手上"不要"（公开信息，AI 用它推断某家压不住什么牌）
     this.last = null; this.lastPlayer = null; this.passCount = 0;
+    this.lastWonCombo = null;
     /* fix97（用户图3"页面上增加这是第几轮牌的提示"）：轮次 = 领出手数。
      * 每次新一墩（last 被清空后的第一手）算新一轮，接风后的领出也计一轮。
      * 与 roundNo（第几副牌，跨局累加）区分。 */
@@ -327,7 +330,7 @@ export class GuandanGame {
   _autoTribute() {
     const run = async () => {
       for (const p of [...this.pendingReturn]) {
-        if (p.to !== 0) { this._doReturn(p, this._aiReturn(p)); await sleep(this.autoMs ?? 300); }
+        if (p.to !== 0) { this._doReturn(p, this._aiReturn(p)); await sleep(this.autoMs ?? (this.humanPace ? this._paceDelay(null) : 300)); }
       }
       if (this.pendingReturn.length) {   // 人类位要还
         this._doReturn(this.pendingReturn[0], this._aiReturn(this.pendingReturn[0]));
@@ -347,23 +350,41 @@ export class GuandanGame {
    *  随时可切回手动。与构造参数 auto 的区别：这个能在牌局中途随时开关。 */
   setAuto(on) {
     this.auto = !!on;
-    /* fix28：接管替打用独立节奏（1 秒一手，可被 takeoverMs 覆盖）；
-     * 引擎测试传 autoMs:0 时不受影响（未调 setAuto 的 auto 游戏走 autoMs）。 */
-    if (this.auto) this.takeoverMs = 1000;
+    /* fix119（2026-12-26，用户"接管模式下各家出牌模仿人类，慢一点"）：
+     * 旧版固定 1 秒一手，像节拍器不像人。改为 humanPace：按牌型难易 + 随机抖动
+     * 决定停顿（单张/对子 0.65~1.25s、整组 0.9~1.5s、炸/同花顺 1.3~2.1s、天王 1.8~2.6s）。
+     * 测试传 autoMs:0 的不受影响（humanPace 仅 setAuto / opts.humanPace 打开）。 */
+    this.humanPace = this.auto ? true : false;
+    if (this.auto) this.takeoverMs = null;
     if (this.auto) {
       if (this.phase === PHASE.TRIBUTE) this._autoTribute();
       else if (this.phase === PHASE.PLAY && this.turn === 0 && !this._autoRunning) this._autoLoop();
     }
+  }
+  /** 拟人停顿（毫秒）：按牌型估算"想这一步要多久"+ 抖动；非拟人模式返回 0 */
+  _paceDelay(combo) {
+    if (!this.humanPace) return 0;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const t = combo?.t;
+    const n = combo?.cards?.length || 0;
+    if (!t) return Math.round(rnd(520, 920));
+    if (t === 'saturn') return Math.round(rnd(1800, 2600));
+    if (t === 'bomb' || t === 'tonghua') return Math.round(rnd(1300, 2100) + Math.min(400, n * 20));
+    if (['trio2', 'shunzi', 'liandui', 'gangban', 'triple'].includes(t)) return Math.round(rnd(900, 1500));
+    if (t === 'pair') return Math.round(rnd(750, 1250));
+    return Math.round(rnd(650, 1150));
   }
   async _autoLoop() {
     if (this._autoRunning) return;
     this._autoRunning = true;
     try {
     while (this.phase === PHASE.PLAY && this.turn === 0 && !this.isOver() && this.auto) {
-      /* fix28：接管替打用独立节奏 takeoverMs（setAuto(true) 时设 1000）；
-       * 引擎测试传 autoMs:0 不调 setAuto 的走 autoMs——保持瞬时。 */
-      await sleep(this.takeoverMs ?? this.autoMs ?? 400);
+      /* fix119：先算建议再按牌型停顿——让人能看清"它想了下才出"；
+       * 测试传 autoMs:0 走 0 停顿，保持瞬时。 */
       const tip = this.teach();
+      const pause = this.takeoverMs ?? this.autoMs ?? this._paceDelay(tip?.combo);
+      if (pause > 0) await sleep(pause);
+      if (!(this.phase === PHASE.PLAY && this.turn === 0 && !this.isOver() && this.auto)) break;
       /* fix58-15：playHuman 被拒（建议组合非法/已被压不住）不能静默吞掉——
        * 旧写法忽略返回值，turn 停在 0 没人再驱动，auto 对局就卡死（probe-notes
        * 实测）。拒绝时落到过牌/最小合法出法兜底。 */
@@ -445,11 +466,11 @@ export class GuandanGame {
     return { ok: true };
   }
 
-  /** 非自动模式下，轮到 AI 时自动走一步（带节奏延迟） */
+  /** 非自动模式下，轮到 AI 时自动走一步（带节奏延迟；接管模式走拟人抖动） */
   _aiDrive() {
     if (this.phase !== PHASE.PLAY || this.turn === 0 || this.isOver() || this._driving) return;
     this._driving = true;
-    const delay = this.auto ? 0 : 500;
+    const delay = this.humanPace ? this._paceDelay(null) : (this.auto ? 0 : 500);
     setTimeout(() => { this._driving = false; this.aiStep(); }, delay);
   }
 
@@ -569,6 +590,14 @@ export class GuandanGame {
   /** v100：把"轮到我那一刻"的 AI 建议连同判定快照存成可回查的数据。
    *  出牌步与不要步共用——同一口径不许两套实现（fix91）。快照只存数据不存行为，
    *  一年后用最新引擎在同一局面重算才不会被版本绑死（fix98）。 */
+  /** 我拿到牌权的那一手（含接风后 last 已清空的情形）——fix93/fix119：
+   *  "炸完不送小单"要靠它判断牌权是不是炸弹换来的。 */
+  _lastWonByMe() {
+    if (this.last && this.lastPlayer === 0) return this.last;
+    if (!this.last && this.lastWonCombo && this.lastWonCombo.seat === 0) return this.lastWonCombo.play;
+    return null;
+  }
+
   _captureAdvice(adv) {
     return {
       text: adv?.text || '',
@@ -582,7 +611,7 @@ export class GuandanGame {
         hand: [...this.hands[0]],
         last: this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
         lastPlayer: this.lastPlayer,
-        lastWon: this.lastPlayer === 0 && this.last ? { ...this.last, cards: [...(this.last.cards || [])] } : null,
+        lastWon: this._lastWonByMe(),
         counts: [0, 1, 2, 3].map(s => this.hands[s].length),
         totalLeft: this.hands.reduce((a, h) => a + h.length, 0),
         passes: this.passLog.map(p => ({ ...p })),
@@ -618,6 +647,9 @@ export class GuandanGame {
     if (this.last && this.passCount >= waiters.length) {
       const leader = this.lastPlayer;
       const by = leader;
+      /* fix119：接风清空 last 之前留住这一墩的赢牌——否则"炸完不送小单"
+       * 拿不到牌权来源（fix93 的 lastWon 永远为 null，规则等于死代码）。 */
+      this.lastWonCombo = { seat: leader, play: this.last };
       this.last = null; this.lastPlayer = null; this.passCount = 0;
       if (this.hands[leader].length === 0) {
         // v0.15 接风修正：领出者已经出完牌、且这一手没人要（全员过）
@@ -657,7 +689,7 @@ export class GuandanGame {
     this.matchLog.play({ seat, cards: cs, combo, voluntary, flags });
     /* fix97：全新一墩的第一手出牌（上一手被过完、last 已清空）→ 轮次 +1。
      * 跟牌（last 还在）不递增；接风后 last=null，下一手领出自然算新一轮。 */
-    if (!this.last) this.trickNo++;
+    if (!this.last) { this.trickNo++; this.lastWonCombo = null; }
     this.last = combo; this.lastPlayer = seat; this.passCount = 0;
     /* 报牌（官方规则）：出完一手后剩 10 张及以下，应报出牌张数——
      * 这是公开信息，对手据此判断"该管了"（口诀"五要管，六必治"的前提）。 */
@@ -1141,7 +1173,7 @@ export class GuandanGame {
     const total = alive.reduce((n, s) => n + this.hands[s].length, 0);
     const r = brainAdvise({
       myHand: this.hands[0], mySeat: 0, last: free ? null : this.last, lastPlayer: this.lastPlayer,
-      lastWon: this.lastPlayer === 0 ? this.last : null,   // fix93：这轮牌权是不是我上一手炸出来的
+      lastWon: this._lastWonByMe(),   // fix93/fix119：这轮牌权是不是我上一手炸出来的
       tributeCount: this.tributes.filter(t => t.kind === 'tribute').length,   // fix94：1=单贡 2=双贡
       /* v100 图4：贡牌明示——对家收到的贡牌（他手里确定有）、对家贡出的牌（他确定没有），
        * 是记牌器拿不到的硬信息，必须让引擎和解释层看到，才能讲"对家有大牌能收"。 */

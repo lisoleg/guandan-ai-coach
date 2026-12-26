@@ -27,52 +27,68 @@ const KEY = 'guandan.archive.v1';
 const DB_NAME = 'guandan_archive_db';
 const DB_STORE = 'games';
 const DB_VER = 1;
-const MAX_GAMES = 30;          // 同步镜像只留最近 30 局（IndexedDB 本身另存全量在内存镜像外）
+const MAX_GAMES = 100;         // 主库保留局数（IndexedDB 主库 / 会话内存缓存）
+const MAX_LS = 6;              // localStorage 只做同步镜像的最近 6 局，防 5MB 配额撑爆
 const SCHEMA = 1;
 
-/* ── 存储层：localStorage 不可用（Node / 隐私模式）时退回内存 ── */
+/* ── 存储层（fix119，用户"刷新页面后看不到历史对局了"）──────────────────
+ * 旧版三个坑一起导致刷新丢历史：
+ *  ① 每局存档把每一步的四家手牌 + advice.snap.seen(196) 全塞进 localStorage，
+ *     30 局很快撑爆 5MB；writeRaw 失败后 writeAll 直接 return false，
+ *     idbMirror 也被一起跳过——新局从此一个都不落盘。
+ *  ② 每次写入都 clear() 整个 IndexedDB 再重写全部；任一环节失败就是全丢。
+ *  ③ 启动回填只在 localStorage 能写回时才生效，写不回去就仍然 listGames() 为空。
+ * 改为：IndexedDB 主库 + 会话内存缓存为准；localStorage 只留最近几局做同步
+ * 镜像（失败无所谓）；写入永远镜像到 IDB；启动回填后列表直接读内存缓存。 */
 const memBox = { raw: null };
+let memCache = null;           // 会话内主缓存：写操作 / hydrate 后都以它为准
+let archiveHydrated = false;
 function store() {
   try {
     if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
   } catch { /* 隐私模式下访问即抛 */ }
   return null;
 }
-function readRaw() {
-  const s = store();
+function parseGames(raw) {
   try {
-    if (s) return s.getItem(KEY);
-    return memBox.raw;
-  } catch { return memBox.raw; }
-}
-function writeRaw(txt) {
-  const s = store();
-  if (!s) { memBox.raw = txt; return true; }
-  try {
-    s.setItem(KEY, txt);
-    return true;
-  } catch {
-    /* 配额满：砍掉最旧的一半再试一次（不做无限重试） */
-    try {
-      const list = JSON.parse(readRaw() || '{"games":[]}').games || [];
-      const keep = list.slice(0, Math.max(1, Math.floor(list.length / 2)));
-      s.setItem(KEY, JSON.stringify({ v: SCHEMA, games: keep }));
-      s.setItem(KEY, txt);
-      return true;
-    } catch { return false; }
-  }
-}
-function readAll() {
-  try {
-    const d = JSON.parse(readRaw() || 'null');
+    const d = JSON.parse(raw || 'null');
     if (!d || d.v !== SCHEMA || !Array.isArray(d.games)) return [];
-    return d.games;
+    return d.games.filter(g => g && g.id);
   } catch { return []; }
 }
+function readLocal() {
+  const s = store();
+  try { return parseGames(s ? s.getItem(KEY) : memBox.raw); } catch { return []; }
+}
+function readAll() {
+  if (memCache !== null) return memCache;
+  return readLocal();
+}
+function mergeById(a, b) {
+  const byId = new Map();
+  for (const g of [...a, ...b]) {
+    if (!g || !g.id) continue;
+    const old = byId.get(g.id);
+    if (!old || (g.ts || 0) >= (old.ts || 0)) byId.set(g.id, g);
+  }
+  return [...byId.values()].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, MAX_GAMES);
+}
+/** 只写 localStorage 镜像：从最近几局开始试，写不进就算了（主库不依赖它） */
+function persistLocal(games) {
+  const s = store();
+  const payload = (list) => JSON.stringify({ v: SCHEMA, games: list });
+  if (!s) { memBox.raw = payload(games); return true; }
+  for (const n of [MAX_LS, 3, 1]) {
+    try { s.setItem(KEY, payload(games.slice(0, n))); return true; } catch { /* 换更小镜像再试 */ }
+  }
+  return false;
+}
 function writeAll(games) {
-  const ok = writeRaw(JSON.stringify({ v: SCHEMA, games }));
-  if (ok) idbMirror(games);   // 异步镜像到 IndexedDB（不挡出牌；localStorage 被清也能回填）
-  return ok;
+  const list = games.slice(0, MAX_GAMES);
+  memCache = list;
+  persistLocal(list);                 // 镜像：尽力而为
+  idbMirror(list).catch(() => false); // 主库：无论 localStorage 成败都必须写
+  return true;
 }
 
 /* ── IndexedDB 主库（fix107）：localStorage 只是同步镜像，真持久化靠这里 ── */
@@ -108,25 +124,35 @@ function idbMirror(games) {
     });
   }).catch(() => false);
 }
-/** 启动时从 IndexedDB 回填被清掉的 localStorage，并按 id 合并两边（取 ts 较新者） */
+/** 启动回填：IndexedDB 磁盘 + localStorage 镜像按 id 合并，写回会话缓存与两边。
+ *  回填完成后 listGames() 直接读缓存——即使 localStorage 被清空/配额满，
+ *  刷新后历史列表也照样在。 */
 export async function hydrateArchive() {
-  const db = await idb();
-  if (!db) return { restored: 0, total: readAll().length };
-  const disk = await new Promise(resolve => {
-    try {
-      const tx = db.transaction(DB_STORE, 'readonly');
-      const req = tx.objectStore(DB_STORE).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    } catch { resolve([]); }
-  });
-  const byId = new Map();
-  for (const g of [...readAll(), ...disk]) if (g && g.id) byId.set(g.id, g);
-  const merged = [...byId.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, MAX_GAMES);
-  const before = readAll().length;
-  writeAll(merged);
-  return { restored: Math.max(0, merged.length - before), total: merged.length };
+  let disk = [];
+  try {
+    const db = await idb();
+    if (db) {
+      disk = await new Promise(resolve => {
+        try {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const req = tx.objectStore(DB_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        } catch { resolve([]); }
+      });
+    }
+  } catch { disk = []; }
+  const local = readLocal();
+  const merged = mergeById(local, disk);
+  memCache = merged;
+  persistLocal(merged);                  // 镜像回填（写不进也不影响内存/主库）
+  if (merged.length) idbMirror(merged).catch(() => false);
+  archiveHydrated = true;
+  return { restored: Math.max(0, merged.length - local.length), total: merged.length,
+    fromIdb: disk.length, hydrated: true };
 }
+/** 启动回填是否已完成（UI 在未完成时显示"读取中"而不是"还没有存档"） */
+export function isArchiveHydrated() { return archiveHydrated; }
 
 /* ── 出牌/组合压平成纯数据（combo 里有数组，JSON 进出后要保持可读） ── */
 function plainCombo(c) {
@@ -284,13 +310,18 @@ export function recomputeAdvice(rec, idx) {
      * 否则同一局面在残局步会给出不同建议（假差异）。四家手牌取"我出牌前"那一步的快照。 */
     const alive = [0, 1, 2, 3].filter(s => (snap.counts[s] ?? 0) > 0);
     const handsBefore = steps[idx - 1]?.hands || rec.deal || [];
+    /* fix117：快照的 snap.last 是原始桌面牌，我上一手拿牌权时它仍指向我自己——
+     * 实时 teach() 会按 free 把 last 置 null，重算也必须同口径，否则残局精确
+     * 穷举把"我自己的上一手"当成要压的桌面，实时与回放给出不同建议。 */
+    const free0 = !snap.last || snap.lastPlayer === 0;
+    const last0 = free0 ? null : snap.last;
     const endgame = (alive.length === 2 && (snap.totalLeft ?? 99) <= 20 && handsBefore.length === 4)
       ? makeEndgameHook({ hand: snap.hand, hands: handsBefore, seen: snap.seen || [],
-        counts: snap.counts, last: snap.last || null, level: lv })
+        counts: snap.counts, last: last0, level: lv })
       : null;
     const r = brainAdvise({
       myHand: [...snap.hand], mySeat: 0,
-      last: snap.last || null, lastPlayer: snap.lastPlayer,
+      last: last0, lastPlayer: snap.lastPlayer,
       lastWon: snap.lastWon || null, tributeCount: snap.tributeCount || 0,
       tributeToPartner: snap.tributeToPartner || [],   // v100：贡牌明示，重算口径与实时一致
       partnerSeat: 2, counts: snap.counts, totalLeft: snap.totalLeft,

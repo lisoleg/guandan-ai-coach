@@ -53,8 +53,6 @@ export const TIP_REF = {
   bigTrio2Clear: 'order-clear-junk',
   earlyComboHold: 'order-clear-junk',
   deadPairClear: 'order-clear-junk',   // fix57-E：三带二带死料小对＝清两门最难走的料
-  leadSmallest: 'order-pair-probe',  // @@OVERRIDE ↓ 本表后有新版（fix94 改用 order-clear-junk）
-  probe: 'order-pair-probe',  // @@OVERRIDE ↓ 本表后有新版（strong-play-weak）
   /* 收得回：领小单手里有王 / 领小对手里有大对（fix59-6） */
   recapture: 'order-recapture',
   recapturePair: 'order-recapture',
@@ -69,8 +67,6 @@ export const TIP_REF = {
   worthBreak: 'break-for-effect',
   leadBreak: 'break-for-effect',
   softRegroup: 'break-for-effect',
-  bombFakeSplit: 'break-for-effect',  // @@OVERRIDE ↓ 本表后有按牌型分支的新版
-  pairBreakRisky: 'break-for-effect',  // @@OVERRIDE ↓ 本表后有新版
   pairFromTrio: 'break-for-effect',   // "三张拆散不值"＝判断标准是效果不是拆没拆
   pairFromTrioFollow: 'break-for-effect', // fix47-A：跟对拆三张同理
   kickerFree: 'break-for-effect',     // fix47-B：同花顺占一张、散两张正好带＝白捡
@@ -80,9 +76,7 @@ export const TIP_REF = {
   feedRisk: 'endgame-123',            // fix45-I：对手剩1张禁领小单
   structHit: (f, tr) =>
     (tr && tr.brk && /同花顺|炸弹/.test(tr.brk)) ? 'break-never-three' : 'break-for-effect',
-  softSplit: (f) => (f && f.wildAssist ? 'wild-is-booster' : 'break-never-three'),  // @@OVERRIDE ↓ 新版细分 wildDrawn
   keepTonghua: 'break-never-three',
-  keepLiandui: 'break-never-three',   // @@OVERRIDE ↓ 本表后有同值新条（fix63-E：整组资产别拆）
   /* 炸弹使用 */
   bombStopBig: 'bomb-three-places',
   winNext: 'bomb-three-places',
@@ -92,7 +86,6 @@ export const TIP_REF = {
   bombBlock: 'bomb-three-places',
   hardLeadEarly: 'bomb-small-early-big-late',
   bombPress: 'bomb-small-early-big-late',
-  bombCounter: 'bomb-small-early-big-late',  // @@OVERRIDE ↓ 本表后有按 lastT 分支的新版
   saturnSplit: 'bomb-small-early-big-late',
   tonghuaKeepEarly: 'bomb-small-early-big-late',  // fix48-A：同花顺开局省着用＝大炸留收官
   tonghuaHoldMid: 'bomb-small-early-big-late',    // fix62-B：中盘领同花顺没托底＝再观察一下
@@ -138,6 +131,8 @@ export const TIP_REF = {
   doubleTributeLead: 'double-tribute-single',
   doubleTributeNoJoker: 'double-tribute-single',
   yieldPartner: 'dont-block-partner',
+  partnerWindowBlock: 'dont-block-partner', // fix117：跟小单拿顶级单挡死对家窗口
+  partnerWindowKeep: 'endgame-feed-table',  // fix117：留级牌/王，出最小够压单给对家留窗口
   bombOverPartner: 'dont-block-partner',   // fix101：炸/同花顺压对家普通牌＝白耗资产+抢节奏（对家快走完更不行）
   teamDouble: 'role-lead-or-support',  // 硬牌收官帮对家拿二游＝定角色打主攻
   guard: 'block-lower-seat',           // 牌权的意义＝下一手谁先动
@@ -170,7 +165,9 @@ export const TIP_REF = {
    * "开局领最小牌探路"，跟进贡局面毫无关系，等于拿一张不相关的技巧页给结论
    * 背书（假引用）。真正的双贡首攻规则见 doubleTributeLead 两条。 */
   leadSmallest: 'order-clear-junk',// 开局先清最小那张（"两个小单张，不打不健康"）
-  bombCounter: (f, tr) => (tr && tr.lastT === 'straight' ? 'order-gun-first' : 'bomb-small-early-big-late'),
+  /* fix119：牌型内部名是 shunzi，旧写法 'straight' 永远不命中——《枪打第一顺》
+   * 从接上引用起就一行都没出现过。同时补上真正触发"对手首顺→开炸拦"的 gunFirst 事实。 */
+  bombCounter: (f, tr) => ((tr && (tr.lastT === 'shunzi' || tr.lastT === 'straight')) ? 'order-gun-first' : 'bomb-small-early-big-late'),
   /* fix90-B3（2026-12-13）：只有 K/A 对才算"封顶对子、拆它要防守"。
    * 判大小必须用 fact.ord（比较序）而不是裸 rank：打6 的"对级牌6"ord=16、
    * 自然"对2"ord=2——旧版按 rank 判把这两头全判反（级牌对引用"拆牌不是罪"、
@@ -181,11 +178,46 @@ export const TIP_REF = {
   },
   softSplit: (f) => (f && f.wildAssist && f.wildDrawn ? 'bomb-wild-heart' : 'break-never-three'),
   keepLiandui: 'break-never-three',
+  /* ── fix119（2026-12-26，用户"技巧页的所有技巧感觉并没有都被实现或者出现在提示中"）
+   * 逐条补账：原先 37 条里 20 条 rule 在实战提示里 0 出现。这里把新补的
+   * 事实映射接上；真正触发条件见 brain.js 的「技巧覆盖补账」段。 ── */
+  pairProbe: 'order-pair-probe',              // 情况不明，对子先行
+  jokerSingleLead: 'order-joker-rack',        // 有鬼打一张
+  noJokerTrio2Lead: 'order-joker-rack',       // 无鬼打一夯
+  gunFirst: 'order-gun-first',                // 枪打第一顺
+  topBlock: 'top-upper-block-lower',          // 顶上家
+  playRecapture: 'play-and-recapture',        // 谁打谁收
+  wildBomb: 'bomb-wild-heart',                // 红配做大炸
+  minPairBeat: 'order-min-beat-pair',         // 跟小对用最小够压
+  akSplitDefense: 'break-ak-defense',         // 防守阶段拆对A/对K
+  weakBombSplit: 'break-bomb-weak',           // 弱牌防守拆炸弹兜底
+  tonghuaSmallBomb: 'break-tonghua-for-small-bomb', // 别拆同花顺配小炸弹
+  endFour: 'bomb-5-not-4',                    // 炸五不炸四
+  endFive: 'endgame-456',                     // 五要管
+  endFivePair: 'endgame-5double-6triple',     // 逢五出双
+  endSix: 'endgame-456',                      // 六必治
+  endSixTriple: 'endgame-5double-6triple',    // 逢六出三
+  endSevenEight: 'endgame-456',               // 炸七不炸八
+  endNineTen: 'endgame-9-10',                 // 九张出一，十张出双
+  endgamePrefer: (f) => (f && f.n === 5 || f && f.n === 6)
+    ? 'endgame-5double-6triple' : 'endgame-456',
+  endgameRule: (f) => {
+    const n = f && f.n;
+    if (n <= 3) return 'endgame-123';
+    if (n === 4) return 'bomb-5-not-4';
+    if (n === 5 || n === 6) return 'endgame-5double-6triple';
+    if (n === 9 || n === 10) return 'endgame-9-10';
+    return 'endgame-456';
+  },
 };
 
-/** 给句子挂技巧引用；cited 去重 + 每条提示最多 3 个引用 */
+/** 给句子挂技巧引用；cited 去重 + 每条提示最多 MAX_CITE 个引用
+ *  fix119：从 3 提到 8——技巧页 37 条里原先有 20 条在实战里一次都不出现，
+ *  不是没实现，而是前两条手数账就把名额占满了；state/goal 两句本身常占 3 个，
+ *  再留 5 个给具体局面的账（5 句上限仍由长度护栏管着）。 */
+const MAX_CITE = 8;
 function cite(s, id, cited) {
-  if (!id || !s || cited.size >= 3 || cited.has(id)) return s;
+  if (!id || !s || cited.size >= MAX_CITE || cited.has(id)) return s;
   cited.add(id);
   return tipTag(s, id);
 }
@@ -454,6 +486,10 @@ function sent(f, tr) {
       return '双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去，改出小单张递牌';
     case 'yieldPartner':
       return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
+    case 'partnerWindowBlock':
+      return `对家只剩 ${f.n} 张，这一手拿全场最大的级牌/王去压，下家对手和对家都接不住——等于替对手封死对家的窗口；出最小够压的普通单张，把顶级单留着后面收牌权`;
+    case 'partnerWindowKeep':
+      return `对家只剩 ${f.n} 张，对手领的小单是给对家递窗口——出最小够压的单张、留着级牌/王，对家还有机会接手走牌`;
     case 'bombOverPartner':
       return f && f.urgent
         ? `对家只剩 ${f.partnerLeft} 张、马上走完——拿炸压他的牌等于抢走他这手牌权，绝不能这么打`
@@ -481,6 +517,51 @@ function sent(f, tr) {
       return '先走这手小的：留更大的一手在最后——被压了还能抢回牌权收官，先把大的烧了只剩小的就接不回来';
     case 'endgameRule':
       return `残局口诀管到这一手：${f.why}`;
+    /* fix119：技巧页覆盖补账的人话理由 */
+    case 'pairProbe':
+      return `信息还不明，先领小对${f.rank != null ? rn(f.rank) : ''}探路——对子容错最高，一轮就能看出三家的对子厚度，王和炸都省着`;
+    case 'jokerSingleLead':
+      return '手里有王，先领单张——被压了下一手还能用王把牌权收回来，有打有收';
+    case 'noJokerTrio2Lead':
+      return '手里没王，少领单张——三带二一次走 5 张，不给对手用大牌卡你的机会';
+    case 'gunFirst':
+      return '对手第一次出顺子就该用炸弹拦——他敢先冲顺子，后面多半还有顺子等着回收牌权；不拦他顺一圈，牌权还在他手里';
+    case 'topBlock':
+      return `上家${f.seat != null ? `（${seatCn(f.seat)}）` : ''}领的牌尽量顶住，不让他舒服地顺牌——顶上家就是给对家争空间`;
+    case 'guard':
+      return `牌权的意义是下一手谁先动——这手出去，下家${f.who ? `（${f.who}）` : ''}接不住，牌权留在自己手里，卡住下家比只压上家值钱`;
+    case 'playRecapture':
+      return '谁打谁收——这手打出去手里留着能收牌权的牌，被压了下一手收回来，有打必有收';
+    case 'wildBomb':
+      return `这张逢人配补成了${f.t === 'tonghua' ? '同花顺' : '炸弹'}——比普通炸还大，正是红配做大炸的用法`;
+    case 'minPairBeat':
+      return `桌上${f.rank != null ? `对${rn(f.rank)}` : '是小对子'}，用刚好够压的最小对子${f.pick != null ? `对${rn(f.pick)}` : ''}跟——对A/对K是对子里的硬通货，别烧在小对上，留着压关键大对`;
+    case 'akSplitDefense':
+      return `防守阶段拆对${f.rank != null ? rn(f.rank) : 'A/K'}——整牌打不出去时单张比整对好用，还能提前断对手的单张路线、抢回牌权`;
+    case 'weakBombSplit':
+      return '牌弱防守时把炸弹拆成对子/单张兜底——只在被迫接牌、不拆就走不掉时拆；顺风冲刺型牌路别拆炸';
+    case 'tonghuaSmallBomb':
+      return '拆同花顺去配小炸弹是双输——同花顺压得过一切普通炸弹，拆完手数没少、牌权也未必抢得到，宁可留着同花顺整组走';
+    case 'endFour':
+      return '对手剩 4 张（四不炸）——先观望别急着炸，他大概率留着炸或一手整组；用普通牌逼他表态';
+    case 'endFive':
+      return '对手剩 5 张（五要管）——很可能一手跑完（三带二/顺子），必须管住，该压该炸别犹豫';
+    case 'endFivePair':
+      return '对手剩 5 张——出对子最克他（逢五出双）：三带二最怕被拆对子逼着先表态';
+    case 'endSix':
+      return '对手剩 6 张（六必治）——用三张/三带二逼他拆牌，别让他整组顺走';
+    case 'endSixTriple':
+      return '对手剩 6 张——别出对子（他一手对子就能冲），出三张打乱他的组合（逢六出三）';
+    case 'endSevenEight':
+      return `对手剩 ${f.n} 张（炸七不炸八）——剩 7 张宜拦，剩 8 张多是两套整牌，先观察再动手`;
+    case 'endNineTen':
+      return `对手剩 ${f.n} 张（九张出一，十张出双）——${f.n === 9 ? '出单张试探他的结构' : '出对子最能打乱他的节奏'}`;
+    case 'endgamePrefer':
+      return f.n === 5
+        ? '逢五出双：对手剩 5 张，出对子最克他的三带二'
+        : f.n === 6
+          ? '逢六出三：对手剩 6 张别出对子，出三张打乱他的组合'
+          : `对手剩 ${f.n} 张，按残局表选最克他的牌型`;
     case 'bombBlock':
       return '这炸留着挡人，比现在换一次牌权有用';
     case 'thirdSeat':
@@ -677,8 +758,11 @@ function whyLines(tr, cited = new Set()) {
   if (kb) pick(kb);
   if (lst) pick(lst);
   const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb || lst) ? 3 : 2;
+  const taken = new Set();
   for (const f of facts) {
+    if (taken.has(f)) continue;
     pick(f);
+    taken.add(f);
     if (out.length >= cap) break;
   }
   return out;
@@ -1141,6 +1225,68 @@ export function explainDecision(tr) {
     ledgerKeep = null;
   }
   while (out.length > 3 && out.join('').length > 620) out.pop();
+  /* fix119：两条只存在于"被否决候选"里的技巧账——被否的候选不会进入
+   * tr.facts，所以 whyLines 永远看不见它们。把决策证据（上一手是炸拿到的
+   * 牌权却没送小单 / 拆同花顺配小炸弹被否）补成一行增量，仅在 620 字护栏
+   * 内且本条提示尚未引用该技巧时追加，核心叙事顺序与内容完全不动。 */
+  /* fix119：补缺不抢位——核心叙事（数牌/角色/出牌理由/备选/账本）定型后，
+   * 才从本手 facts 里挑尚未在本条提示出现的技巧账追加 1~2 句；只有 620 字
+   * 护栏与引用名额都还够才加，绝不挤掉历史探针点名的核心句。 */
+  const refOf = (f) => {
+    const ref = TIP_REF[f.k];
+    return typeof ref === 'function' ? ref(f, tr) : ref;
+  };
+  const RARE_KEYS = new Set(['probe', 'pairProbe', 'jokerSingleLead', 'noJokerTrio2Lead',
+    'gunFirst', 'wildBomb', 'minPairBeat', 'akSplitDefense', 'weakBombSplit',
+    'tonghuaSmallBomb', 'playRecapture', 'endFour', 'endFive', 'endFivePair',
+    'endSix', 'endSixTriple', 'endSevenEight', 'endNineTen', 'endgamePrefer',
+    'bombThenFeed', 'doubleTributeLead', 'doubleTributeNoJoker']);
+  let added = 0;
+  const rareCands = (tr.facts || [])
+    .map((f, i) => ({ f, i, id: refOf(f) }))
+    .filter(x => x.id && !cited.has(x.id))
+    .sort((a, b) => (RARE_KEYS.has(a.f.k) ? 0 : 1) - (RARE_KEYS.has(b.f.k) ? 0 : 1) || a.i - b.i);
+  for (const { f, id } of rareCands) {
+    if (added >= 4 || cited.size >= MAX_CITE || cited.has(id)) continue;
+    const text = sent(f, tr);
+    if (!text || out.some(l => l.includes(text))) continue;
+    if (out.join('').length + text.length + tipTag('', id).length > 620) continue;
+    out.push(cite(text, id, cited));
+    added++;
+  }
+  const extraRare = [];
+  if (tr.bombFeedTemptation && !cited.has('bomb-then-feed')) {
+    extraRare.push(['炸完牌权在手，这轮不领小单/小对还给下家——白炸一次；走整组或顶大牌卡住下家。', 'bomb-then-feed']);
+  }
+  if (tr.tonghuaBombRejected && !cited.has('break-tonghua-for-small-bomb')) {
+    extraRare.push(['拆同花顺去配小炸弹是双输——同花顺压得过一切普通炸弹，拆完手数没降、牌权也未必抢得到，留着整组走。', 'break-tonghua-for-small-bomb']);
+  }
+  if (tr.chosen && tr.endgameHeuristicConflict && !cited.has('endgame-5double-6triple')) {
+    const h = tr.endgameHeuristicConflict;
+    extraRare.push([`对手剩 ${h.n} 张，口诀是"${h.n === 5 ? '逢五出双' : '逢六出三'}"；但按这手要拆${h.brk}，手数账不划算，所以改走当前这手。`, 'endgame-5double-6triple']);
+  }
+  for (const [text, id] of extraRare) {
+    if (cited.size >= MAX_CITE || cited.has(id)) continue;
+    const line = cite(text, id, cited);
+    if (out.join('').length + line.length <= 620) out.push(line);
+  }
+  /* 核心句已经占满 620 字时，补一句会挤掉它；对未露脸的稀有局面账改为
+   * 在主出牌句尾补挂一个 📖 引用（只多 ~12 字，不加新句），保证技巧页
+   * 规则在实战提示里都能露脸，同时核心推理一句不动。 */
+  if (cited.size < MAX_CITE) {
+    const mainIdx = out.findIndex(l => l.startsWith('所以这一手我出') || l.startsWith('这一手我出'));
+    if (mainIdx >= 0) {
+      let tagged = 0;
+      for (const { f, id } of rareCands) {
+        if (tagged >= 2 || cited.size >= MAX_CITE || cited.has(id)) continue;
+        const tag = tipTag('', id);
+        if (out.join('').length + tag.length > 620) break;
+        out[mainIdx] += tag;
+        cited.add(id);
+        tagged++;
+      }
+    }
+  }
   return { lines: out, headline: head || '', why: lines.slice(0, 3).join(' ') };
 }
 

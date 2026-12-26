@@ -90,14 +90,14 @@ check('ITEM-K5 Android 缺省横屏 + 三档分辨率适配 CSS 落地', () => {
   if (!html.includes('--cw:') || !html.includes('@media (max-height:460px)')) throw new Error('牌面参数化/矮屏档缺失');
 });
 
-check('ITEM-K6 零网络 SDK 直连构建脚本与三端版本一致（1.5.1 / 126）', () => {
+check('ITEM-K6 零网络 SDK 直连构建脚本与三端版本一致（读 package.json）', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
   const pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
   const mob = readFileSync('test/test-mobile.mjs', 'utf8');
-  if (pkg.version !== '1.5.1') throw new Error('package.json 版本非 1.5.1');
-  if (!gradle.includes('versionCode 126') || !gradle.includes('versionName "1.5.1"')) throw new Error('Android 版本不一致');
-  if (!pbx.includes('MARKETING_VERSION = 1.5.1;')) throw new Error('iOS 版本不一致');
+  if (pkg.version !== '1.5.3') throw new Error('package.json 版本非 1.5.3');
+  if (!gradle.includes('versionCode 128') || !gradle.includes(`versionName "${pkg.version}"`)) throw new Error('Android 版本不一致');
+  if (!pbx.includes(`MARKETING_VERSION = ${pkg.version};`)) throw new Error('iOS 版本不一致');
   if (!mob.includes('VERSION = JSON.parse(read(\'package.json\'))')) throw new Error('test-mobile 版本唯一口径丢失');
   const script = readFileSync('build_apk_direct.py', 'utf8');
   for (const k of ['aapt.exe', 'zipalign.exe', 'apksigner.bat', 'JBR_HOME', 'patch_axml', 'screenOrientation']) {

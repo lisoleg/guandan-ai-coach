@@ -27,6 +27,7 @@ const REQUIRED_FILES = [
   'js/sfx.js',
   'js/ads.js',
   'js/native-shell.js',
+  'js/legacy-compat.js',
 ];
 const COPY_DIRS = ['coach', 'js'];
 

@@ -6,8 +6,10 @@
 <title>掼蛋 · AI 陪练</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
-body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eee;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0b1220;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eee;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0b1220;padding-left:0;padding-left:env(safe-area-inset-left);padding-right:0;padding-right:env(safe-area-inset-right)}
 /* fix115：Android 缺省横屏后的分辨率适配——牌面/按钮/手牌区全部走变量，按视口三档缩放 */
+/* fix117：老 WebView（Mate7 / Chromium ≤51）不支持 CSS 变量、inset、flex gap、env()，
+ * 每条声明先写死字面量再跟 var()/env()，老内核自动用前一条；gap 由 js/legacy-compat.js 补 margin。 */
 :root{--cw:64px;--ch:88px;--cov:-24px;--crk:25px;--cstl:34px;--cst:16px;--cmid:27px;--handmin:112px;--hwpad:72px 6px 4px;--barfw:19px;--barpw:11px 26px;--barmw:130px;--bargap:22px}
 /* ── 顶栏（本局打 X 徽章 + 牌账 + 双方等级） ── */
 header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid rgba(255,213,79,.2);z-index:2;gap:8px}
@@ -30,7 +32,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .avatar{width:46px;height:46px;border-radius:50%;position:relative;background:linear-gradient(145deg,#3c74a8,#1e3c62);border:2px solid #d4af37;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;color:#ffe082;box-shadow:0 2px 6px rgba(0,0,0,.5),inset 0 1px 3px rgba(255,255,255,.25)}
 .zone.active .avatar{border-color:#ffd54f;animation:glow 1.3s infinite}
 @keyframes glow{0%,100%{box-shadow:0 0 0 3px rgba(255,213,79,.35),0 0 16px 4px rgba(255,213,79,.5)}50%{box-shadow:0 0 0 4px rgba(255,213,79,.55),0 0 26px 8px rgba(255,213,79,.8)}}
-.zone.active .avatar::after{content:'';position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(#ffd54f var(--cd,100%),transparent 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));animation:cd 15s linear forwards}
+.zone.active .avatar::after{content:'';position:absolute;top:-6px;right:-6px;bottom:-6px;left:-6px;border-radius:50%;background:conic-gradient(#ffd54f var(--cd,100%),transparent 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));animation:cd 15s linear forwards}
 @keyframes cd{from{--cd:100%}to{--cd:0%}}
 @property --cd{syntax:'<percentage>';initial-value:100%;inherits:false}
 .pinfo{text-align:center}
@@ -64,13 +66,13 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .sug:hover{border-color:#ffd54f;color:#ffe082}
 .sug.wild{border-color:#b8860b;background:linear-gradient(180deg,#3a2c0e,#241a06);color:#ffd54f}
 /* ── 手牌（大牌直线排列，边锋式） ── */
-#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:var(--hwpad);padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
-#hand{display:flex;justify-content:center;align-items:flex-end;min-height:var(--handmin)}
-.card{width:var(--cw);height:var(--ch);border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:var(--cov);cursor:pointer;transition:transform .13s}
+#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:72px 6px 4px;padding:var(--hwpad);padding-bottom:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
+#hand{display:flex;justify-content:center;align-items:flex-end;min-height:112px;min-height:var(--handmin)}
+.card{width:64px;width:var(--cw);height:88px;height:var(--ch);border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:-24px;margin-left:var(--cov);cursor:pointer;transition:transform .13s}
 #hand .card:first-child{margin-left:0}
-.card .rk{position:absolute;top:3px;left:6px;font-size:var(--crk);line-height:1;font-family:Georgia,'Times New Roman',serif}
-.card .st{position:absolute;top:10px;left:var(--cstl);font-size:var(--cst);line-height:1}
-.card .mid{position:absolute;bottom:12px;right:9px;font-size:var(--cmid);opacity:.85}
+.card .rk{position:absolute;top:3px;left:6px;font-size:25px;font-size:var(--crk);line-height:1;font-family:Georgia,'Times New Roman',serif}
+.card .st{position:absolute;top:10px;left:34px;left:var(--cstl);font-size:16px;font-size:var(--cst);line-height:1}
+.card .mid{position:absolute;bottom:12px;right:9px;font-size:27px;font-size:var(--cmid);opacity:.85}
 .card.red{color:#d5312c}
 .card.jk .jk-t{writing-mode:vertical-lr;position:absolute;top:4px;left:5px;font-size:10px;font-weight:900;letter-spacing:2px;line-height:1}
 .card.jk.big .jk-t{color:#c0392b}
@@ -97,21 +99,10 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .card.sm .jk-t{font-size:7px}
 .card.sm .jk-b{font-size:14px}
 .card.sm.wild::after{font-size:6px}
-/* fix115：三档分辨率适配——中屏/矮屏一档、手机横屏一档；牌面/按钮同步缩 */
-@media (max-width:1100px),(max-height:560px){
- :root{--cw:54px;--ch:74px;--cov:-20px;--crk:21px;--cstl:28px;--cst:14px;--cmid:23px;--handmin:96px;--hwpad:58px 6px 4px;--barfw:16px;--barpw:9px 20px;--barmw:110px;--bargap:14px}
-}
-@media (max-height:460px){
- :root{--cw:46px;--ch:63px;--cov:-17px;--crk:18px;--cstl:24px;--cst:12px;--cmid:20px;--handmin:82px;--hwpad:48px 6px 4px;--barfw:14px;--barpw:7px 16px;--barmw:96px;--bargap:10px}
- .card.sm{width:38px;height:53px;margin-left:-21px}
- .card .cor .r{font-size:13px}
- .card .cor .s{font-size:9px}
- .card .pip{font-size:20px}
- #tip{font-size:12.5px}
-}
+/* fix115/117：分辨率适配档统一放在样式表末尾，确保字面量兜底覆盖全部基础规则 */
 /* ── 操作按钮（悬浮手牌上方中央，边锋式大按钮） ── */
-#bar{position:absolute;top:5px;left:0;right:0;display:flex;gap:var(--bargap);justify-content:center;z-index:6;background:transparent;pointer-events:none}
-#bar button{pointer-events:auto;min-width:var(--barmw);padding:var(--barpw);border:0;border-radius:14px;font-size:var(--barfw);font-weight:800;cursor:pointer;letter-spacing:2px;transition:filter .15s}
+#bar{position:absolute;top:5px;left:0;right:0;display:flex;gap:22px;gap:var(--bargap);justify-content:center;z-index:6;background:transparent;pointer-events:none}
+#bar button{pointer-events:auto;min-width:130px;min-width:var(--barmw);padding:11px 26px;padding:var(--barpw);border:0;border-radius:14px;font-size:19px;font-size:var(--barfw);font-weight:800;cursor:pointer;letter-spacing:2px;transition:filter .15s}
 #bar button:not(:disabled):hover{filter:brightness(1.08)}
 #btnPlay{background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c,0 6px 14px rgba(0,0,0,.45)}
 #btnPlay:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
@@ -132,7 +123,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 #btnSort.lock{background:linear-gradient(180deg,#f2b52c,#c98f0a);box-shadow:0 3px 0 #8a6508}
 #tribBar{display:none;background:linear-gradient(180deg,rgba(190,30,30,.94),rgba(150,20,20,.94));color:#fff;font-size:14px;font-weight:700;text-align:center;padding:8px 12px;border-top:2px solid #ffcdd2;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 /* ── 开局设置 ── */
-#setup{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 28%,#1c3a5f,#0b1220);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;z-index:9}
+#setup{position:fixed;top:0;right:0;bottom:0;left:0;background:radial-gradient(ellipse at 50% 28%,#1c3a5f,#0b1220);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;z-index:9}
 #setup h1{color:#ffd54f;text-align:center;font-size:28px;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 #setup h1+p{text-align:center;color:#9fc4e8;font-size:12px}
 #setup label{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.07);padding:13px 16px;border-radius:12px;border:1px solid rgba(212,175,55,.22)}
@@ -147,7 +138,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 #adCover .ad-tag{align-self:flex-start;font-size:9px;line-height:14px;color:#8fa6bd;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:0 5px}
 #adCover .ad-mock{width:100%;max-width:430px;height:56px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px dashed rgba(212,175,55,.55);border-radius:10px;color:#ffe082;font-size:12px;font-weight:700;background:linear-gradient(180deg,rgba(26,48,78,.95),rgba(14,28,48,.95))}
 #adCover .ad-mock small{color:#8fa6bd;font-weight:600;font-size:10px}
-/* ── 复盘页 ── */#review{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:10;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
+/* ── 复盘页 ── */#review{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.78);display:none;z-index:10;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
 #review .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:22px;max-width:520px;margin:0 auto;width:100%}
 #review h3{color:#ffd54f;margin-bottom:8px}
 #review .dim{font-size:12px;color:#9fc4e8;margin-top:8px}
@@ -158,7 +149,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 #review h3{position:relative}
 .rv-x{position:absolute;right:0;top:-4px;min-width:0;width:34px;padding:6px!important;border-radius:10px;font-size:14px;margin:0!important;box-shadow:none!important;background:#33465c!important;border:1px solid #26374a!important;color:#dfe9f5!important}
 /* ── 历史对局（fix98）：每局自动存档，点「回放」逐步重看 + 对比新旧引擎建议 ── */
-#history{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:11;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
+#history{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.78);display:none;z-index:11;flex-direction:column;justify-content:flex-start;padding:26px;overflow:auto}
 #history .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:18px;max-width:760px;margin:0 auto;width:100%}
 #history h3{color:#ffd54f;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:17px}
 #history .dim{font-size:12px;color:#9fc4e8;margin:6px 0 10px;line-height:1.6}
@@ -265,7 +256,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .rv-mistake.ok .m-body{color:#c8e8d4}
 
 /* ── 回放覆盖层（上帝视角：四家手牌全部亮出） ── */
-#replay{position:fixed;inset:0;background:linear-gradient(180deg,#0a1526,#050a12);z-index:20;display:none;flex-direction:column}
+#replay{position:fixed;top:0;right:0;bottom:0;left:0;background:linear-gradient(180deg,#0a1526,#050a12);z-index:20;display:none;flex-direction:column}
 #replay.on{display:flex}
 #rpHead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid rgba(212,175,55,.25);gap:10px}
 #rpHead .t{color:#ffd54f;font-weight:800;font-size:14px}
@@ -364,7 +355,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .card.xs.jk .csvg{width:20px;height:22px}
 .card.xs .jk-b{font-size:8px;right:2px;bottom:1px}
 /* ── 炸弹/同花顺/天王 全屏特效 ── */
-#fx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;opacity:0;overflow:hidden}
+#fx{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;opacity:0;overflow:hidden}
 #fx .fx-t{font-size:110px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
 #fx.on{animation:fxPop 1s ease-out}
 #fx.bomb .fx-t{animation:fxBoom .9s ease-out}
@@ -372,7 +363,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 @keyframes fxPop{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
 @keyframes fxBoom{0%{transform:scale(.3)}45%{transform:scale(1.25)}100%{transform:scale(1.6)}}
 @keyframes fxCrown{0%{transform:scale(.4) rotate(-18deg)}50%{transform:scale(1.2) rotate(8deg)}100%{transform:scale(1.5) rotate(0deg)}}
-#fx .fx-sweep{position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.32) 45%,rgba(255,213,79,.5) 50%,rgba(255,255,255,.32) 55%,transparent 70%);transform:translateX(-100%)}
+#fx .fx-sweep{position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.32) 45%,rgba(255,213,79,.5) 50%,rgba(255,255,255,.32) 55%,transparent 70%);transform:translateX(-100%)}
 #fx.tonghua.on{animation:fxPop 1.15s ease-out}
 #fx.tonghua.on .fx-sweep{animation:fxSweep 1s ease-out}
 @keyframes fxSweep{to{transform:translateX(100%)}}
@@ -381,7 +372,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 /* ── 我头游后：对家手牌亮出 ── */
 #peek2{position:absolute;top:80px;left:50%;transform:translateX(-50%);z-index:4;padding:4px 10px;background:rgba(6,16,30,.78);border:1px solid rgba(212,175,55,.45);border-radius:10px;visibility:hidden;max-width:94vw;overflow-x:auto;display:flex;align-items:center}
 /* ── 技巧页 ── */
-#tipsBox{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:12;flex-direction:column;padding:20px;overflow:auto}
+#tipsBox{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.82);display:none;z-index:12;flex-direction:column;padding:20px;overflow:auto}
 #tipsBox.on{display:flex}
 #tipsBox .panel{background:linear-gradient(180deg,#12253f,#0d1a2e);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:20px;max-width:560px;margin:0 auto;width:100%}
 #tipsBox h3{color:#ffd54f;margin-bottom:6px}
@@ -394,6 +385,10 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .tip-tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:6px;font-size:10px;font-weight:700;vertical-align:1px;color:#0b1a2a;background:#9fb6c9}
 .tip-tag.doc{background:#b8c8d8}
 .tip-item p{font-size:12px;color:#c9d8e8;line-height:1.55}
+/* fix119：提示里的 📖 引用可点击跳转 + 目标条目高亮 */
+.tipref{cursor:pointer;color:#9fd8ff;border-bottom:1px dashed #6fb3e0;padding:0 1px;border-radius:3px}
+.tipref:hover,.tipref:focus{color:#ffd54f;border-bottom-color:#ffd54f;outline:none}
+.tip-item.hl{border-color:#ffd54f;box-shadow:0 0 0 2px rgba(255,213,79,.4);background:rgba(40,65,95,.92);transition:background .2s,box-shadow .2s}
 #tipsBox button{margin-top:14px;padding:12px;border:1px solid #8fa0ae;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;cursor:pointer;width:100%;box-shadow:0 3px 0 #7d8e9c}
 /* ── 复盘：各家剩牌 ── */
 .rv-left{display:flex;flex-direction:column;gap:4px}
@@ -403,12 +398,80 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 .fixline{color:#7de2a0}
 /* ── 设置页：三家 AI 水平 ── */
 .skillrow{display:flex;gap:8px}
-.skillrow label{flex:1;min-width:0;flex-direction:column;gap:6px;font-size:12px;padding:10px 8px;align-items:stretch;text-align:center}
+.skillrow label{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px;font-size:12px;padding:10px 8px;align-items:stretch;text-align:center}
 #setup .skillrow select{width:100%;min-width:0;font-size:13px;padding:5px 4px}
 .skillrow{max-width:100%}
 /* ── 清空选择 ── */
 #btnClear{padding:6px 12px;border-radius:14px;border:1px solid #26374a;background:linear-gradient(180deg,#3a4d63,#2a3a4c);color:#dfe9f5;font-size:12px;font-weight:700;cursor:pointer}
 #btnClear:active{transform:translateY(1px)}
+/* fix115：三档分辨率适配——中屏/矮屏一档、手机横屏一档；牌面/按钮同步缩 */
+/* fix117：Mate7 横屏 640×360 增加超矮档（max-height:400px）；每档同时写字面量兜底 */
+@media (max-width:1100px),(max-height:560px){
+ :root{--cw:54px;--ch:74px;--cov:-20px;--crk:21px;--cstl:28px;--cst:14px;--cmid:23px;--handmin:96px;--hwpad:58px 6px 4px;--barfw:16px;--barpw:9px 20px;--barmw:110px;--bargap:14px}
+ #handwrap{padding:58px 6px 4px}
+ #hand{min-height:96px}
+ .card{width:54px;height:74px;margin-left:-20px}
+ .card .rk{font-size:21px}
+ .card .st{left:28px;font-size:14px}
+ .card .mid{font-size:23px}
+ #bar{gap:14px}
+ #bar button{min-width:110px;padding:9px 20px;font-size:16px}
+}
+@media (max-height:460px){
+ :root{--cw:46px;--ch:63px;--cov:-17px;--crk:18px;--cstl:24px;--cst:12px;--cmid:20px;--handmin:82px;--hwpad:48px 6px 4px;--barfw:14px;--barpw:7px 16px;--barmw:96px;--bargap:10px}
+ #handwrap{padding:48px 6px 4px}
+ #hand{min-height:82px}
+ .card{width:46px;height:63px;margin-left:-17px}
+ .card .rk{font-size:18px}
+ .card .st{left:24px;font-size:12px}
+ .card .mid{font-size:20px}
+ .card.sm{width:38px;height:53px;margin-left:-21px}
+ .card .cor .r{font-size:13px}
+ .card .cor .s{font-size:9px}
+ .card .pip{font-size:20px}
+ #tip{font-size:12.5px}
+ #bar{gap:10px}
+ #bar button{min-width:96px;padding:7px 16px;font-size:14px}
+}
+@media (max-height:400px){
+ :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
+ #handwrap{padding:36px 4px 2px;padding-bottom:2px}
+ #hand{min-height:58px}
+ .card{width:38px;height:52px;margin-left:-15px}
+ .card .rk{font-size:15px}
+ .card .st{left:19px;font-size:10px}
+ .card .mid{font-size:16px;bottom:6px;right:5px}
+ .card.sm{width:30px;height:42px;margin-left:-17px}
+ .card.sm .rk{font-size:12px}
+ .card.sm .st{left:16px;font-size:8px}
+ .card.sm .mid{font-size:12px}
+ .card.xs{width:36px;height:50px;margin-left:-21px}
+ .card.xs .rk{font-size:14px}
+ .card.xs .mid{font-size:12px}
+ #bar{top:3px;gap:8px}
+ #bar button{min-width:78px;padding:5px 12px;font-size:12px;border-radius:10px}
+ #btnPass{min-width:66px}
+ .avatar{width:32px;height:32px;font-size:14px}
+ .player{padding:2px 8px 2px 3px;gap:5px}
+ .zone.p3 .player,.zone.p1 .player{padding:2px 3px 2px 8px}
+ .nm{font-size:10px}
+ .ct{font-size:12px}
+ .played{min-height:40px;min-width:90px}
+ .pass-bubble{font-size:11px;padding:3px 10px}
+ #lastCombo{font-size:12px;min-height:24px;padding:2px 10px}
+ #lastBy{font-size:10px;margin-top:2px}
+ #tip{font-size:11px;min-height:22px;max-height:56px;padding:3px 8px}
+ #tip .think .step{font-size:10.5px}
+ #suitbar{padding:1px 8px 1px}
+ .suitbtn{width:24px;height:24px;font-size:13px}
+ #btnSort{padding:3px 10px;font-size:11px}
+ #table::after{font-size:70px}
+ #setup{gap:8px;padding:12px 20px;justify-content:flex-start;overflow-y:auto}
+ #setup h1{font-size:20px}
+ #setup label{padding:6px 10px}
+ #setup button{padding:8px;font-size:14px}
+ #review,#history,#tipsBox{padding:10px}
+}
 </style>
 </head>
 <body>
@@ -537,7 +600,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;justify-content
 <div id="tipsBox">
   <div class="panel">
     <h3>📖 掼蛋技巧大全</h3>
-    <p class="dim">以下技巧来自多方一致的实战总结（腾讯掼蛋研究院、头条/易有料多篇实战文交叉核对）。它们不只是文档——<b>本 AI 出牌、提示和复盘点评用的就是这套规则</b>：领出先小后大、小炸及时用大炸留收官、残局口诀表、送牌表都已在引擎里生效。提示的解释里带 <b>（📖《技巧名》）</b>标记的句子，出处就是下面对应的条目。</p>
+    <p class="dim">以下技巧来自多方一致的实战总结（腾讯掼蛋研究院、头条/易有料多篇实战文交叉核对）。它们不只是文档——<b>本 AI 出牌、提示和复盘点评用的就是这套规则</b>：领出先小后大、小炸及时用大炸留收官、残局口诀表、送牌表都已在引擎里生效。提示的解释里带 <b class="tipref" onclick="event.stopPropagation()">（📖《技巧名》）</b>标记的句子，<b>直接点它就能跳到这里并高亮对应条目</b>。标「经验」的两条属风格偏好、标「说明」的一条是牌力分公式说明，均不冒充强制规则。</p>
     <div id="tipsBody"></div>
     <button onclick="closeTips()">关 闭</button>
   </div>
@@ -594,18 +657,23 @@ import { playSfx, setSfx, sfxOn, initSfx } from './js/sfx.js';
 import { readPartner } from './guandan-partner.js';
 import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
 import { trackerLines } from './coach/tracker.js';
-import { tipsByCat } from './coach/tips.js';
-import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice, hydrateArchive } from './guandan-archive.js';
+import { tipsByCat, TIPS, tipShortTitle } from './coach/tips.js';
+import { saveGame, touchGame, listGames, loadGame, deleteGame, recomputeAdvice, hydrateArchive, isArchiveHydrated } from './guandan-archive.js';
 import { initAds, showCoverAd, hideCoverAd, maybeShowAppOpen, maybeShowInterstitial } from './js/ads.js';
 import { initNativeShell } from './js/native-shell.js';
+import { applyLegacyCompat } from './js/legacy-compat.js';
+/* fix117：老 Android WebView（Mate7）flex gap / inset / env 兼容垫片，必须在首帧布局前执行 */
+window.__legacyCss = applyLegacyCompat();
 window.__modulesReady = true;
-/* fix107：从 IndexedDB 主库回填被清掉的 localStorage，回填后刷新历史列表 */
+/* fix107/119：从 IndexedDB 主库回填，回填完成后强制重画历史列表（含"正在读取"占位） */
+window.__archiveReady = false;
 hydrateArchive().then(r => {
   window.__archiveRestored = r;
+  window.__archiveReady = true;
   const btn = $('btnLastReplay');
   if (btn && (r.total || listGames().length)) btn.style.display = 'inline-block';
-  if (r.restored > 0 && typeof window.openHistory === 'function' && $('history')?.style.display === 'flex') window.openHistory();
-}).catch(() => {});
+  if (typeof window.openHistory === 'function' && $('history')?.style.display === 'flex') window.openHistory();
+}).catch(() => { window.__archiveReady = true; });
 /* fix110：封面计费广告 + 原生外壳（Android 返回键）；网页端自动降级为无广告 */
 initAds().then(ok => { window.__adsReady = ok; showCoverAd(); if (ok) maybeShowAppOpen(); }).catch(() => {});
 initNativeShell();
@@ -930,17 +998,58 @@ function playFx(t) {
 }
 
 /* ── 技巧页 ── */
-window.openTips = () => {
+/* fix119（2026-12-26，用户"📖 技巧页引用 应该可以点击跳到技巧页对应技巧说明"）：
+ * 提示/复盘里的"（📖《短名》）"是纯文本，现在渲染成可点的 .tipref：
+ * 点它 → 打开技巧页 → 滚动到对应条目并高亮。短名 → id 用同一份 tips.js 映射。 */
+let _tipShortMap = null;
+function tipIdOfShort(short) {
+  if (!_tipShortMap) _tipShortMap = new Map(TIPS.map(t => [tipShortTitle(t.id), t.id]));
+  return _tipShortMap.get(short) || null;
+}
+function htmlEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+/** 把普通文案安全转成 HTML，并把（📖《技巧名》）包成可点击引用 */
+function tipifyHtml(s) {
+  const text = String(s ?? '');
+  let out = '', last = 0;
+  const re = /（📖《([^》]+)》）/g;
+  let m;
+  while ((m = re.exec(text))) {
+    out += htmlEsc(text.slice(last, m.index));
+    const id = tipIdOfShort(m[1]);
+    out += id
+      ? `<span class="tipref" role="button" tabindex="0" data-tip="${id}" onclick="openTip('${id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTip('${id}')}" title="点击看技巧页《${htmlEsc(m[1])}》">${htmlEsc(m[0])}</span>`
+      : htmlEsc(m[0]);
+    last = m.index + m[0].length;
+  }
+  return out + htmlEsc(text.slice(last));
+}
+window.openTip = (id) => {
+  if (typeof window.openTips === 'function') window.openTips();
+  const jump = () => {
+    const el = document.getElementById('tip-' + id);
+    if (!el) return;
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { el.scrollIntoView(); }
+    el.classList.add('hl');
+    clearTimeout(el._hlT);
+    el._hlT = setTimeout(() => el.classList.remove('hl'), 1800);
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(jump));
+  else jump();
+};
+window.openTips = (e) => {
   if (!$('tipsBody').dataset.filled) {
     $('tipsBody').innerHTML = tipsByCat().map(g =>
       `<div class="tip-cat">${g.cat}</div>`
-      + g.items.map(t => `<div class="tip-item"><b>${t.title}${t.engine === 'advice'
+      + g.items.map(t => `<div class="tip-item" id="tip-${t.id}" data-tip="${t.id}"><b>${t.title}${t.engine === 'advice'
         ? '<span class="tip-tag">经验</span>' : t.engine === 'doc'
         ? '<span class="tip-tag doc">说明</span>' : ''}</b><p>${t.text}</p></div>`).join('')
     ).join('');
     $('tipsBody').dataset.filled = '1';
   }
   $('tipsBox').classList.add('on');
+  if (!e) $('tipsBox').scrollTop = 0;
 };
 window.closeTips = () => $('tipsBox').classList.remove('on');
 
@@ -1358,7 +1467,7 @@ function setTip(s, coop, story) {
   el.innerHTML = '';
   const main = document.createElement('div');
   main.className = 'tip-main';
-  main.textContent = s;
+  main.innerHTML = tipifyHtml(s);   // fix119：📖 引用渲染为可点击跳转
   el.appendChild(main);
   // 推理过程（v0.13）：一句一行，带序号，读起来像人想事情，不是贴标签
   if (story && story.length) {
@@ -1370,7 +1479,7 @@ function setTip(s, coop, story) {
       const badge = document.createElement('i');
       badge.textContent = String(i + 1);
       const sp = document.createElement('span');
-      sp.textContent = line;
+      sp.innerHTML = tipifyHtml(line);
       d.append(badge, sp);
       box.appendChild(d);
     });
@@ -1665,10 +1774,11 @@ function notesHtml() {
     const G = GRADE[x.grade] || GRADE.ok;
     const cls = x.grade === 'bad' ? '' : x.grade === 'warn' ? 'warn' : 'ok';
     const detail = x.lines.map(l => l.t).join('；');
+    const detailHtml = tipifyHtml(detail);
     const label = x.kind === 'pass' ? '不要' : comboText(x.combo, game.level);
     return `<div class="rv-mistake ${cls}" onclick="openReplay(${x.step})">
       <span class="m-no">第${x.handNo}手</span>
-      <span class="m-body">${G.icon} <b>${label}</b><br>${detail}${x.fix ? `<br><span class="fixline">✔ ${x.fix}</span>` : ''}</span>
+      <span class="m-body">${G.icon} <b>${label}</b><br>${detailHtml}${x.fix ? `<br><span class="fixline">✔ ${htmlEsc(x.fix)}</span>` : ''}</span>
     </div>`;
   }).join('');
   return `<section class="rv-block">
@@ -1727,6 +1837,11 @@ window.openHistory = () => {
   try { if (game && game.phase === '出牌') touchGame(game); } catch { /* 存档失败不影响看历史 */ }
   const box = $('hsBody');
   const list = listGames();
+  if (!list.length && !window.__archiveReady) {
+    box.innerHTML = '<p class="dim">正在读取本地存档…</p>';
+    $('history').style.display = 'flex';
+    return;
+  }
   box.innerHTML = list.length ? list.map(g => {
     const upTxt = !g.done ? '进行中'
       : (g.myRank && g.myRank <= 2 ? `我方升 ${g.up ?? '?'} 级` : `对方升 ${g.up ?? '?'} 级`);
@@ -1903,8 +2018,8 @@ function rpRender() {
     note.className = 'rp-note ' + myNote.grade;
     note.innerHTML = `<b>${GRADE[myNote.grade].cn}</b>`
       + (step.finish != null && step.seat === 0 ? `<span class="ln">· 🏁 这一手出完，你走了</span>` : '')
-      + myNote.lines.map(l => `<span class="ln ${l.g}">· ${l.t}</span>`).join('')
-      + (myNote.fix ? `<span class="ln good">✔ ${myNote.fix.text}</span>` : '');
+      + myNote.lines.map(l => `<span class="ln ${l.g}">· ${tipifyHtml(l.t)}</span>`).join('')
+      + (myNote.fix ? `<span class="ln good">✔ ${tipifyHtml(myNote.fix.text)}</span>` : '');
   }
   /* fix98（用户 2026-12-15）：轮到我出牌的每一步，把"AI 当时的建议原文"完整摊开，
    * 再用最新代码在同一局面重算一遍做对比——同一道题两版答案，才看得出引擎进没进步。 */
@@ -1918,7 +2033,7 @@ function rpRender() {
 function adviceCompareHtml(step, LV) {
   const a = step.advice || { text: step.hint || '', story: [], cards: step.hintCards || null, label: '' };
   let h = `<span class="ln adv">🤖 AI 当时建议：${a.text || '—'}</span>`;
-  for (const line of (a.story || []).slice(0, 8)) h += `<span class="ln advd">· ${line}</span>`;
+  for (const line of (a.story || []).slice(0, 8)) h += `<span class="ln advd">· ${tipifyHtml(line)}</span>`;
   if (!a.story?.length) h += `<span class="ln advd">· （这步是旧存档，只留了一行结论，没有逐句理由）</span>`;
   let now = null;
   try {
@@ -1931,7 +2046,7 @@ function adviceCompareHtml(step, LV) {
   if (now.error) return h + `<span class="ln nowdiff">🧠 最新引擎：这个局面重算失败（${now.error}）</span>`;
   const wasLabel = a.label || (a.cards ? '出牌' : '不要');
   h += `<span class="ln ${now.same ? 'nowgood' : 'nowdiff'}">🧠 最新引擎（同一局面重算）：${now.text}</span>`;
-  for (const line of (now.story || []).slice(0, 6)) h += `<span class="ln advd">· ${line}</span>`;
+  for (const line of (now.story || []).slice(0, 6)) h += `<span class="ln advd">· ${tipifyHtml(line)}</span>`;
   h += now.same
     ? `<span class="ln nowgood">✅ 两版建议一致——这手 AI 的判断没变</span>`
     : `<span class="ln nowdiff">⚠ 建议变了：当时「${wasLabel}」→ 现在「${now.comboText}」——这段判据被改过，留意是变准还是变偏</span>`;
@@ -2157,7 +2272,7 @@ if (qs.get('rpdump')) {
     const pre = document.createElement('pre');
     pre.id = 'probeOut';
     pre.textContent = 'RPDUMP ' + (out.length ? out.join('\n') : 'ALL MATCH');
-    pre.style.cssText = 'position:fixed;inset:0;background:#fff;color:#000;z-index:99;font-size:11px;overflow:auto;white-space:pre-wrap';
+    pre.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;background:#fff;color:#000;z-index:99;font-size:11px;overflow:auto;white-space:pre-wrap';
     document.body.appendChild(pre);
     document.title = out.length ? 'RPDUMP FAIL' : 'RPDUMP PASS';
   }, 50);

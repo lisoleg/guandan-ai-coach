@@ -4,7 +4,9 @@
  *  ① TIP_REF 里每个 id 必须真实存在于 tips.js（挂错引用比不挂更糟）
  *  ② 合成 trace：关键理由句尾挂上正确的 📖《技巧名》
  *  ③ 残局口诀按对手剩几张动态选条目（剩1/2/3 → 死规矩；5/6 → 逢五出双）
- *  ④ 去重：同一技巧在一次提示里只挂一次；整条提示最多 3 个引用
+ *  ④ 去重：同一技巧在一次提示里只挂一次；整条提示最多 8 个引用
+ *     （fix119：旧上限 3 被前两条手数账占满，37 条技巧里 20 条在实战中
+ *     从不露脸；扩到 8 后仍受 620 字护栏与去重约束）
  *  ⑤ 防御：tipTag 收到不认识的 id 原样返回，不挂错
  *  ⑥ 实战抽样：每手提示的引用格式完好（有《必有》）、无占位符
  */
@@ -104,7 +106,7 @@ ok('动态口诀：领小牌喂剩 5 张对手挂《逢五出双，逢六出三�
   assert(txt.includes('逢五出双，逢六出三'), 'leadSmallRisk(n=5) 没挂《逢五出双》');
 });
 
-ok('去重：同一技巧只挂一次；整条提示最多 3 个引用', () => {
+ok('去重：同一技巧只挂一次；整条提示最多 8 个引用', () => {
   const tr = {
     lv: 2, mode: 'play', free: false, myLeft: 11, handsBefore: 4, handsAfter: 3,
     roleMine: 'lead', power: 60,
@@ -115,7 +117,7 @@ ok('去重：同一技巧只挂一次；整条提示最多 3 个引用', () => {
   };
   const txt = explainDecision(tr).lines.join('');
   const tags = txt.match(/（📖《[^》]*》）/g) || [];
-  assert(tags.length <= 3, `引用超上限：${tags.length} 个 → ${tags.join('')}`);
+  assert(tags.length <= 8, `引用超上限：${tags.length} 个 → ${tags.join('')}`);
   const unique = new Set(tags);
   assert(unique.size === tags.length, `引用重复：${tags.join('')}`);
 });

@@ -149,5 +149,22 @@ python build_apk_direct.py
 2. 保留基线 APK 的 `resources.arsc`、`classes*.dex`、AAR 合并清单、JNI 与资源，替换 `assets/public`；
 3. 剔除旧 v1 签名块，`zipalign -p -f 4` 对齐后用 `apksigner` v1+v2 重签并自校验（badging/版本/方向/签名）。
 
-产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.1_Android.apk`（1.5.1 / versionCode 126，`sensorLandscape`）。
+产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.4_Android.apk`（1.5.4 / versionCode 129，`sensorLandscape`）。
 **边界**：仅适用于前端/Manifest 增量发版；若改动 `MainActivity.java` 或原生依赖，仍需走 Gradle `assembleDebug` 刷新基线 APK。
+
+## 九、老机型 WebView 适配（fix117，华为 Mate7）
+
+Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80，不支持 `inset`（87+）、`flex gap`（84+）、`env()`（69+），且老内核 CSSOM 会直接丢弃 `gap` 声明：
+
+- `index.html` 全屏覆盖层一律用 `top/right/bottom/left` 四方向定位，禁止裸 `inset`；
+- 所有 `var(--*)` / `env()` 声明先写字面量兜底再写现代值；样式表末尾设 `@media (max-height:400px)` 超矮档（牌 38×52、手牌区 58px、头像 32px、按钮 12px/78px）；
+- `js/legacy-compat.js` 用显式 `LEGACY_GAP_MAP` 生成 `> * + *{margin-*:…!important}` 垫片补偿 flex gap，并按可视高锁 `body`；现代内核自动跳过，零注入；
+- `node test/probe-v118.mjs` 逐条交叉校验 CSS 与垫片间距表，防止后续改版漂移。
+
+
+## 十、fix119：刷新历史不丢 + 可点技巧引用 + 拟人接管（1.5.4 / 129）
+
+- **存档**：IndexedDB 为主库、localStorage 仅作尽力镜像（6/3/1 局逐级降级），配额满也不影响落盘；启动 `hydrateArchive()` 合并磁盘与镜像回填，刷新后历史对局仍在。
+- **技巧引用**：提示/复盘里的 `（📖《技巧名》）` 可点击跳转到技巧页 `#tip-<id>` 并高亮，文本统一 HTML 转义。
+- **接管节奏**：`humanPace` 按牌型区间加抖动（过牌 0.52~0.92s、单张 0.65~1.15s、整组 0.9~1.5s、炸 1.3~2.1s、天王 1.8~2.6s），不再固定 1 秒。
+- **技巧覆盖**：34 条 rule 技巧全部在实战提示/双贡局首攻中出现并真实生效；`node test/probe-v119.mjs` 守门，全量闸门 145 关通过。

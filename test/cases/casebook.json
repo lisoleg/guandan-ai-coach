@@ -139,7 +139,8 @@
       "layer": "A",
       "title": "王出完后级牌单张是全场最大单张，拆结构拿它拿牌权是正着",
       "rule": "大小王出完（记牌器王0/4）时，级牌单张只被炸弹压、是全场最大单张；此时拆对级牌/拆级牌三带二把它拿出来跟小单＝稳拿一次牌权，小单牌跟着走。keepBigPair（拆大对）与 fix57-I（跟小单拆结构）两条劝退规则都必须对'级牌单张全大'豁免，不能说'拆结构去压不划算'或'对级牌留着更值'（自相矛盾）。"
-    },    {
+    },
+    {
       "id": "P-PASS-REVIEW-SAME-RULER",
       "layer": "B",
       "title": "逐手点评必须覆盖'不要'步，用同一把尺判合不合理",
@@ -308,10 +309,64 @@
       "rule": "AndroidManifest 缺省 sensorLandscape；前端视口 viewport-fit=cover + 刘海/底部安全区 + 牌面参数化三档媒体查询；build_apk_direct.py 仅用本机 JBR + SDK build-tools 定点改写二进制 Manifest 并替换 assets/public，zipalign + apksigner v1/v2 自校验，零网络零 Gradle。"
     },
     {
+      "id": "P-ENDGAME-HEURISTIC-SCOPE",
+      "layer": "A",
+      "title": "两手残局贪心只管 ≤8 张，不许越界接管中盘且不假称抽样",
+      "rule": "endgameAdvice 的 sc 只看'这手/剩牌能不能被对手压'，不含手数与最佳组牌账；超过 8 张必须返回 null 退回教练全量打分（G1–G9 + 手数/最佳组牌），不许把现成钢板拆成三张；该搜索确定性，文案必须讲'逐手算过'，不许写'100% 的抽样里这是首选/模拟了很多遍'。"
+    },
+    {
+      "id": "P-PARTNER-WINDOW-NOT-TOP-SINGLE",
+      "layer": "A",
+      "title": "对手领小单且对家只剩 ≤5 张时，不许拿顶级单顶死对家窗口",
+      "rule": "对手领 ≤J 小单、对家仍活且剩 ≤5 张、对手未到 1~3 张收尾线时，王出完后的级牌单/王单会同时挡住下家对手与对家；有最小够压、不拆结构的普通单张时，必须出小单并把顶级单留给后面收牌权（partnerWindowBlock 硬否决 + partnerWindowKeep 抬分），禁止同屏一面说'第一优先级喂对家'一面顶死对家。"
+    },
+    {
+      "id": "P-RECOMPUTE-FREE-LAST",
+      "layer": "A",
+      "title": "回放重算 free 时 last 必须置 null，与实时同口径",
+      "rule": "guandan-archive.recomputeAdvice 的 snap.last 是原始桌面牌：snap.lastPlayer===0 时它指向我自己上一手，传给残局穷举与脑引擎会造成实时与回放建议不一致；必须统一 free0 ? null : snap.last。"
+    },
+    {
+      "id": "P-LOOKAHEAD-DETERMINISTIC",
+      "layer": "A",
+      "title": "前瞻手数精算必须确定性，不能用短墙钟预算",
+      "rule": "minHands 的 nodeCap 由调用方指定并进缓存键；lookahead 用 nodeCap=3000 + 10000ms 慢机兜底，禁止传 4ms 墙钟导致负载抖动时精搜中途超时返回 ceil(n/4) 启发值、同一局面两次建议不同。"
+    },
+    {
       "id": "P-PARTNER-3-FEED-TRIO",
       "layer": "B",
       "title": "对家只剩3张时优先喂三张型送他一手走完",
       "rule": "对家只剩3张很可能正好是一手三张，我领一手小三张（222）他直接一手接走＝上游；喂牌窗口 cost 门槛在这种'打完他就走完'的情况下放宽到1手，buildWindow 对三张/三带二型加分，不能只按对家历史惯用型算。"
+    },
+    {
+      "id": "P-MATE7-LEGACY-WEBVIEW",
+      "layer": "A",
+      "title": "老 Android WebView 的 UI 适配必须有静态字面量兜底与显式 gap 垫片",
+      "rule": "华为 Mate7 等老设备系统 WebView（Chromium ≤83）不支持 inset(87+)、flex gap(84+)、env()(69+)，且 CSSOM 会丢弃 gap 声明。禁止裸用 inset：0 / var(--x) / env() / flex gap：每条声明先写字面量再写现代值；覆盖层补四方向定位；超矮屏（max-height:400px）档放在样式表末尾；js/legacy-compat.js 用显式间距表生成 margin 垫片并与 CSS 逐条交叉校验。"
+    },
+    {
+      "id": "P-ARCHIVE-IDB-FIRST",
+      "layer": "A",
+      "title": "历史对局以 IndexedDB 主库为准，localStorage 只做尽力镜像",
+      "rule": "localStorage 5MB 配额一旦被大存档撑爆，旧的 writeRaw 失败会连带跳过 IDB 镜像，导致刷新后历史对局全丢。写入必须先更新会话内存缓存并无条件镜像 IndexedDB，localStorage 按 6/3/1 局逐级降级、失败不影响主库；启动 hydrateArchive() 读 IDB + 本机镜像按 id 合并回填，UI 在回填完成前显示读取中，绝不把未回填当空存档。"
+    },
+    {
+      "id": "P-TIPREF-CLICKABLE",
+      "layer": "A",
+      "title": "提示里的 📖 技巧引用必须是可点击跳转并高亮的真实导航",
+      "rule": "文案中的（📖《短名》）不能只是纯文本装饰：渲染时先 HTML 转义防 XSS，再按 tips.js 的 tipShortTitle→id 映射包成可键盘聚焦的 .tipref，点击调用 openTip(id) 打开技巧页、滚动到 #tip-<id> 并高亮；所有提示/点评/回放/对比渲染点共用同一函数。"
+    },
+    {
+      "id": "P-TAKEOVER-HUMAN-PACE",
+      "layer": "A",
+      "title": "接管模式按牌型难度加随机抖动，禁止固定拍子",
+      "rule": "AI 接管人类位时固定 1s 一手像节拍器；humanPace 按牌型区间（过牌 520~920ms、单张 650~1150ms、对子 750~1250ms、整组 900~1500ms、炸/同花顺 1300~2100ms+长度、天王 1800~2600ms）加抖动，先算建议再停顿；setAuto(true) 清掉固定 takeoverMs，测试传 autoMs:0 仍瞬时。"
+    },
+    {
+      "id": "P-TIP-COVERAGE-NO-DISPLACE",
+      "layer": "A",
+      "title": "技巧覆盖补缺不许挤掉核心叙事",
+      "rule": "技巧页 34 条 rule 必须都能在实战提示中找到对应账，但扩展引用名额/句数不能抢先占用 620 字护栏：whyLines 保持原核心预算，稀有局面账在核心句定型后才追加，超长时退化为在 main 句尾补挂 📖 引用；被否决候选里的技巧证据（炸完不送小单、别拆同花顺配小炸、逢五出双/逢六出三的取舍）单独补一行，并用跨局抽样验证 34/34 全覆盖。"
     }
   ],
   "cases": [
@@ -1117,10 +1172,22 @@
       "status": "fixed",
       "fix": "scorePlay 新增 levelSingleTopControl（王出完后级牌单张 nb=0 时 +50），豁免 keepBigPair 与 fix57-I 的劝退；explain 加对应文案与优先渲染。probe-v106 S1-S4。",
       "evidence": [
-        { "file": "test/probe-v106.mjs", "item": "S1" },
-        { "file": "test/probe-v106.mjs", "item": "S2" },
-        { "file": "test/probe-v106.mjs", "item": "S3" },
-        { "file": "test/probe-v106.mjs", "item": "S4" }
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S4"
+        }
       ]
     },
     {
@@ -1132,7 +1199,12 @@
       "expect": "对家领牌不压时说'桌上是对家的牌、别抢自己人节奏'，不说'压不过左手AI'。",
       "status": "fixed",
       "fix": "pass 分支按 lastPlayer===partnerSeat 改用 yieldPartner fact。probe-v106 S5。",
-      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S5" } ]
+      "evidence": [
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S5"
+        }
+      ]
     },
     {
       "id": "C-0106-03",
@@ -1143,7 +1215,12 @@
       "expect": "对家剩3张时把三张/三带二型作为高概率喂牌窗口（小三优先），且放宽容错让它生效。",
       "status": "fixed",
       "fix": "buildWindow 对 partner.left<=3 的 triple/trio2 加 50 分（级牌型减8）；brain 喂牌窗口 partnerFinish 放宽 gap/maxCost。probe-v106 S7。",
-      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S7" } ]
+      "evidence": [
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S7"
+        }
+      ]
     },
     {
       "id": "C-0106-04",
@@ -1154,7 +1231,12 @@
       "expect": "拆的是级牌三头时按实物讲：级牌散着当三张压不住、当单张/对子又白费本钱，拿它的对子出来是正经用法。",
       "status": "fixed",
       "fix": "trio2PairBorrow fact 带 isLv/worth，explain 按级牌与否分支文案。probe-v106 S6。",
-      "evidence": [ { "file": "test/probe-v106.mjs", "item": "S6" } ]
+      "evidence": [
+        {
+          "file": "test/probe-v106.mjs",
+          "item": "S6"
+        }
+      ]
     },
     {
       "id": "C-0107-01",
@@ -1166,10 +1248,22 @@
       "status": "fixed",
       "fix": "stepNotes 新增 pass 分支与 _judgePass，myPlayNotes 收录 pass（kind=pass/combo=null），notesHtml 显示'不要'标签与口径说明。probe-v107 S1-S4。",
       "evidence": [
-        { "file": "test/probe-v107.mjs", "item": "S1" },
-        { "file": "test/probe-v107.mjs", "item": "S2" },
-        { "file": "test/probe-v107.mjs", "item": "S3" },
-        { "file": "test/probe-v107.mjs", "item": "S4" }
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S2"
+        },
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S4"
+        }
       ]
     },
     {
@@ -1182,9 +1276,18 @@
       "status": "fixed",
       "fix": "guandan-archive.js 新增 idb/idbMirror/hydrateArchive，writeAll 同步写镜像后异步落主库；index.html 启动调 hydrateArchive。probe-v107 S5-S7。",
       "evidence": [
-        { "file": "test/probe-v107.mjs", "item": "S5" },
-        { "file": "test/probe-v107.mjs", "item": "S6" },
-        { "file": "test/probe-v107.mjs", "item": "S7" }
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S6"
+        },
+        {
+          "file": "test/probe-v107.mjs",
+          "item": "S7"
+        }
       ]
     },
     {
@@ -1197,8 +1300,14 @@
       "status": "fixed",
       "fix": "brain.js 新增 realBombTear/bombTearNecessary/bombTearNoNeed 硬否决，并给 worthIt 加必要性前提；兼容既有 keepBomb 账目标记。probe-v108 S3-S4，diag-fix108 随机 600 局零无必要拆真炸。",
       "evidence": [
-        { "file": "test/probe-v108.mjs", "item": "S3" },
-        { "file": "test/probe-v108.mjs", "item": "S4" }
+        {
+          "file": "test/probe-v108.mjs",
+          "item": "S3"
+        },
+        {
+          "file": "test/probe-v108.mjs",
+          "item": "S4"
+        }
       ]
     },
     {
@@ -1211,9 +1320,18 @@
       "status": "fixed",
       "fix": "新增 coach/lookahead.js（3 步 beam 前瞻），brain.js 接入 add/bump 同源记账，explain.js 与 test-certificate.mjs 同步类目；arrange.js 修正 wildSuggestions 补钢板为 3+2+配 6 张合法钢板。probe-v108 S1/S5/S6。",
       "evidence": [
-        { "file": "test/probe-v108.mjs", "item": "S1" },
-        { "file": "test/probe-v108.mjs", "item": "S5" },
-        { "file": "test/probe-v108.mjs", "item": "S6" }
+        {
+          "file": "test/probe-v108.mjs",
+          "item": "S1"
+        },
+        {
+          "file": "test/probe-v108.mjs",
+          "item": "S5"
+        },
+        {
+          "file": "test/probe-v108.mjs",
+          "item": "S6"
+        }
       ]
     },
     {
@@ -1226,10 +1344,22 @@
       "status": "fixed",
       "fix": "tactics.bombLedger 的 draftRanks 增加 wildsAll>0 前提；explain.js nextLine 的账本分支补 draftText；probe-v70 S1a 口径同步兼容 fix91 点名文案（仍锁 2 个与两门实物）。probe-v70 S1-S2。",
       "evidence": [
-        { "file": "test/probe-v70.mjs", "item": "S1a" },
-        { "file": "test/probe-v70.mjs", "item": "S1b" },
-        { "file": "test/probe-v70.mjs", "item": "S1c" },
-        { "file": "test/probe-v70.mjs", "item": "S2" }
+        {
+          "file": "test/probe-v70.mjs",
+          "item": "S1a"
+        },
+        {
+          "file": "test/probe-v70.mjs",
+          "item": "S1b"
+        },
+        {
+          "file": "test/probe-v70.mjs",
+          "item": "S1c"
+        },
+        {
+          "file": "test/probe-v70.mjs",
+          "item": "S2"
+        }
       ]
     },
     {
@@ -1242,9 +1372,18 @@
       "status": "fixed",
       "fix": "tactics.isPartnerHardPlay 全面改走 orderOfRank（王按原数值）；guandan-ai.controlOf 同口径；test-tactics 旧断言同步改对。probe-v109 S1/S2。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S1a" },
-        { "file": "test/probe-v109.mjs", "item": "S1b" },
-        { "file": "test/probe-v109.mjs", "item": "S2" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S1a"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S1b"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S2"
+        }
       ]
     },
     {
@@ -1257,9 +1396,18 @@
       "status": "fixed",
       "fix": "guandan-game._pass 补 high/total；guandan-ai.cannotBeatRecorded 用 totalOf（实体牌张数优先），兼容旧探针 len 口径。probe-v109 S3。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S3a" },
-        { "file": "test/probe-v109.mjs", "item": "S3b" },
-        { "file": "test/probe-v109.mjs", "item": "S3c" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S3a"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S3b"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S3c"
+        }
       ]
     },
     {
@@ -1272,8 +1420,14 @@
       "status": "fixed",
       "fix": "_findCombo 增加 declared 参数，aiStep 把 play 透传；同牌同型且字段一致才采用，且必须通过 canBeat。probe-v109 S4。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S4a" },
-        { "file": "test/probe-v109.mjs", "item": "S4b" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S4a"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S4b"
+        }
       ]
     },
     {
@@ -1286,9 +1440,18 @@
       "status": "fixed",
       "fix": "guandan-ai.scorePlay 新增 lastWonBomb 分支（-50 + bombThenFeed 理由）；探针锁源码与同局面打分。顺牌封顶 controlOf 同轮补齐。probe-v109 S5/S7。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S5a" },
-        { "file": "test/probe-v109.mjs", "item": "S5b" },
-        { "file": "test/probe-v109.mjs", "item": "S7a" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S5a"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S5b"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S7a"
+        }
       ]
     },
     {
@@ -1301,8 +1464,14 @@
       "status": "fixed",
       "fix": "guandan-ai.js 新增 analyzeStruct（取自 analyzeGuard/arrangeHand）+ STRUCT_COST，scorePlay 与 oppMin<=3 最小代价压牌都改用统一口径；probe-v109 S8。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S8a" },
-        { "file": "test/probe-v109.mjs", "item": "S8b" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S8a"
+        },
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S8b"
+        }
       ]
     },
     {
@@ -1315,7 +1484,10 @@
       "status": "fixed",
       "fix": "analyzeStruct 跳过纯王对子组；probe-v35 A/B/C 全恢复。",
       "evidence": [
-        { "file": "test/probe-v109.mjs", "item": "S8c" }
+        {
+          "file": "test/probe-v109.mjs",
+          "item": "S8c"
+        }
       ]
     },
     {
@@ -1328,11 +1500,26 @@
       "status": "fixed",
       "fix": "handPower 改为同张数均值中心化（基准 60、每手 5.5、硬组 16、封顶 4、强牌 0.55、零控场 −10），countCaps 排除被长牌型占位的牌；10 局 97 次出牌逐轮平均 |Δ| 14.4→8.2、最大 86→36。",
       "evidence": [
-        { "file": "test/probe-v111.mjs", "item": "S1a" },
-        { "file": "test/probe-v111.mjs", "item": "S1b" },
-        { "file": "test/probe-v111.mjs", "item": "S1c" },
-        { "file": "test/probe-v111.mjs", "item": "S2a" },
-        { "file": "test/probe-v111.mjs", "item": "S2b" }
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S1a"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S1b"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S1c"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S2a"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S2b"
+        }
       ]
     },
     {
@@ -1345,8 +1532,14 @@
       "status": "fixed",
       "fix": "bombNow 加分加 after<=2 且存在普通牌走到剩一手的排除条件；bombWinNext 的硬收官 +250 在炸弹保持完整时可走到剩一手时不给。",
       "evidence": [
-        { "file": "test/probe-v111.mjs", "item": "S3a" },
-        { "file": "test/probe-v111.mjs", "item": "S3b" }
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S3a"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S3b"
+        }
       ]
     },
     {
@@ -1359,7 +1552,10 @@
       "status": "fixed",
       "fix": "同上，普通牌可走到剩一手且保留整手炸弹时，不给炸先走 +250；probe-v23 ⑤ 旧断言同步更新为正确打法。",
       "evidence": [
-        { "file": "test/probe-v111.mjs", "item": "S3c" }
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S3c"
+        }
       ]
     },
     {
@@ -1372,8 +1568,14 @@
       "status": "fixed",
       "fix": "splitHard 的准炸判据要求存在未被 guard.hard 占用的逢人配；孤张三同点且癞子锁在同花顺时给清散张 +72 + deadQuasiLoose 账。",
       "evidence": [
-        { "file": "test/probe-v111.mjs", "item": "S4a" },
-        { "file": "test/probe-v111.mjs", "item": "S4b" }
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S4a"
+        },
+        {
+          "file": "test/probe-v111.mjs",
+          "item": "S4b"
+        }
       ]
     },
     {
@@ -1386,9 +1588,18 @@
       "status": "fixed",
       "fix": "bombLedger 的 quadRanks 改按含配补同花顺占位后的 cnt 判定；账本按 arrangeHand 是否真选配补同花顺决定 usedCnt，countBombs 同步扣配补占位。",
       "evidence": [
-        { "file": "test/probe-v112.mjs", "item": "S1a" },
-        { "file": "test/probe-v112.mjs", "item": "S1b" },
-        { "file": "test/probe-v112.mjs", "item": "S1c" }
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S1a"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S1b"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S1c"
+        }
       ]
     },
     {
@@ -1401,9 +1612,18 @@
       "status": "fixed",
       "fix": "!usable.length 分支先判对家硬牌早退；whyNotBeatPartner 增加大王/小王专属话术。",
       "evidence": [
-        { "file": "test/probe-v112.mjs", "item": "S2a" },
-        { "file": "test/probe-v112.mjs", "item": "S2b" },
-        { "file": "test/probe-v112.mjs", "item": "S2c" }
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S2a"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S2b"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S2c"
+        }
       ]
     },
     {
@@ -1416,8 +1636,14 @@
       "status": "fixed",
       "fix": "新增 forceJokerWorth 判据（级牌单张+小桌面+有炸/王兜底），豁免 bigRisky 罚分与早退并给 +26 逼王账。",
       "evidence": [
-        { "file": "test/probe-v112.mjs", "item": "S3a" },
-        { "file": "test/probe-v112.mjs", "item": "S3b" }
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S3a"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S3b"
+        }
       ]
     },
     {
@@ -1430,9 +1656,18 @@
       "status": "fixed",
       "fix": "arrangeHand 三路优选（配补同花顺 / 不配同花顺 / 钢板先于配炸），groupScore 按手数+硬组+钢板+散张择优；bombLedger 同步口径。",
       "evidence": [
-        { "file": "test/probe-v112.mjs", "item": "S4a" },
-        { "file": "test/probe-v112.mjs", "item": "S4b" },
-        { "file": "test/probe-v112.mjs", "item": "S4c" }
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S4a"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S4b"
+        },
+        {
+          "file": "test/probe-v112.mjs",
+          "item": "S4c"
+        }
       ]
     },
     {
@@ -1445,8 +1680,14 @@
       "status": "fixed",
       "fix": "bigTrio2Clear 增加 breaksLiveBomb 门槛（3 张级牌+未用配/4 张同级牌不算清死料）；levelTrio2Waste 与 bombBreakTrio2 共同剪枝。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I1a" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I1b" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I1a"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I1b"
+        }
       ]
     },
     {
@@ -1459,8 +1700,14 @@
       "status": "fixed",
       "fix": "压对手分支新增 jokerTooEarly：跟小单（≤J）、有现成 K/A 档单张且对手未到危险线时，王单张剪枝。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I2" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I2b" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I2"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I2b"
+        }
       ]
     },
     {
@@ -1473,7 +1720,10 @@
       "status": "fixed",
       "fix": "炸弹纪律 must 纳入 allHardHand；hardLeadEarly 与 G1 bigBombEarly 在整手/剩余全硬时豁免。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I3" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I3"
+        }
       ]
     },
     {
@@ -1486,8 +1736,14 @@
       "status": "fixed",
       "fix": "arrangeHand 三路优选放宽 okFewer：配改补级牌炸且手数真降（10→9）时胜出，不强制要求钢板。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I4a" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I4b" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I4a"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I4b"
+        }
       ]
     },
     {
@@ -1500,7 +1756,10 @@
       "status": "fixed",
       "fix": "keepTonghua / assetTear / handsBlowup 保持硬否决，探针固化该局面。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I5" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I5"
+        }
       ]
     },
     {
@@ -1513,7 +1772,10 @@
       "status": "fixed",
       "fix": "guandan-ai.js bestFollow 在对家普通小单（≤J）且自己不抢冲时，挑刚好够压、breakCost=0 的最小散单跟走。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I6" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I6"
+        }
       ]
     },
     {
@@ -1526,7 +1788,10 @@
       "status": "fixed",
       "fix": "freeVariant 对整组候选不再换实体牌；G9 不变量剪枝同型同手数却只抽走底部整组一部分的候选。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I7" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I7"
+        }
       ]
     },
     {
@@ -1539,8 +1804,14 @@
       "status": "fixed",
       "fix": "brain.js 新增 wildRepurpose：用光含配硬组却没按原牌型整出 = 拆硬组，优先于 splitHard 判定。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I8a" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I8b" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I8a"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I8b"
+        }
       ]
     },
     {
@@ -1553,9 +1824,18 @@
       "status": "fixed",
       "fix": "openReplay 在 !game 时读 gdLastArchive/listGames 调 openArchive；开始页加『回放上一局』；CHEAT_SUIT 与花色按钮改 0♠1♥2♦3♣；.played 与 .card.sel 半透明。",
       "evidence": [
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I9a" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I9b" },
-        { "file": "test/probe-v113.mjs", "item": "ITEM-I9c" }
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I9a"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I9b"
+        },
+        {
+          "file": "test/probe-v113.mjs",
+          "item": "ITEM-I9c"
+        }
       ]
     },
     {
@@ -1568,11 +1848,26 @@
       "status": "fixed",
       "fix": "brain.js 新增 paybackFake 局部否决：仅当拆顺子/连对/钢板凑三带二且手数上涨、payback 大对原本嵌在别的整组里时，把 payback 视为无效，noHandsUp 正常剪枝；其余场景保留 fix76 宽松账本。altBombPass 优先出账拆同花顺/手数暴涨的代价，避免故事线漏账。",
       "evidence": [
-        { "file": "test/probe-v114.mjs", "item": "ITEM-J1" },
-        { "file": "test/probe-v114.mjs", "item": "ITEM-J2" },
-        { "file": "test/probe-v114.mjs", "item": "ITEM-J3" },
-        { "file": "test/probe-v114.mjs", "item": "ITEM-J4" },
-        { "file": "test/probe-v114.mjs", "item": "ITEM-J5" }
+        {
+          "file": "test/probe-v114.mjs",
+          "item": "ITEM-J1"
+        },
+        {
+          "file": "test/probe-v114.mjs",
+          "item": "ITEM-J2"
+        },
+        {
+          "file": "test/probe-v114.mjs",
+          "item": "ITEM-J3"
+        },
+        {
+          "file": "test/probe-v114.mjs",
+          "item": "ITEM-J4"
+        },
+        {
+          "file": "test/probe-v114.mjs",
+          "item": "ITEM-J5"
+        }
       ]
     },
     {
@@ -1585,10 +1880,22 @@
       "status": "fixed",
       "fix": "brain.js 在 fix73 不变量块（scored 循环外）新增 assetNotOpener 硬否决与必赢级牌抬分；同步把 G9 移出 scored 循环消除重复入账。📖《大斧部督官》：终极资产不乱狙、不当开场炮。",
       "evidence": [
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K1" },
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K2" },
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K3" },
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K4" }
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K1"
+        },
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K2"
+        },
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K3"
+        },
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K4"
+        }
       ]
     },
     {
@@ -1601,8 +1908,190 @@
       "status": "fixed",
       "fix": "AndroidManifest 改 sensorLandscape；index.html 视口 viewport-fit=cover + 安全区 + 牌面变量三档媒体查询；build_apk_direct.py 以本机 JBR + SDK build-tools 定点改写二进制 AXML 与 assets/public，zipalign + apksigner v1/v2 自校验（1.5.1/126、screenOrientation=6）。",
       "evidence": [
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K5" },
-        { "file": "test/probe-v116.mjs", "item": "ITEM-K6" }
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K5"
+        },
+        {
+          "file": "test/probe-v116.mjs",
+          "item": "ITEM-K6"
+        }
+      ]
+    },
+    {
+      "id": "C-0117-01",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-ENDGAME-HEURISTIC-SCOPE",
+      "say": "这里一定不能出三张啊，出钢板不就好了",
+      "expect": "17 张（6 手）含 999 + 10♣10♠10♥ 钢板、两家走完、对手剩 3 张时，不能由两手残局贪心拆钢板出三个9；应出 6→5 的现成整组且钢板不散架，文案不许出现'100% 的抽样/模拟了很多遍'。",
+      "status": "fixed",
+      "fix": "guandan-teach.endgameAdvice 增加 hand0.length>8 返回 null 的守卫，退回教练全量打分与不变量；去掉确定性 samples 循环与假抽样百分比，文案改'把剩牌每种出法都算了一遍'；同步修 minHands nodeCap 确定性（lookahead 用 3000 节点 + 10000ms 兜底）消除同一局面两次建议抖动。",
+      "evidence": [
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L1"
+        },
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L8"
+        },
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L2"
+        },
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L3"
+        }
+      ]
+    },
+    {
+      "id": "C-0117-02",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-PARTNER-WINDOW-NOT-TOP-SINGLE",
+      "say": "这里的问题是为什么不出J，左手ai当时出的7，是为了确保拿到牌权吗",
+      "expect": "对手领单7、对家只剩 3 张、王已出完时不拿全场最大级牌2顶死对家窗口；出最小够压的 J 留级牌收牌权，并明确交代对手出7不是抢牌权而是给对家递窗口。对家已走完时级牌2仍可正常拿牌权。",
+      "status": "fixed",
+      "fix": "brain.js fix73 不变量块新增 partnerWindowBlock 硬否决 + partnerWindowKeep 抬分，explain.js 补两条事实文案挂《别挡对家》《队友剩牌的送牌表》，decision certificate KNOWN 同步登记。",
+      "evidence": [
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L4"
+        },
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L5"
+        }
+      ]
+    },
+    {
+      "id": "C-0117-03",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-RECOMPUTE-FREE-LAST",
+      "say": "再仔细检查代码看看有无bug和可优化的地方",
+      "expect": "回放重算在我拿牌权（free）时不得把 snap.last（我自己上一手）当成要压的桌面牌，必须与实时 teach() 的 free ? null : last 同口径。",
+      "status": "fixed",
+      "fix": "guandan-archive.recomputeAdvice 统一 free0 / last0，同时传给 makeEndgameHook 与 brainAdvise。",
+      "evidence": [
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L6"
+        },
+        {
+          "file": "test/probe-v117.mjs",
+          "item": "ITEM-L7"
+        }
+      ]
+    },
+    {
+      "id": "C-0117-04",
+      "date": "2026-12-26",
+      "layer": "A",
+      "principle": "P-MATE7-LEGACY-WEBVIEW",
+      "say": "apk在华为mate7上适配ui还是不对",
+      "expect": "华为 Mate7 横屏（约 640×360 CSS px，系统 WebView Chromium 51~80）打开设置页与牌桌时，全屏覆盖层不塌陷、按钮与头像间距不贴死、牌面和手牌区按超矮档缩小不溢出、安全区 padding 声明被老内核丢弃也不影响布局。",
+      "status": "fixed",
+      "fix": "index.html 全部 inset 改四方向定位、所有 var()/env() 前补字面量、新增样式表末尾 max-height:400px 超矮档（牌 38×52、手牌区 58px、头像 32px）；新增 js/legacy-compat.js 显式间距表生成 margin 垫片并同步 body 可视高，接入 index.html 与 mobile/www 构建清单；probe-v118 逐条交叉校验 CSS 与垫片。",
+      "evidence": [
+        {
+          "file": "test/probe-v118.mjs",
+          "item": "ITEM-M1"
+        },
+        {
+          "file": "test/probe-v118.mjs",
+          "item": "ITEM-M4"
+        },
+        {
+          "file": "test/probe-v118.mjs",
+          "item": "ITEM-M5"
+        },
+        {
+          "file": "test/probe-v118.mjs",
+          "item": "ITEM-M7"
+        }
+      ]
+    },
+    {
+      "id": "C-0119-01",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-ARCHIVE-IDB-FIRST",
+      "say": "刷新页面后看不到历史对局了",
+      "expect": "localStorage 配额撑爆、镜像丢失或被清空后，刷新页面重新加载仍能从 IndexedDB 回填全部历史对局，列表可见且可按 id 读取；启动回填前 UI 显示读取中而不是空存档。",
+      "status": "fixed",
+      "fix": "guandan-archive.js 重构为 memCache + IndexedDB 主库 + localStorage 尽力镜像；persistLocal 按 6/3/1 局降级，writeAll 无条件 idbMirror；hydrateArchive 读磁盘与镜像按 id 合并回填；index.html 启动调用 hydrateArchive 并在回填后刷新历史列表。",
+      "evidence": [
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A1"
+        },
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A2"
+        },
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A3"
+        }
+      ]
+    },
+    {
+      "id": "C-0119-02",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-TIPREF-CLICKABLE",
+      "say": "📖 技巧页引用 应该可以点击跳到技巧页对应技巧说明",
+      "expect": "提示与复盘里的（📖《技巧名》）渲染为可点击、可键盘聚焦的引用，点击后打开技巧页、滚动定位到对应条目并高亮；文本经 HTML 转义，无 XSS 风险。",
+      "status": "fixed",
+      "fix": "index.html 新增 htmlEsc/tipIdOfShort/tipifyHtml/window.openTip，.tipref 与 .tip-item.hl 样式，.tip-item 加 id/data-tip，并覆盖主提示、逐手点评、回放与建议对比全部渲染点。",
+      "evidence": [
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A4"
+        },
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A5"
+        }
+      ]
+    },
+    {
+      "id": "C-0119-03",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-TAKEOVER-HUMAN-PACE",
+      "say": "接管模式下各家出牌模仿人类，慢一点",
+      "expect": "接管模式下停顿按牌型难度变化并带随机抖动，不再固定 1 秒一拍；手动退出接管或测试 autoMs:0 时恢复即时。",
+      "status": "fixed",
+      "fix": "guandan-game.js 新增 humanPace 与 _paceDelay(combo)，_autoLoop 先算 tip 再按 takeoverMs→autoMs→_paceDelay 停顿；_aiDrive/_autoTribute 同步走拟人节奏；setAuto(true) 清掉 takeoverMs。",
+      "evidence": [
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A6"
+        },
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A7"
+        }
+      ]
+    },
+    {
+      "id": "C-0119-04",
+      "date": "2026-12-27",
+      "layer": "A",
+      "principle": "P-TIP-COVERAGE-NO-DISPLACE",
+      "say": "技巧页的所有技巧感觉并没有都被实现或者出现在提示中",
+      "expect": "技巧页 34 条 rule 技巧全部在实战提示中出现且对应引擎行为真实生效；同时历史探针点名的核心解释句（为什么不拆一张9/不出单张6/3留给333/炸弹账本等）一条不丢。",
+      "status": "fixed",
+      "fix": "brain.js 补记双贡首攻/枪打第一顺/跟小对最小够压/弱牌拆炸/残局口诀/有打有收等事实账，并修复接风清空 last 使 lastWonBomb 失效的死代码；explain.js 补 TIP_REF/sent 映射、MAX_CITE 扩到 8、稀有事实补缺不抢位、被否决候选技巧证据单独补行；test-tip-refs 上限同步 8；probe-v119 做 24 局 + 双贡局全量覆盖守门。",
+      "evidence": [
+        {
+          "file": "test/probe-v119.mjs",
+          "item": "ITEM-A8"
+        }
       ]
     }
   ]

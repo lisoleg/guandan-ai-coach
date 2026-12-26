@@ -23,7 +23,10 @@ function safeGroups(hand, lv) {
   try { return arrangeHand(hand, lv).groups || []; } catch { return []; }
 }
 function safeHands(hand, lv, budget) {
-  return hand.length <= 14 ? minHands(hand, lv, { budget }) : Math.max(1, estimateHands(hand, lv));
+  /* fix117：原来把 4ms 墙钟直接传给 minHands，机器负载一抖就中途超时返回
+   * ceil(n/4) 启发值（实测 11 张算成 3 手而非精确 5 手），planGap 随之抖动，
+   * 同一局面两次建议可能不同。改为确定性 nodeCap=3000 + 10000ms 慢机兜底。 */
+  return hand.length <= 14 ? minHands(hand, lv, { budget: 10000, nodeCap: 3000 }) : Math.max(1, estimateHands(hand, lv));
 }
 
 /** 控制资产：硬牌/王/级牌/A 合计的"能拿回牌权"存量 */
