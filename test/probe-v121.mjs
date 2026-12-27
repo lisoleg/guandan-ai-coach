@@ -1,7 +1,7 @@
 /* probe-v121（2026-12-28，fix121 · Mate7 卓易通矮横屏"牌桌看不到、无滚动条"防复发）
  *
  * 根因：2440×1080 物理 / DPR≈2.08 → CSS 约 1174×478 的矮横屏下，
- * #tip 138 + 两行理牌建议 60 + 手牌区上留白 58 + 手牌 96 把 #table 挤成 0~51px，
+ * #tip 138 + 两行理牌建议 60（fix124 已整体移除）+ 手牌区上留白 58 + 手牌 96 把 #table 挤成 0~51px，
  * 四个座位全被裁掉；且 html,body 固定高 + overflow:hidden、老内核又把 body.height
  * 写死为可视高，内容超出时既不显示牌桌也没有滚动条。
  *
@@ -46,9 +46,8 @@ check('ITEM-V2 520 档压缩固定区并给牌桌保底高度', () => {
   assert(/header\{padding:3px 8px/.test(b), '顶栏未压矮');
   assert(/#handwrap\{padding-top:40px\}/.test(b), '手牌区上留白未收紧');
   assert(/#hand\{min-height:76px\}/.test(b), '手牌区高度未收紧');
-  const arr = b.match(/#arrTips\{([^}]*)\}/);
-  assert(arr && /overflow-x:auto/.test(arr[1]) && /flex-wrap:nowrap/.test(arr[1]),
-    '理牌建议未改单行横滑，矮屏会占两行');
+  /* fix124：理牌建议条已整体移除（不再占矮屏两行空间），520 档不得再残留其样式 */
+  assert(!/#arrTips/.test(b) && !/^\s*\.sug\{/m.test(b), '520 档仍残留已移除的理牌建议条样式');
   assert(/\.played\{[^}]*min-height:34px/.test(b), '出牌区未压缩');
   assert(/\.card\.sm\{width:36px;height:50px/.test(b), '小牌面未按矮屏缩小');
 });

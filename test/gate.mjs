@@ -137,7 +137,8 @@ run('存档回填/📖可点跳转/拟人节奏/技巧全覆盖（fix119）', 'p
 run('Mate7 卓易通大屏牌面可读/顶栏防裁切（fix120）', 'probe-v120.mjs');
 run('Mate7 矮横屏牌桌保底/整页可滚/记牌器限高（fix121）', 'probe-v121.mjs');
 run('卓易通黑框/全屏：关闭 SystemBars 内边距并隐藏系统栏（fix122）', 'probe-v122.mjs');
-run('轮次从第 0 轮起算：统一 trickNo 口径、去掉 +1 偏移（fix123）', 'probe-v123.mjs');
+run('轮次从第 1 轮起算（统一 trickNo 口径、去掉 +1 偏移）（fix123/124）', 'probe-v123.mjs');
+run('轮次回到第 1 轮起算 + 移除理牌建议条（fix124）', 'probe-v124.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

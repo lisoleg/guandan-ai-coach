@@ -59,12 +59,6 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 #tip .think .step i{flex:0 0 auto;width:15px;height:15px;border-radius:50%;background:rgba(63,157,255,.22);border:1px solid rgba(63,157,255,.45);color:#8fd6ff;font-style:normal;font-size:10px;text-align:center;line-height:14px;margin-top:2px}
 #tip .coop{color:#8fd6ff;font-size:12px;display:block}
 #tip .coop::before{content:'配合 · ';color:#4c9be0;font-weight:800}
-/* ── 理牌建议条（点一下就选中那一手） ── */
-#arrTips{display:none;gap:6px;flex-wrap:wrap;padding:4px 10px 0;justify-content:center}
-#arrTips.on{display:flex}
-.sug{background:linear-gradient(180deg,#1b3c5e,#12283f);border:1px solid #3d6f9e;color:#cfe8ff;font-size:11.5px;font-weight:700;border-radius:12px;padding:3px 10px;cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sug:hover{border-color:#ffd54f;color:#ffe082}
-.sug.wild{border-color:#b8860b;background:linear-gradient(180deg,#3a2c0e,#241a06);color:#ffd54f}
 /* ── 手牌（大牌直线排列，边锋式） ── */
 #handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:72px 6px 4px;padding:var(--hwpad);padding-bottom:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
 #hand{display:flex;justify-content:center;align-items:flex-end;min-height:112px;min-height:var(--handmin)}
@@ -479,9 +473,6 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #bar{top:4px}
  #bar button{min-width:100px;padding:6px 18px;font-size:15px}
  #handwrap{padding-top:40px}
- #arrTips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;padding:0 8px 2px;gap:5px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
- #arrTips::-webkit-scrollbar{display:none}
- .sug{flex:0 0 auto;max-width:none;font-size:11px;padding:3px 9px}
  #hand{min-height:76px}
  #suitbar{padding:2px 10px 1px}
  /* 记牌器在 478 高下原本顶天立地盖住整张牌桌，限高内滚并收窄 */
@@ -573,7 +564,6 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:14px;padding:5px 12px}
  #tip{font-size:15px;max-height:180px}
  #tip .think .step{font-size:14px}
- .sug{font-size:13.5px;padding:5px 13px;max-width:40%}
  .avatar{width:56px;height:56px;font-size:22px}
  .nm{font-size:14px}
  .ct{font-size:18px}
@@ -597,7 +587,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
   </label>
   <button onclick="start()">开 始 对 局</button>
   <p style="text-align:center;margin-top:8px"><button onclick="openHistory()" style="background:none;border:1px solid #3d5a80;color:#9fc4e8;font-size:13px;font-weight:600;padding:7px 14px;border-radius:10px;cursor:pointer">📂 历史对局（每局自动存档，可回放）</button> <button id="btnLastReplay" onclick="openReplay(0)" style="display:none;background:none;border:1px solid #b8860b;color:#ffe082;font-size:13px;font-weight:600;padding:7px 14px;border-radius:10px;cursor:pointer">🎬 回放上一局</button></p>
-  <p style="text-align:center">教学：提示不只给结论——下面会按 ①数牌 ②定位 ③为什么这手 ④为什么不用另一手 逐句讲推理过程，说的都是引擎真算过的数。红桃级牌为逢人配（★）。<br>选牌和边锋一致：<b>单击</b>选中/取消这一张，<b>双击</b>选中全部同点数（已理牌时优先选组牌里它所在的整组——比如三个8带对的双击 8 选三个 8；对子/三张/炸弹，同点数只有一张时选它所在的整组），<b>按住拖动</b>可连着选一串；"提示"再点一次可收回；"⚡一键理牌"优先把同花顺理出来，并列出逢人配配法。右上角"📖 技巧"是本 AI 实际在用的全部掼蛋技巧详解。<br><b>首局抽签决定谁先出</b>；之后进贡者先出（抗贡则由上游先出），赢方按 1/2/3 级升级，打 A 需双上才算过 A；头游的对家接风。<b>你出完牌而对家还没出完，就能看到对家的牌</b>；一局打完，<b>桌面上会亮出名次和各家剩牌</b>，点"本局复盘"看逐手点评。</p>
+  <p style="text-align:center">教学：提示不只给结论——下面会按 ①数牌 ②定位 ③为什么这手 ④为什么不用另一手 逐句讲推理过程，说的都是引擎真算过的数。红桃级牌为逢人配（★）。<br>选牌和边锋一致：<b>单击</b>选中/取消这一张，<b>双击</b>选中全部同点数（已理牌时优先选组牌里它所在的整组——比如三个8带对的双击 8 选三个 8；对子/三张/炸弹，同点数只有一张时选它所在的整组），<b>按住拖动</b>可连着选一串；"提示"再点一次可收回；"⚡一键理牌"优先把同花顺理出来。右上角"📖 技巧"是本 AI 实际在用的全部掼蛋技巧详解。<br><b>首局抽签决定谁先出</b>；之后进贡者先出（抗贡则由上游先出），赢方按 1/2/3 级升级，打 A 需双上才算过 A；头游的对家接风。<b>你出完牌而对家还没出完，就能看到对家的牌</b>；一局打完，<b>桌面上会亮出名次和各家剩牌</b>，点"本局复盘"看逐手点评。</p>
   <!-- fix110：封面计费广告位（原生端 AdMob Banner 在屏幕底部展示；网页端 ?adtest=1 显示占位） -->
   <div id="adCover" aria-label="封面广告">
     <span class="ad-tag">广告</span>
@@ -608,7 +598,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 <header>
   <span class="badge">本局打 <b id="hLevel">2</b></span>
   <span class="badge"><small>逢人配</small> <b id="hWild">0</b>★</span>
-  <span class="badge" title="当前第几轮牌（从第 0 轮起算，每次重新领出 +1）">第 <b id="hRound">0</b> 轮</span>
+  <span class="badge" title="当前第几轮牌（从第 1 轮起算，每次重新领出 +1）">第 <b id="hRound">1</b> 轮</span>
   <span id="memline">—</span>
   <span class="badge"><span class="lv-dot" style="color:#43c978;background:#43c978"></span>我方 <b id="hRank0">0</b></span>
   <span class="badge"><span class="lv-dot" style="color:#e57373;background:#e57373"></span>对方 <b id="hRank1">0</b></span>
@@ -682,7 +672,6 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
     <button id="btnHint" onclick="doHint()">提 示</button>
     <button id="btnPlay" onclick="doPlay()">出 牌</button>
   </div>
-  <div id="arrTips"></div>
   <div id="hand"></div>
   <div id="suitbar">
     <div id="suitL">
@@ -761,7 +750,7 @@ setTimeout(() => {
 <script type="module">
 import { GuandanGame } from './guandan-game.js';
 import { comboText, suitOf, rankOf, isJoker, isWildCard, orderOfCard, levelName, legalPlays } from './guandan-core.js';
-import { arrangeHand, wildSuggestions, cardsName, cardName, groupAt } from './coach/arrange.js';
+import { arrangeHand, cardsName, cardName, groupAt } from './coach/arrange.js';
 import { playSfx, setSfx, sfxOn, initSfx } from './js/sfx.js';
 import { readPartner } from './guandan-partner.js';
 import { handPower, endgameRule, returnAdvice } from './coach/tactics.js';
@@ -952,14 +941,15 @@ window.toggleAiTakeover = () => {
 };
 function applyTakeover() { if (aiTakeover && game && game.setAuto) game.setAuto(true); }
 
-/* fix123（用户"轮次计算有问题，应该从第0轮开始，现在多算了一轮"）：轮次徽章只认
- * 引擎的 0 起轮索引 trickNo（新局 -1、首墩领出=0、之后每墩领出递增一），下限夹到 0。
- * 此前 play 事件在缺省时回退到第 1 轮、mem 事件又额外加 1（两套口径）；而每次出牌后
- * _teachHook 必发 mem 紧跟 play，于是显示被顶成引擎值再加一，整局都多算一轮。 */
+/* fix123/124（用户"轮次多算了一轮"→"还是应该从第一轮开始"）：轮次徽章只认引擎
+ * trickNo（领出次数：新局 0、首墩领出=1、之后每墩领出递增一），页面显示 max(1,n)
+ * ——第 1 轮起算，开局未开墩显示第 1 轮。此前 play 事件缺省回退 1、mem 事件又额外
+ * 加 1（两套口径），而每次出牌后 _teachHook 必发 mem 紧跟 play，显示被顶成引擎值
+ * 再加一，整局多算一轮；现在 deal/play/mem 统一走这一个函数。 */
 function syncRound() {
   const el = $('hRound'); if (!el) return;
   const n = (game && typeof game.trickNo === 'number') ? game.trickNo : 0;
-  el.textContent = Math.max(0, n);
+  el.textContent = Math.max(1, n);
 }
 
 function onEvent(e) {
@@ -967,7 +957,7 @@ function onEvent(e) {
   switch (e.type) {
     case 'deal':
       $('hWild').textContent = e.wild ?? game.hands[0].filter(c => isWildCard(c, game.level)).length;
-      syncRound();                        // fix123：新局立即回到第 0 轮（不残留上局轮次）
+      syncRound();                        // fix124：新局立即回到第 1 轮（不残留上局轮次）
       selected.clear(); expandCard = null; hintCards = null; arranged = null; clearPlayed();
       finishedShown.clear();
       hideSeatLefts(); $('overPanel').classList.remove('on');   // 新局：收起结束页
@@ -987,7 +977,7 @@ function onEvent(e) {
       const t = e.combo?.t;
       playSfx(t === 'saturn' ? 'saturn' : (t === 'bomb' || t === 'tonghua') ? (t === 'tonghua' ? 'tonghua' : 'bomb') : 'play');
       if (t === 'bomb' || t === 'tonghua' || t === 'saturn') playFx(t);
-      syncRound();   // fix123：第几轮牌（0 起，与 mem 共用同一口径）
+      syncRound();   // fix124：第几轮牌（第 1 轮起算，与 mem 共用同一口径）
       /* fix98：我每出一手就落一次存档（同 id 覆盖）——刷新/关页也不丢局，能回来复盘 */
       if (e.seat === 0) { try { touchGame(game); if (game.archiveId) localStorage.setItem('gdLastArchive', game.archiveId); } catch { /* 存档失败不挡出牌 */ } }
       arranged = null;
@@ -1444,8 +1434,6 @@ function render() {
     peek.innerHTML = '<span style="color:#ffd54f;font-size:11px;margin-right:6px;flex-shrink:0">👁 对家的牌</span>';
     for (const c of [...game.hands[2]].sort((a, b) => orderOfCard(b, game.level) - orderOfCard(a, game.level))) peek.appendChild(cardEl(c, { xs: true }));
   } else if (peek) peek.style.visibility = 'hidden';
-  // 理牌建议条：一键理牌后把"能打的牌型 + 逢人配配法"列出来，点一下就选中那一手
-  renderArrTips();
   // 按钮
   const myTurn = game.turn === 0 && game.phase === '出牌';
   const canPass = myTurn && game.last && game.lastPlayer !== 0;
@@ -1453,60 +1441,6 @@ function render() {
   $('btnPass').disabled = !canPass || busy || tribPend;
   $('btnHint').disabled = !myTurn || busy || tribPend;
   $('btnHint').textContent = hintCards && hintCards.length ? '收 回' : '提 示';
-}
-
-/* 理牌建议条：每条建议 = 一次点选（含逢人配时给出配牌方案） */
-function renderArrTips() {
-  const box = $('arrTips');
-  const a = sortMode === 'struct' ? currentArrangement() : null;
-  if (!a || game.phase !== '出牌') { box.classList.remove('on'); box.innerHTML = ''; return; }
-  /* 残局感知（2026-11-11）：领出且对手快走完时，按残局表过滤建议——
-   * 对手剩 2 张时还建议"对5"，他一张更大的对子接住牌权就直接走了 */
-  const isFree = !game.last || game.lastPlayer === 0;
-  const oppLefts = [1, 3].map(s => game.hands[s]?.length ?? 27).filter(x => x > 0);
-  const oppMin = oppLefts.length ? Math.min(...oppLefts) : 99;
-  const egRule = isFree && oppMin <= 10 ? endgameRule(oppMin) : null;
-  const tipType = (t) =>
-    t.includes('四大天王') ? 'saturn' : t.includes('同花顺') ? 'tonghua' : t.includes('炸') ? 'bomb'
-    : t.includes('钢板') ? 'gangban' : t.includes('连对') ? 'liandui' : t.includes('顺子') ? 'shunzi'
-    : t.includes('三带') ? 'trio2' : t.includes('三个') ? 'triple'
-    : t.includes('对') ? 'pair' : t.includes('单张') ? 'single' : null;
-  const isCapped = (t) => t.includes('级') || t.includes('王');   // 封顶牌对手压不住，不受残局表限制
-  const items = [];
-  if (egRule) items.push({ text: `⚠ 对手只剩 ${oppMin} 张：${egRule.why}`, cards: null, warn: true });
-  for (const t of a.tips) {
-    const txt = t.replace(/^可出：/, '');
-    const ty = tipType(txt);
-    if (egRule && ty && egRule.avoid.includes(ty) && !isCapped(txt)) continue;   // 残局表禁的型不再建议
-    items.push({ text: txt, cards: null });
-  }
-  // 逢人配具体配法（带牌，点了直接选中）
-  const ws = wildSuggestions(game.hands[0], game.level);
-  const hand = game.hands[0];
-  for (const w of ws) {
-    if (w.kind === 'hold') { items.push({ text: w.text, cards: null, wild: true }); continue; }
-    const ok = w.cards.every(c => hand.includes(c));
-    if (ok) items.push({ text: w.text, cards: w.cards, wild: true });
-  }
-  if (!items.length) { box.classList.remove('on'); return; }
-  box.classList.add('on');
-  box.innerHTML = '';
-  for (const it of items.slice(0, 8)) {
-    const el = document.createElement('div');
-    el.className = 'sug' + (it.wild ? ' wild' : '') + (it.warn ? ' warnchip' : '');
-    if (it.warn) el.style.borderColor = '#c8a33b';
-    el.textContent = it.text;
-    el.title = it.text;
-    if (it.cards) el.onclick = () => {
-      selected = new Set(it.cards);
-      expandCard = null;
-      hintCards = [...it.cards];
-      setTip(`已选中：${cardsName(it.cards, game.level)}，点"出牌"打出`);
-      playSfx('hint');
-      render();
-    };
-    box.appendChild(el);
-  }
 }
 
 /* ── 操作 ── */

@@ -46,7 +46,6 @@ export const LEGACY_GAP_MAP = [
   ['.player', '8px', 'row'],
   ['#tip .think', '3px', 'column'],
   ['#tip .think .step', '7px', 'row'],
-  ['#arrTips', '6px', 'row'],
   ['#suitL', '8px', 'row'],
   ['#setup', '14px', 'column'],
   ['#adCover', '4px', 'column'],

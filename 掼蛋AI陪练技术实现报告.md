@@ -2241,6 +2241,14 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 2. **修复（单一口径，0 起）**：`guandan-game.js` 把 `trickNo` 改为 0 起的轮索引——新局未开墩 `-1`，首墩领出 `+1` 变 `0`（第 0 轮），之后每墩领出 `+1`；跟牌/过牌不增，接风后 `last=null` 的领出自然进入下一轮（逻辑仍是 `if (!this.last) this.trickNo++`）。`index.html` 新增 `syncRound()`：`Math.max(0, game.trickNo)`（非数字/未赋值兜底 0，老内核不依赖 `Number.isFinite`），`deal`/`play`/`mem` 三处统一调用；删掉 `trickNo||1` 与 `+1` 两套偏移；徽章初始值改 `0`、`title` 改为"从第 0 轮起算，每次重新领出 +1"；`deal` 里立即回第 0 轮，修掉新局残留。
 3. **防复发**：新增 `test/probe-v123.mjs` **14/0**（`V1~V13`，注册进 `gate.mjs`）——新局 `-1`（UI 第 0 轮）；受控单墩手动驱动（屏蔽 `_aiDrive`）验证领出后 `0`、墩内跟牌/过牌/`renew` 清墩均保持 `0`、第二墩领出才变 `1`；自动整局按 replay 统计领出墩数，断言终值 `= 领出墩数 - 1`；UI 侧断言初始 `0`、`hRound` 只经 `syncRound()` 单一写入口、页面不再存在 `trickNo` 的 `+1` 偏移、三处事件接线。`test/probe-round.mjs` 同步改为 0 起口径（新局 `-1`、首手 `0`、终局 `= 领出墩数 - 1`）。账本新增 A 层原则 `P-ROUND-ZERO-BASED` 与案例 `C-0123-01`。全量闸门 153 关全绿（含 106 个探针与强度 80 局），三端版本统一 1.5.8 / 133。
 
+## 十三·补、fix124：轮次改回第 1 轮起算 + 移除理牌建议条（2026-12-28）
+
+用户两条反馈："还是应该从第一轮开始"；截图（手牌上方一排理牌建议 chip：逢人配配同花顺/炸、钢板、连对等）"这部分内容可以去掉"。
+
+1. **轮次改回第 1 轮起算（保留 fix123 的单一hook）**：fix123 把页面改成 0 起（第 0 轮），用户要求回到第 1 轮起算。引擎 `trickNo` 改回"领出次数"：新局未开墩 `0`，首墩领出 `+1` 变 `1`（第 1 轮），之后每墩领出 `+1`（跟牌/过牌不增、接风后领出算下一轮）。`index.html` 的 `syncRound()` 改为 `Math.max(1, n)`：开局未开墩也显示第 1 轮，首墩领出后仍第 1 轮，下一墩第 2 轮；徽章初始值 `1`、title 改为"从第 1 轮起算"；`deal`/`play`/`mem` 仍统一走这一个入口，fix123 修掉的 `trickNo||1` 与 `trickNo+1` 两套偏移不再回潮。
+2. **移除理牌建议条 `#arrTips`**：用户截图里的 chip 列表来自 `renderArrTips()`（一键理牌后可出牌型 + 逢人配配法 + 残局警告）。按用户要求整体去掉：`index.html` 删 `#arrTips` 容器、`renderArrTips()` 函数与 `render()` 里的调用、`.sug` / `.sug:hover` / `.sug.wild` chip 样式、520 档单行横滑与大屏档 `.sug` 字号规则；`import` 去掉不再使用的 `wildSuggestions`（`coach/arrange.js` 的导出保留供单测/引擎）；开局页教学文案删去"并列出逢人配配法"。**保留** `.card.sug`——那是"提示/建议选中牌"的金框"建议"角标（`retAdviceCard` 等在用），与 chip 条同名不同物。`js/legacy-compat.js` 的 `LEGACY_GAP_MAP` 同步删除 `['#arrTips','6px','row']`，老内核间距表与 CSS 保持一一对应。
+3. **防复发**：新增 `test/probe-v124.mjs` **9/0**（`ITEM-X1~X9`，注册进 `gate.mjs`）——受控单墩验证 0→1→（墩内不变）→2；整局终值 = 领出墩数；页面初始 1、`syncRound` 用 `Math.max(1,n)`、无偏移、三处接线单一写入口；`arrTips` / `renderArrTips` / chip 样式全移除且 `.card.sug` 保留；四档媒体查询无残留；教学文案与 `wildSuggestions` 导出边界。`probe-v123.mjs`（14/0）与 `probe-round.mjs`（10/0）同步改为第 1 轮起算口径；`probe-v120.mjs` 的大屏 `.sug` 字号断言改为大屏操作按钮字号、`probe-v121.mjs` 的 520 档 `#arrTips` 横滑断言改为"已移除不得回退"。账本：原则 `P-ROUND-ZERO-BASED` 改名并改写为 `P-ROUND-FIRST-BASED`，`C-0123-01` 同步；新增 A 层原则 `P-UI-NO-ARRANGE-TIPBAR` 与案例 `C-0124-01`。全量闸门 155 关全绿（含 107 个探针与强度 80 局），三端版本统一 1.5.9 / 134。
+
 ## 十四、附录：关键命令
 
 ```bash

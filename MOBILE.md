@@ -193,3 +193,9 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **现象**：顶部「第 N 轮」整局多算一轮——开局显示第 1 轮，首墩领出后变第 2 轮。原因是 `play` 用 `trickNo || 1`、`mem` 用 `trickNo + 1` 两套口径，而出牌后 `_teachHook` 必发 `mem` 紧跟 `play`，把显示恒定顶成 `trickNo + 1`；新局 `deal` 也不重置，残留上局轮次。
 - **修复**：引擎 `trickNo` 改为 0 起轮索引（新局 `-1` → 首墩领出 `0` → 每墩领出 `+1`，跟牌/过牌不增）；`index.html` 新增 `syncRound()` 统一显示 `max(0, trickNo)`，`deal`/`play`/`mem` 三处调用，删除全部 `+1` 偏移；徽章初始值 `0`。
 - **守门**：`node test/probe-v123.mjs` 14/0，`test/probe-round.mjs` 同步 0 起口径（新局 `-1`、首手 `0`、终局 `= 领出墩数 - 1`）。
+
+## 十五、fix124：轮次改回第 1 轮起算 + 移除理牌建议条（1.5.9 / 134）
+
+- **轮次**：按用户"还是应该从第一轮开始"，引擎 `trickNo` 改回领出次数（新局 0 → 首墩领出 1），页面 `syncRound()` 显示 `max(1, trickNo)`：开局即第 1 轮，首墩领出仍第 1 轮，每墩领出 +1；仍统一单一入口、无 `+1` 偏移。`probe-v123`、`probe-round` 同步为第 1 轮口径。
+- **移除理牌建议条**：删 `#arrTips` 容器 / `renderArrTips()` / `.sug` chip 样式（保留 `.card.sug` 建议牌角标）/ 520 与大屏档相关规则 / 未再使用的 `wildSuggestions` import；老内核 `LEGACY_GAP_MAP` 同步删项；教学文案去掉"并列出逢人配配法"。
+- **守门**：新增 `node test/probe-v124.mjs` 9/0（`ITEM-X1~X9`），`probe-v120`/`probe-v121` 断言同步新契约。

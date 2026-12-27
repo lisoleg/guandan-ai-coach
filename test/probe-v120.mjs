@@ -50,7 +50,9 @@ check('ITEM-U1 大屏档 + 各档牌面尺寸/角标字号与 JS 几何表一致
   }
   assert(+big[1].match(/\.card \.cor \.r\{font-size:(\d+)px/)[1] >= 20, '大屏角标数字不够大');
   assert(+big[1].match(/#tip\{font-size:(\d+)px/)[1] >= 14, '大屏提示字号不够大');
-  assert(+big[1].match(/\.sug\{font-size:([\d.]+)px/)[1] >= 13, '大屏理牌建议字号不够大');
+  assert(+big[1].match(/#bar button\{min-width:150px;padding:13px 30px;font-size:(\d+)px/)[1] >= 20, '大屏操作按钮字号不够大');
+  /* fix124：理牌建议条已移除，大屏档不得残留 #arrTips / .sug chip 规则 */
+  assert(!/#arrTips/.test(big[1]) && !/^\s*\.sug\{/m.test(big[1]), '大屏档仍残留已移除的理牌建议条样式');
 });
 
 check('ITEM-U2 全视口 27 张手牌不出屏且点数+花色可读', () => {

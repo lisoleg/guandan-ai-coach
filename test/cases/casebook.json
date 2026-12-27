@@ -399,10 +399,16 @@
       "rule": "Capacitor 8 的 SystemBars 默认 insetsHandling='css'：WebView<140 时按 systemBars|displayCutout inset 给 decorView 加 padding，露出主题底色（#303030）形成四周黑框；在卓易通里鸿蒙自己画系统栏、Android 侧仍上报 top/left/bottom inset（实测 118/112/51px），黑框更明显。游戏类全屏页面必须在 capacitor.config.json 设 plugins.SystemBars={insetsHandling:'disable',hidden:true,style:'DARK'}，并让直连构建把根配置同步进 APK 的 assets/capacitor.config.json，Android 工程 assets 同步保持一致。"
     },
     {
-      "id": "P-ROUND-ZERO-BASED",
+      "id": "P-ROUND-FIRST-BASED",
       "layer": "A",
-      "title": "页面轮次（第几轮牌）必须从第 0 轮起算，引擎与 UI 单一口径、无 +1 偏移",
-      "rule": "轮次 trickNo 是 0 起的轮索引：新局未开墩 -1，首墩领出 0（第 0 轮），之后每墩领出 +1，跟牌/过牌不增（接风后领出进入下一轮）。UI 徽章只经 syncRound() 显示 max(0, trickNo)，在 deal/play/mem 统一调用；禁止各事件自写 trickNo||1 / trickNo+1 之类偏移——出牌后 _teachHook 必发 mem 紧跟 play，两套口径会把显示顶成引擎值+1，整局多算一轮。"
+      "title": "页面轮次（第几轮牌）必须从第 1 轮起算，引擎与 UI 单一口径、无 +1 偏移",
+      "rule": "轮次 trickNo = 领出次数：新局未开墩 0、首墩领出 1（第 1 轮）、之后每墩领出 +1，跟牌/过牌不增（接风后领出进入下一轮）。UI 徽章只经 syncRound() 显示 max(1, trickNo)：从第 1 轮起算、开局未开墩也显示第 1 轮；deal/play/mem 统一调用，禁止各事件自写 trickNo||1 / trickNo+1 之类偏移——出牌后 _teachHook 必发 mem 紧跟 play，两套口径会把显示顶成引擎值+1，整局多算一轮。"
+    },
+    {
+      "id": "P-UI-NO-ARRANGE-TIPBAR",
+      "layer": "A",
+      "title": "理牌建议条已按用户要求整体移除，不得回退；只保留选中建议牌的高亮角标",
+      "rule": "手牌上方的理牌建议 chip 条（#arrTips / renderArrTips / .sug chip 样式 / 520 档横滑 / 大屏档字号）已整体删除；手牌区只保留 #hand，#handwrap 顶部留给操作按钮。.card.sug 是“提示/建议牌”的高亮角标（content:'建议'），必须保留；coach/arrange.js 的 wildSuggestions 模块导出保留供单测与引擎使用，index.html 不再 import。"
     }
   ],
   "cases": [
@@ -2254,11 +2260,11 @@
       "id": "C-0123-01",
       "date": "2026-12-28",
       "layer": "A",
-      "principle": "P-ROUND-ZERO-BASED",
-      "say": "轮次计算有问题，应该从第0轮开始，现在多算了一轮",
-      "expect": "顶部“第 N 轮”从第 0 轮起算并与领出墩数同步：新局第 0 轮，首墩领出仍为第 0 轮，之后每墩领出 +1；跟牌/过牌不增；整局终值 = 领出墩数 - 1。",
+      "principle": "P-ROUND-FIRST-BASED",
+      "say": "轮次计算有问题，现在多算了一轮；还是应该从第一轮开始",
+      "expect": "顶部“第 N 轮”从第 1 轮起算并与领出墩数同步：开局第 1 轮，首墩领出后仍为第 1 轮，之后每墩领出 +1；跟牌/过牌不增；整局终值 = 领出墩数。",
       "status": "fixed",
-      "fix": "引擎 trickNo 初值改 -1（首墩领出后 0、每墩领出 +1）；index.html 删掉 play 的 trickNo||1 与 mem 的 +1 两套偏移，统一 syncRound() 显示 max(0,trickNo) 并在 deal/play/mem 调用；徽章初始值 0、title 改为第 0 轮起算。",
+      "fix": "引擎 trickNo = 领出次数（新局 0、首墩领出后 1、每墩领出 +1）；index.html 删掉 play 的 trickNo||1 与 mem 的 +1 两套偏移，统一 syncRound() 显示 max(1,trickNo) 并在 deal/play/mem 调用；徽章初始值 1、title 改为第 1 轮起算。",
       "evidence": [
         {
           "file": "test/probe-v123.mjs",
@@ -2275,6 +2281,38 @@
         {
           "file": "test/probe-v123.mjs",
           "item": "V10"
+        }
+      ]
+    },
+    {
+      "id": "C-0124-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-UI-NO-ARRANGE-TIPBAR",
+      "say": "轮次还是应该从第一轮开始；手牌上方这部分（理牌建议）内容可以去掉",
+      "expect": "顶部“第 N 轮”从第 1 轮起算（开局第 1 轮，首墩领出仍第 1 轮，每墩领出 +1）；手牌上方不再出现理牌建议 chip 条，#hand 紧接操作按钮，矮屏/大屏不再为它预留样式。",
+      "status": "fixed",
+      "fix": "index.html 删除 #arrTips 容器、renderArrTips() 及调用、.sug/.sug:hover/.sug.wild chip 样式、520 档横滑与大屏档 .sug 规则、import 中的 wildSuggestions，教学文案删去“并列出逢人配配法”；保留 .card.sug 建议牌高亮。轮次 syncRound() 改 Math.max(1, trickNo)、徽章初始 1，引擎 trickNo 新局 0（首墩领出 1）。probe-v120/v121 同步新契约，新增 probe-v124。",
+      "evidence": [
+        {
+          "file": "test/probe-v124.mjs",
+          "item": "ITEM-X1"
+        },
+        {
+          "file": "test/probe-v124.mjs",
+          "item": "ITEM-X3"
+        },
+        {
+          "file": "test/probe-v124.mjs",
+          "item": "ITEM-X5"
+        },
+        {
+          "file": "test/probe-v124.mjs",
+          "item": "ITEM-X6"
+        },
+        {
+          "file": "test/probe-v124.mjs",
+          "item": "ITEM-X7"
         }
       ]
     }

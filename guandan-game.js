@@ -144,11 +144,11 @@ export class GuandanGame {
     this.last = null; this.lastPlayer = null; this.passCount = 0;
     this.lastWonCombo = null;
     /* fix97（用户图3"页面上增加这是第几轮牌的提示"）：轮次 = 领出手数。
-     * fix123（用户"轮次计算有问题，应该从第0轮开始，现在多算了一轮"）：trickNo
-     * 改为 0 起的轮索引——新局尚未开墩为 -1（UI 显示第 0 轮），首次领出 +1 变 0
-     * （第 0 轮），之后每墩领出 +1。跟牌不增；接风后 last=null，下一手领出自然
-     * 进入下一轮。与 roundNo（第几副牌，跨局累加，从 1 起）区分。 */
-    this.trickNo = -1;
+     * fix123/124（用户"轮次多算了一轮"→"还是应该从第一轮开始"）：trickNo 就是
+     * 领出次数，从第 1 轮起算——新局未开墩为 0（页面仍显示第 1 轮，即将开始），
+     * 首墩领出 +1 变 1（第 1 轮），之后每墩领出 +1。跟牌不增；接风后 last=null，
+     * 下一手领出自然进入下一轮。与 roundNo（第几副牌，跨局累加，从 1 起）区分。 */
+    this.trickNo = 0;
     this.finished = [];
     this.phase = PHASE.PLAY;
     this.revealPartner = false;      // 我头游后亮出对家手牌
@@ -689,8 +689,8 @@ export class GuandanGame {
     const forced = this.lastPlayerBefore === seat || (this.last && this.lastPlayerBefore !== seat && seat !== this.lastPlayerBefore && false);
     const voluntary = !!this.last && this.lastPlayerBefore !== seat;   // 主动越牌上手
     this.matchLog.play({ seat, cards: cs, combo, voluntary, flags });
-    /* fix97/fix123：全新一墩的第一手出牌（上一手被过完、last 已清空）→ 轮索引 +1。
-     * 初值 -1：首墩领出后 = 0（第 0 轮），与页面「从第 0 轮起算」同一口径。
+    /* fix97/fix123/124：全新一墩的第一手出牌（上一手被过完、last 已清空）→ 轮次 +1。
+     * 初值 0：首墩领出后 = 1（第 1 轮），与页面「从第 1 轮起算」同一口径。
      * 跟牌（last 还在）不递增；接风后 last=null，下一手领出自然算下一轮。 */
     if (!this.last) { this.trickNo++; this.lastWonCombo = null; }
     this.last = combo; this.lastPlayer = seat; this.passCount = 0;
