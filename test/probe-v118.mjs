@@ -187,7 +187,10 @@ check('ITEM-M7 detectLegacyCss / applyLegacyCompat 在新旧内核行为正确',
   if (!patch || !patch.textContent.includes('#bar > * + *{margin-left:8px!important}')) {
     throw new Error('老内核未注入 gap 垫片');
   }
-  if (doc.body.style.height !== '360px') throw new Error('老内核未按可视高锁 body');
+  // fix121：不再写死 height（矮横屏下内容高于视口会被裁掉且无滚动条），
+  // 改为 min-height 保底 + height:auto，让内容放不下时整页可滚。
+  if (doc.body.style.height !== 'auto') throw new Error('老内核不应锁死 body 高度');
+  if (doc.body.style.minHeight !== '360px') throw new Error('老内核未按可视高保底 body');
   if (!doc.documentElement.className.includes('legacy-css')) throw new Error('未打 legacy-css 标记');
 });
 

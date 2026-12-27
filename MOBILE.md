@@ -149,7 +149,7 @@ python build_apk_direct.py
 2. 保留基线 APK 的 `resources.arsc`、`classes*.dex`、AAR 合并清单、JNI 与资源，替换 `assets/public`；
 3. 剔除旧 v1 签名块，`zipalign -p -f 4` 对齐后用 `apksigner` v1+v2 重签并自校验（badging/版本/方向/签名）。
 
-产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.5_Android.apk`（1.5.5 / versionCode 130，`sensorLandscape`）。
+产物：`D:/guandan_v03/掼蛋AI陪练_v1.5.6_Android.apk`（1.5.6 / versionCode 131，`sensorLandscape`）。
 **边界**：仅适用于前端/Manifest 增量发版；若改动 `MainActivity.java` 或原生依赖，仍需走 Gradle `assembleDebug` 刷新基线 APK。
 
 ## 九、老机型 WebView 适配（fix117，华为 Mate7）
@@ -175,3 +175,9 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **手牌自适应**：`js/hand-layout.js` 按视口与张数算重叠，取消 900px 宽度上限与 64px 牌宽写死；大屏档 84×116 牌、22/15 角标、每张露出 56px，点数花色全清晰；640×360 超矮档 38×52 牌、露出 22px ≥ 角标宽度。窗口尺寸变化自动重排。
 - **顶栏**：支持自动换行，全部按钮 `white-space:nowrap`+不收缩，矮屏紧凑字号，不再出现"作弊"竖排或"接管/音效"被裁。
 - **守门**：`node test/probe-v120.mjs` 5/0，全量闸门通过。
+
+## 十二、fix121：Mate7 矮横屏牌桌保底 + 整页可滚（1.5.6 / 131）
+
+- **矮横屏档**（≤520 CSS px 高，Mate7 卓易通 1174×478）：压缩顶栏/头像/出牌区/小牌面，理牌建议单行横滑，提示区限高 55px 内滚且换提示回顶，`#table` 保底 132px；实测牌桌 210px、四个座位全部可见；记牌器收窄限高内滚。
+- **可滚兜底**：基础 `overflow:hidden` 与老内核 `body.height=h` 都改为 `height:auto` + `min-height` 保底，内容放不下时整页可纵滚；640×360 超矮档牌桌收口 112px 恰好一屏。
+- **守门**：`node test/probe-v121.mjs` 6/0（已挂闸门），`probe-v118` ITEM-M7 同步新契约。

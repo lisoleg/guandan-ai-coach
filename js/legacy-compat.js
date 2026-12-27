@@ -138,9 +138,12 @@ export function applyLegacyCompat(doc = typeof document !== 'undefined' ? docume
     if (legacy.gap) {
       patch.textContent = buildLegacyGapCss(effectiveGapEntries(h, w), viewportVars(h, w));
     }
-    // 老 WebView 的 100vh 在虚拟导航栏下可能溢出，按实际可视高锁 body
+    // 老 WebView 的 100vh 在虚拟导航栏下可能溢出，按实际可视高兜底。
+    // fix121：不能把 height 写死——矮横屏下内容高于视口时会被裁掉、既看不到牌桌
+    // 也没有滚动条；改为 min-height 保底 + height:auto，内容放不下时整页可滚。
     if (legacy.env || legacy.inset) {
-      doc.body.style.height = h + 'px';
+      doc.body.style.height = 'auto';
+      doc.body.style.minHeight = h + 'px';
     }
   };
   sync();

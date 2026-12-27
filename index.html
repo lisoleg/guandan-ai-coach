@@ -442,6 +442,51 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:10.5px;padding:2px 5px}
  #memline{min-width:24px;font-size:10px}
 }
+/* fix121：矮横屏（Mate7 卓易通 2440×1080 物理 / DPR≈2.08 → CSS 约 1174×478）——
+ * 旧布局在 478 高下：#tip 顶格 138 + 理牌建议两行 60 + 手牌区上留白 58 + 手牌 96
+ * 把 #table 挤到只剩 51px（座位全被裁掉），body 又固定 100vh+overflow:hidden，
+ * 既看不到牌桌也没有滚动条。这里压缩固定区、牌桌保底 132px，放不下时整页可滚。 */
+@media (max-height:520px){
+ html,body{height:auto}
+ body{min-height:100vh;overflow:visible}
+ header{padding:3px 8px;gap:5px}
+ #table{flex:1 1 auto;min-height:132px}
+ #table::after{font-size:76px}
+ .zone{gap:4px}
+ .zone.p2{top:2px}
+ .zone.p3,.zone.p1{top:46%}
+ .zone.p0{bottom:2px}
+ .avatar{width:34px;height:34px;font-size:14px}
+ .player{padding:2px 8px 2px 3px;gap:5px}
+ .zone.p3 .player,.zone.p1 .player{padding:2px 3px 2px 8px}
+ .nm{font-size:10px}
+ .ct{font-size:12px;margin-top:1px;padding:0 6px}
+ .ct small{font-size:9px}
+ .played{min-height:34px;min-width:84px;max-width:240px}
+ .played .card.sm,.card.sm{width:36px;height:50px;margin-left:-20px}
+ .card.sm .cor{top:2px;left:3px}
+ .card.sm .cor .r{font-size:13px}
+ .card.sm .cor .s{font-size:9px}
+ .pass-bubble{font-size:11px;padding:3px 10px}
+ .win-flag{font-size:16px}
+ #center{top:48%}
+ #lastCombo{font-size:12px;min-height:22px;padding:2px 10px}
+ #lastBy{font-size:10px;margin-top:2px}
+ #tip{font-size:11.5px;line-height:1.42;max-height:55px;min-height:22px;padding:3px 8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ #tip .tip-main{margin-bottom:1px}
+ #tip .think{gap:2px;margin:2px 0}
+ #tip .think .step{font-size:10.5px;line-height:1.4}
+ #bar{top:4px}
+ #bar button{min-width:100px;padding:6px 18px;font-size:15px}
+ #handwrap{padding-top:40px}
+ #arrTips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;padding:0 8px 2px;gap:5px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ #arrTips::-webkit-scrollbar{display:none}
+ .sug{flex:0 0 auto;max-width:none;font-size:11px;padding:3px 9px}
+ #hand{min-height:76px}
+ #suitbar{padding:2px 10px 1px}
+ /* 记牌器在 478 高下原本顶天立地盖住整张牌桌，限高内滚并收窄 */
+ #trackerBox{top:34px;width:224px;max-height:calc(100% - 42px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+}
 @media (max-height:400px){
  :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
  #handwrap{padding:36px 4px 2px;padding-bottom:2px}
@@ -488,6 +533,9 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #setup label{padding:6px 10px}
  #setup button{padding:8px;font-size:14px}
  #review,#history,#tipsBox{padding:10px}
+ /* fix121：360 高时 520 档的 132px 牌桌保底会溢出 10px，按实测收到 112px，
+  * 保证 640×360 整页恰好一屏（牌桌仍占 112px，四个座位可见） */
+ #table{min-height:112px}
 }
 /* fix120：大屏高分辨率档（Mate7 卓易通 1743×1600 等近方形视口）——
  * 牌面/角标/按钮/提示整体放大，避免"屏幕很大但牌很小、花色被压住" */
@@ -1554,6 +1602,7 @@ function setTip(s, coop, story) {
     d.textContent = line;
     el.appendChild(d);
   }
+  el.scrollTop = 0;   // fix121：矮屏下 #tip 是限高内滚区，新提示必须从第一行看起
 }
 
 /** 播报当前轮到谁、是不是先出（开局/连局/每次轮次变化都走这里） */

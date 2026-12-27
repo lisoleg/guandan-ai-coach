@@ -2217,6 +2217,14 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 4. **顺带修两处历史闸门抖动**：`probe-v116.mjs` ITEM-K6 曾写死 `1.5.3`，版本 bump 后误报，改为从 `package.json` 动态校验；`test-ai-strength.mjs` 场景洗牌改固定种子（mulberry32），并把"主动过牌"后悔值容差按实测校准到 0.25 手（头对头胜率仍是真实强度判据），消除随机飘红。
 5. **防复发**：新增 `test/probe-v120.mjs` **5/0**（`ITEM-U1~U5`，注册进 `gate.mjs`），交叉校验 CSS 与 JS 档位、全视口 27 张手牌不出屏且角标可读、顶栏防裁切、构建清单；账本新增 A 层原则 `P-UI-READABLE-HAND`/`P-UI-HEADER-NOCLIP` 与案例 `C-0120-01~02`。三端版本统一 1.5.5 / 130。
 
+## 十三·补、fix121：Mate7 卓易通矮横屏牌桌保底与整页可滚（2026-12-28）
+
+用户反馈："mate7都不翻盖这个界面没法用，也没滚动条，牌桌看不到。" 截图 2440×1080（DPR≈2.08 → CSS 约 1174×478 矮横屏）暴露：
+
+1. **牌桌被固定区挤成 0~51px**：#tip 顶格 138 + 理牌建议两行 60 + 手牌区上留白 58 + 手牌 96，把 `#table` 挤到只剩一条缝，四个座位全部被裁。新增 `@media (max-height:520px)` 矮横屏档：压缩顶栏/头像/出牌区/小牌面，理牌建议改单行横滑，`#tip` 限高 55px 内滚并每次换提示 `scrollTop=0`，手牌区上留白收到 40px、手牌高度 76px，`#table` 保底 `min-height:132px`；记牌器收窄到 224px 并限高内滚。无头 Chrome 在 1174×478 实测：header 31 + table 210 + tip 55 + handwrap 183 = 478，四个座位（z2/z3/z1/z0）全部可见。640×360 走 400px 超矮档并把牌桌保底收到 112px，`docH` 恰为 360 不溢出。
+2. **没有滚动条、内容被裁掉**：基础样式 `html,body{height:100%}` + `body{overflow:hidden}`，且 `js/legacy-compat.js` 在老 WebView/Mate7 下把 `doc.body.style.height = h + 'px'` 写死可视高，内容超出即被裁掉且无法滚动。改为 520 档 `html,body{height:auto}`、`body{min-height:100vh;overflow:visible}`；垫片改为 `height='auto'` + `minHeight=h` 保底；`probe-v118.mjs` ITEM-M7 断言同步为 min-height 契约。在 1174×478 与 519×1174 竖屏实测 `scrollHeight` 不超出（放得下），任意更矮/更窄视口时整页可纵向滚动。
+3. **防复发**：新增 `test/probe-v121.mjs` **6/0**（`ITEM-V1~V6`，注册进 `gate.mjs`），守卫档位层叠顺序（460→520→400→大屏）、固定区压缩与牌桌保底、整页可滚、垫片不锁死高度、400 档收口与提示回顶；账本新增 A 层原则 `P-UI-SHORT-LANDSCAPE-TABLE`、`P-UI-NEVER-CLIP-VERTICAL` 与案例 `C-0121-01~02`。三端版本统一 1.5.6 / 131。
+
 ## 十四、附录：关键命令
 
 ```bash

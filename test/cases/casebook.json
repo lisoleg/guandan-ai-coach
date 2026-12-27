@@ -379,6 +379,18 @@
       "layer": "A",
       "title": "顶栏在任意视口下不允许裁切按钮或竖排文字",
       "rule": "header 必须 flex-wrap:wrap 且徽章/按钮 white-space:nowrap、flex-shrink:0，#memline 设 min-width；小屏档同步缩小字号与内边距使 640×360 仍能单行容纳全部按钮，避免某个按钮被 flex 挤成竖排、右侧按钮出屏。"
+    },
+    {
+      "id": "P-UI-SHORT-LANDSCAPE-TABLE",
+      "layer": "A",
+      "title": "矮横屏（≤520 CSS px 高）必须给牌桌保底高度，固定区让位不抢空间",
+      "rule": "Mate7 卓易通 1174×478 等矮横屏下，提示/理牌建议/手牌区上留白不得把牌桌挤成 0~51px：短屏档压缩顶栏/头像/出牌区/小牌面，理牌建议改单行横滑，#tip 限高内滚且换提示回顶，#table 保底 132px；400px 超矮档收口到 112px，保证 640×360 恰好一屏。"
+    },
+    {
+      "id": "P-UI-NEVER-CLIP-VERTICAL",
+      "layer": "A",
+      "title": "禁止用固定高度+overflow:hidden 裁掉内容，放不下时必须可滚",
+      "rule": "主界面不得锁死 html/body 高度并 overflow:hidden；老 WebView 垫片也不得把 body.style.height 写死为可视高，只能 min-height 保底 + height:auto。任意视口下内容放不下时整页可滚，矮横屏/桌面窗格/竖屏都不会出现看不到牌桌且没有滚动条的死局。"
     }
   ],
   "cases": [
@@ -2147,6 +2159,54 @@
         {
           "file": "test/probe-v120.mjs",
           "item": "ITEM-U5"
+        }
+      ]
+    },
+    {
+      "id": "C-0121-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-UI-SHORT-LANDSCAPE-TABLE",
+      "say": "mate7如果不翻盖这个界面没法用，也没滚动条，牌桌看不到",
+      "expect": "1174×478 矮横屏下四个座位与牌桌区域完整可见（牌桌≥132px），提示/操作栏/手牌全部在屏内；640×360 恰好一屏不溢出；桌面/竖屏视口同样不裁切。",
+      "status": "fixed",
+      "fix": "新增 @media (max-height:520px) 矮横屏档：压缩顶栏/头像/出牌区/提示（限高55px内滚+换提示回顶）/理牌建议（单行横滑）/手牌区上留白，#table 保底132px；400px 档收口到112px；记牌器限高内滚收窄。无头实测 1174×478 牌桌210px、四个座位可见、docH=478。",
+      "evidence": [
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V1"
+        },
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V2"
+        },
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V5"
+        }
+      ]
+    },
+    {
+      "id": "C-0121-02",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-UI-NEVER-CLIP-VERTICAL",
+      "say": "没有滚动条，内容放不下就被裁掉",
+      "expect": "矮横屏或任意内容超高的视口，整页可以纵向滚动看到全部内容；老 WebView 垫片不再把 body 写死为可视高。",
+      "status": "fixed",
+      "fix": "520 档内 html,body{height:auto}、body{min-height:100vh;overflow:visible}；js/legacy-compat.js 改为 body.style.height='auto'+minHeight=h，不再锁死高度；probe-v118 ITEM-M7 断言同步更新。",
+      "evidence": [
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V3"
+        },
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V4"
+        },
+        {
+          "file": "test/probe-v121.mjs",
+          "item": "ITEM-V6"
         }
       ]
     }
