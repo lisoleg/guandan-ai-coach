@@ -167,7 +167,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 .seatleft.on{display:flex}
 .seatleft .lbl{color:#ffd54f;font-size:11px;font-weight:700;margin-right:7px;flex-shrink:0}
 .seatleft .none{color:#7de2a0;font-size:12px;font-weight:700}
-#overPanel{display:none;position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:6;flex-direction:column;align-items:center;gap:8px;background:rgba(5,12,24,.94);border:1px solid rgba(212,175,55,.55);border-radius:16px;padding:16px 26px 14px;box-shadow:0 10px 34px rgba(0,0,0,.65)}
+#overPanel{display:none;position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:6;flex-direction:column;align-items:center;gap:8px;background:rgba(5,12,24,.94);border:1px solid rgba(212,175,55,.55);border-radius:16px;padding:16px 26px 14px;box-shadow:0 10px 34px rgba(0,0,0,.65);max-height:calc(100% - 12px);max-width:calc(100% - 12px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #overPanel.on{display:flex}
 #overTitle{color:#ffd54f;font-weight:900;font-size:20px;text-shadow:0 2px 8px rgba(0,0,0,.5)}
 #overSub{color:#cfe8ff;font-size:12.5px;text-align:center;line-height:1.55;max-width:420px}
@@ -479,6 +479,14 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #trackerBox{top:34px;width:224px;max-height:calc(100% - 42px);overflow-y:auto;-webkit-overflow-scrolling:touch}
  /* fix122：全屏后视口高 464~519，开局页按 520 档同步收紧，避免底部说明溢出 */
  #setup{gap:10px;padding:18px 30px}
+ /* fix125：结束面板内容多（名次/升段/评级 + 5 个按钮）且绝对定位在 #table 内，
+  * 矮横屏下 #table 只有 130~250px 高，overflow:hidden 会把面板下半截（历史对局/下一局）裁掉且无法滚动。
+  * 改为 fixed 居中于整屏、限高内滚并收紧字号/内边距，5 个按钮不再被切。 */
+ #overPanel{position:fixed;top:50%;max-width:calc(100vw - 16px);max-height:calc(100vh - 10px);padding:10px 16px;gap:6px;z-index:8;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-shadow:0 8px 26px rgba(0,0,0,.7)}
+ #overTitle{font-size:16px}
+ #overSub{font-size:11px;line-height:1.45;max-width:460px}
+ #overBtns{gap:6px}
+ #overBtns button{padding:6px 12px;font-size:12px;border-radius:9px}
 }
 @media (max-height:400px){
  :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
@@ -529,6 +537,11 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  /* fix121：360 高时 520 档的 132px 牌桌保底会溢出 10px，按实测收到 112px，
   * 保证 640×360 整页恰好一屏（牌桌仍占 112px，四个座位可见） */
  #table{min-height:112px}
+ #overPanel{padding:8px 12px;gap:4px;max-height:calc(100vh - 8px)}
+ #overTitle{font-size:14px}
+ #overSub{font-size:10px;line-height:1.4}
+ #overBtns{gap:5px}
+ #overBtns button{padding:4px 9px;font-size:11px;border-radius:8px}
 }
 /* fix120：大屏高分辨率档（Mate7 卓易通 1743×1600 等近方形视口）——
  * 牌面/角标/按钮/提示整体放大，避免"屏幕很大但牌很小、花色被压住" */

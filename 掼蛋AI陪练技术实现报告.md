@@ -2249,6 +2249,14 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 2. **移除理牌建议条 `#arrTips`**：用户截图里的 chip 列表来自 `renderArrTips()`（一键理牌后可出牌型 + 逢人配配法 + 残局警告）。按用户要求整体去掉：`index.html` 删 `#arrTips` 容器、`renderArrTips()` 函数与 `render()` 里的调用、`.sug` / `.sug:hover` / `.sug.wild` chip 样式、520 档单行横滑与大屏档 `.sug` 字号规则；`import` 去掉不再使用的 `wildSuggestions`（`coach/arrange.js` 的导出保留供单测/引擎）；开局页教学文案删去"并列出逢人配配法"。**保留** `.card.sug`——那是"提示/建议选中牌"的金框"建议"角标（`retAdviceCard` 等在用），与 chip 条同名不同物。`js/legacy-compat.js` 的 `LEGACY_GAP_MAP` 同步删除 `['#arrTips','6px','row']`，老内核间距表与 CSS 保持一一对应。
 3. **防复发**：新增 `test/probe-v124.mjs` **9/0**（`ITEM-X1~X9`，注册进 `gate.mjs`）——受控单墩验证 0→1→（墩内不变）→2；整局终值 = 领出墩数；页面初始 1、`syncRound` 用 `Math.max(1,n)`、无偏移、三处接线单一写入口；`arrTips` / `renderArrTips` / chip 样式全移除且 `.card.sug` 保留；四档媒体查询无残留；教学文案与 `wildSuggestions` 导出边界。`probe-v123.mjs`（14/0）与 `probe-round.mjs`（10/0）同步改为第 1 轮起算口径；`probe-v120.mjs` 的大屏 `.sug` 字号断言改为大屏操作按钮字号、`probe-v121.mjs` 的 520 档 `#arrTips` 横滑断言改为"已移除不得回退"。账本：原则 `P-ROUND-ZERO-BASED` 改名并改写为 `P-ROUND-FIRST-BASED`，`C-0123-01` 同步；新增 A 层原则 `P-UI-NO-ARRANGE-TIPBAR` 与案例 `C-0124-01`。全量闸门 155 关全绿（含 107 个探针与强度 80 局），三端版本统一 1.5.9 / 134。
 
+## 十三·补二、fix125：矮横屏"本局结束"对话框显示不全且无法滚动（2026-12-28）
+
+用户截图（横屏结束页）反馈："这里中间的对话框显示不全而且无法滚动"——面板上半截（标题/升段/评级）可见，底部按钮被切掉且拖不动。
+
+1. **根因**：`#overPanel` 是 `position:absolute;top:55%;transform:translate(-50%,-50%)` 定位在 `#table` 内部的，而 `#table{overflow:hidden}`。矮横屏 520 档下 `#table` 只保底 132px（全屏 1047×464 约 200 余 px），结束面板含"名次 + 升段 + 评级"三行文字（`overSub` 最长 3 行）和 5 个按钮（1200px 宽下折成 2 行、更窄 3 行），实际高度 200~280px；超出 `#table` 的部分被直接裁掉且面板自身无 `overflow-y`，所以看到"下半截没了、滚也滚不动"。
+2. **修复**：`index.html` 给 `#overPanel` 基础样式补 `max-height:calc(100% - 12px);max-width:calc(100% - 12px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain`（任何分辨率都不会再被 `#table` 裁死，超出可自身滚动）；`@media (max-height:520px)` 内改为 `position:fixed` 居中于视口（脱离 `#table` 裁剪）、`max-width:calc(100vw - 16px);max-height:calc(100vh - 10px);overflow-y:auto;z-index:8`（低于 `#setup` 9 / 复盘 10 / 历史 11），同时收紧 `#overTitle` 16px、`#overSub` 11px、`#overBtns` 间距 6px、按钮 `padding:6px 12px;font-size:12px`，5 个按钮在 1047×464 下并成一行、640×360 下两行均完整可见；`@media (max-height:400px)` 再收紧一档（内边距 8px 12px、标题 14px、说明 10px、按钮 11px）。未删任何按钮、未改用 `overflow:hidden`。
+3. **防复发**：新增 `test/probe-v125.mjs` **5/0**（`ITEM-Y1~Y5`，注册进 `gate.mjs`）——基础规则必须有 max-height/max-width/overflow-y/overscroll-behavior/惯性滚动；520 档必须 fixed 定位 + 视口限高限宽 + 可滚 + z-index 8；520/400 档必须收紧标题/按钮；5 个按钮（复盘/回放/历史/下一局/重新设置）齐全在面板内；新局/重开可收起面板。用无头 Chrome 在 1047×464 与 640×360 两档实拍验证：面板完整居中、5 个按钮全部可见。账本新增 A 层原则 `P-UI-OVERPANEL-FIT-SCROLL` 与案例 `C-0125-01`。全量闸门 157 关全绿（含 108 个探针与强度 80 局），三端版本统一 1.6.0 / 135。
+
 ## 十四、附录：关键命令
 
 ```bash

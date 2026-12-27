@@ -409,6 +409,12 @@
       "layer": "A",
       "title": "理牌建议条已按用户要求整体移除，不得回退；只保留选中建议牌的高亮角标",
       "rule": "手牌上方的理牌建议 chip 条（#arrTips / renderArrTips / .sug chip 样式 / 520 档横滑 / 大屏档字号）已整体删除；手牌区只保留 #hand，#handwrap 顶部留给操作按钮。.card.sug 是“提示/建议牌”的高亮角标（content:'建议'），必须保留；coach/arrange.js 的 wildSuggestions 模块导出保留供单测与引擎使用，index.html 不再 import。"
+    },
+    {
+      "id": "P-UI-OVERPANEL-FIT-SCROLL",
+      "layer": "A",
+      "title": "本局结束对话框必须完整可见，空间不足时自身可滚，禁止被 #table 裁切",
+      "rule": "#overPanel 绝对定位在 #table{overflow:hidden} 内，内容含名次/升段/双评级文字与 5 个按钮（会折成 2~3 行），矮横屏下高度常超 #table。基础样式必须带 max-height/max-width:calc(100% - 12px) + overflow-y:auto + overscroll-behavior:contain 兜底；@media (max-height:520px) 必须改为 position:fixed 居中于视口、max-height:calc(100vh - 10px) 内滚并收紧标题/说明/按钮尺寸，400 超矮档再收紧一档；z-index:8 低于开局/复盘/历史层（9/10/11）。不得删除任何按钮或改用 overflow:hidden。"
     }
   ],
   "cases": [
@@ -2313,6 +2319,30 @@
         {
           "file": "test/probe-v124.mjs",
           "item": "ITEM-X7"
+        }
+      ]
+    },
+    {
+      "id": "C-0125-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-UI-OVERPANEL-FIT-SCROLL",
+      "say": "这里中间的对话框显示不全而且无法滚动",
+      "expect": "矮横屏下“本局结束”面板完整显示：名次/升段/评级文字 + 本局复盘/回放/历史对局/下一局/重新设置 5 个按钮全部可见可点；若内容仍超出视口高度，面板自身可竖向滚动，不被牌桌容器裁切。",
+      "status": "fixed",
+      "fix": "index.html：#overPanel 基础样式补 max-height/max-width:calc(100% - 12px)、overflow-y:auto、-webkit-overflow-scrolling:touch、overscroll-behavior:contain；@media (max-height:520px) 内改 position:fixed 居中视口、限高 calc(100vh - 10px)、z-index:8、收紧 #overTitle/#overSub/#overBtns/#overBtns button；@media (max-height:400px) 再收紧一档。新增 test/probe-v125.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v125.mjs",
+          "item": "ITEM-Y1"
+        },
+        {
+          "file": "test/probe-v125.mjs",
+          "item": "ITEM-Y2"
+        },
+        {
+          "file": "test/probe-v125.mjs",
+          "item": "ITEM-Y3"
         }
       ]
     }

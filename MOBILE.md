@@ -199,3 +199,11 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **轮次**：按用户"还是应该从第一轮开始"，引擎 `trickNo` 改回领出次数（新局 0 → 首墩领出 1），页面 `syncRound()` 显示 `max(1, trickNo)`：开局即第 1 轮，首墩领出仍第 1 轮，每墩领出 +1；仍统一单一入口、无 `+1` 偏移。`probe-v123`、`probe-round` 同步为第 1 轮口径。
 - **移除理牌建议条**：删 `#arrTips` 容器 / `renderArrTips()` / `.sug` chip 样式（保留 `.card.sug` 建议牌角标）/ 520 与大屏档相关规则 / 未再使用的 `wildSuggestions` import；老内核 `LEGACY_GAP_MAP` 同步删项；教学文案去掉"并列出逢人配配法"。
 - **守门**：新增 `node test/probe-v124.mjs` 9/0（`ITEM-X1~X9`），`probe-v120`/`probe-v121` 断言同步新契约。
+
+
+## 十六、fix125：矮横屏"本局结束"对话框显示不全且无法滚动（1.6.0 / 135）
+
+- **现象**：横屏结束页中间面板下半截被切（历史对局/下一局/重新设置看不到），拖不动。
+- **根因**：`#overPanel` 绝对定位在 `#table{overflow:hidden}` 内，矮横屏 `#table` 只有 130~250px 高，而面板含三行文字 + 5 个按钮（折 2~3 行）高 200~280px，超出即被裁；面板自身无 `overflow-y`。
+- **修复**：基础样式补 `max-height/max-width:calc(100% - 12px)` + `overflow-y:auto` + 惯性滚动 + `overscroll-behavior:contain`；520 档改 `position:fixed` 居中视口、`calc(100vh - 10px)` 限高内滚、`z-index:8`，并收紧标题/说明/按钮；400 档再收紧一档。
+- **守门**：新增 `node test/probe-v125.mjs` 5/0（`ITEM-Y1~Y5`）；无头 Chrome 1047×464 / 640×360 实拍确认 5 个按钮完整可见。
