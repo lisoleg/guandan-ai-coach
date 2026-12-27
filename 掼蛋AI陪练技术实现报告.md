@@ -2225,6 +2225,14 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 2. **没有滚动条、内容被裁掉**：基础样式 `html,body{height:100%}` + `body{overflow:hidden}`，且 `js/legacy-compat.js` 在老 WebView/Mate7 下把 `doc.body.style.height = h + 'px'` 写死可视高，内容超出即被裁掉且无法滚动。改为 520 档 `html,body{height:auto}`、`body{min-height:100vh;overflow:visible}`；垫片改为 `height='auto'` + `minHeight=h` 保底；`probe-v118.mjs` ITEM-M7 断言同步为 min-height 契约。在 1174×478 与 519×1174 竖屏实测 `scrollHeight` 不超出（放得下），任意更矮/更窄视口时整页可纵向滚动。
 3. **防复发**：新增 `test/probe-v121.mjs` **6/0**（`ITEM-V1~V6`，注册进 `gate.mjs`），守卫档位层叠顺序（460→520→400→大屏）、固定区压缩与牌桌保底、整页可滚、垫片不锁死高度、400 档收口与提示回顶；账本新增 A 层原则 `P-UI-SHORT-LANDSCAPE-TABLE`、`P-UI-NEVER-CLIP-VERTICAL` 与案例 `C-0121-01~02`。三端版本统一 1.5.6 / 131。
 
+## 十三·补、fix122：卓易通四周黑框/不能全屏（2026-12-28）
+
+用户反馈："为什么边上有黑框不能全屏呢" 截图 2440×1080：内容区仅 2322×911 且偏在 (118,118)，四周是 #303030 底色。逐像素核对后确认 #303030 不是页面颜色（`body` 是 #0b1220、`#setup` 是 `position:fixed;inset:0` 的径向渐变），而是 AppCompat 深色主题的 windowBackground。
+
+1. **根因**：Capacitor 8 核心插件 `SystemBars` 默认 `insetsHandling:'css'`。当 WebView < 140 时，它读取 `systemBars|displayCutout` 的 inset 并给 decorView 设 padding；卓易通的系统栏由鸿蒙绘制、Android 侧只上报 inset（实测 top 118 / left 112 / bottom 51 px），于是 WebView 被内缩，露出主题底色形成四周"黑框"，且系统栏从未被隐藏。此前 fix121 的 2440×1080 截图其实同样带此边框（行 540 非边框像素从 x=112 开始），只是矮屏优化时被忽略。
+2. **修复**：`capacitor.config.json` 增加 `plugins.SystemBars = { insetsHandling:'disable', hidden:true, style:'DARK', initialViewportFitValueHint:'cover' }`：不再给 WebView 加内边距，并隐藏状态栏/导航栏实现真正全屏沉浸；`android/app/src/main/assets/capacitor.config.json` 同步。`build_apk_direct.py` 直连构建时把根 `capacitor.config.json` 写入 APK `assets/capacitor.config.json`（先剔除旧 entry），保证前端/配置增量发版生效。全屏后 CSS 视口约 1047×464（DPR≈2.33）或 1174×519（DPR≈2.08），520 档收紧 `#setup`（gap 10、padding 18px 30px），实测开局页 1047×464 恰好一屏（scrollHeight=464），对局页截图逐区可见。
+3. **防复发**：新增 `test/probe-v122.mjs` **5/0**（`ITEM-W1~W5`，注册进 `gate.mjs`），守卫 SystemBars 配置为 disable+hidden、Android assets 与根配置一致、直连构建同步配置、520 档开局页收紧、不回到 css/native 内边距模式；账本新增 A 层原则 `P-ANDROID-NO-INSET-LETTERBOX` 与案例 `C-0122-01`。全量闸门 151 关全绿，三端版本统一 1.5.7 / 132。
+
 ## 十四、附录：关键命令
 
 ```bash

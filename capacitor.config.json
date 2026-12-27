@@ -16,6 +16,12 @@
   "plugins": {
     "AdMob": {
       "initializeForTesting": true
+    },
+    "SystemBars": {
+      "insetsHandling": "disable",
+      "hidden": true,
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
     }
   }
 }

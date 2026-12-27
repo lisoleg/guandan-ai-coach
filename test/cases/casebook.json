@@ -391,6 +391,12 @@
       "layer": "A",
       "title": "禁止用固定高度+overflow:hidden 裁掉内容，放不下时必须可滚",
       "rule": "主界面不得锁死 html/body 高度并 overflow:hidden；老 WebView 垫片也不得把 body.style.height 写死为可视高，只能 min-height 保底 + height:auto。任意视口下内容放不下时整页可滚，矮横屏/桌面窗格/竖屏都不会出现看不到牌桌且没有滚动条的死局。"
+    },
+    {
+      "id": "P-ANDROID-NO-INSET-LETTERBOX",
+      "layer": "A",
+      "title": "Capacitor SystemBars 不得用系统栏/挖孔 inset 给 WebView 加内边距，全屏游戏应关闭内边距并隐藏系统栏",
+      "rule": "Capacitor 8 的 SystemBars 默认 insetsHandling='css'：WebView<140 时按 systemBars|displayCutout inset 给 decorView 加 padding，露出主题底色（#303030）形成四周黑框；在卓易通里鸿蒙自己画系统栏、Android 侧仍上报 top/left/bottom inset（实测 118/112/51px），黑框更明显。游戏类全屏页面必须在 capacitor.config.json 设 plugins.SystemBars={insetsHandling:'disable',hidden:true,style:'DARK'}，并让直连构建把根配置同步进 APK 的 assets/capacitor.config.json，Android 工程 assets 同步保持一致。"
     }
   ],
   "cases": [
@@ -2207,6 +2213,34 @@
         {
           "file": "test/probe-v121.mjs",
           "item": "ITEM-V6"
+        }
+      ]
+    },
+    {
+      "id": "C-0122-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-ANDROID-NO-INSET-LETTERBOX",
+      "say": "为什么边上有黑框不能全屏呢",
+      "expect": "应用内容铺满整块屏幕（全屏沉浸），四周无 #303030 主题底色黑框；全屏后的 1047×464 / 1174×519 视口下开局页与对局页仍一屏放下。",
+      "status": "fixed",
+      "fix": "capacitor.config.json 增加 plugins.SystemBars{insetsHandling:'disable',hidden:true,style:'DARK'}，Android 工程 assets 同步；build_apk_direct.py 复制根配置进 APK assets/capacitor.config.json；520 档收紧 #setup（gap 10/padding 18px 30px）保证全屏 464 高开局页不溢出。",
+      "evidence": [
+        {
+          "file": "test/probe-v122.mjs",
+          "item": "ITEM-W1"
+        },
+        {
+          "file": "test/probe-v122.mjs",
+          "item": "ITEM-W2"
+        },
+        {
+          "file": "test/probe-v122.mjs",
+          "item": "ITEM-W3"
+        },
+        {
+          "file": "test/probe-v122.mjs",
+          "item": "ITEM-W4"
         }
       ]
     }

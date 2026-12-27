@@ -30,6 +30,7 @@ BUILD_TOOLS = SDK / "build-tools" / "36.0.0"
 JBR = Path(os.environ.get("JBR_HOME", "D:/Program Files/Android/Android Studio/jbr"))
 BASE_APK = ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"
 WEB_DIR = ROOT / "mobile/www"
+CAP_CONFIG = ROOT / "capacitor.config.json"
 KEYSTORE = Path.home() / ".android/debug.keystore"
 
 # android.content.pm.ActivityInfo.SCREEN_ORIENTATION_*
@@ -173,6 +174,7 @@ def main():
     out = Path(args.out)
     tools = BUILD_TOOLS
     assert base.is_file(), "缺基线 APK: %s" % base
+    assert CAP_CONFIG.is_file(), "缺 Capacitor 配置: %s" % CAP_CONFIG
     assert (web / "index.html").is_file(), "缺前端资源: %s" % web
     assert (tools / "aapt.exe").is_file() and (tools / "zipalign.exe").is_file()
     assert (tools / "apksigner.bat").is_file() and JBR.is_dir()
@@ -187,7 +189,7 @@ def main():
         with zipfile.ZipFile(raw_apk, "w") as zout:
             for item in zin.infolist():
                 n = item.filename
-                if n == "AndroidManifest.xml" or n.startswith("assets/public/"):
+                if n == "AndroidManifest.xml" or n.startswith("assets/public/") or n == "assets/capacitor.config.json":
                     continue
                 # 排除基线 APK 的旧 v1 签名块，避免与新签名冲突
                 if n == "META-INF/MANIFEST.MF" or (n.startswith("META-INF/") and n.upper().endswith((".SF", ".RSA", ".DSA", ".EC"))):
@@ -198,6 +200,10 @@ def main():
                 zi.external_attr = item.external_attr
                 zout.writestr(zi, data)
             zout.writestr("AndroidManifest.xml", patched)
+            # fix122：Capacitor 配置随包同步（SystemBars 关闭内边距/隐藏系统栏，消除四周黑框）
+            zi = zipfile.ZipInfo("assets/capacitor.config.json")
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zout.writestr(zi, CAP_CONFIG.read_bytes())
             for f in sorted(web.rglob("*")):
                 if f.is_file():
                     rel = "assets/public/" + f.relative_to(web).as_posix()

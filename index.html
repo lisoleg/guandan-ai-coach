@@ -486,6 +486,8 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #suitbar{padding:2px 10px 1px}
  /* 记牌器在 478 高下原本顶天立地盖住整张牌桌，限高内滚并收窄 */
  #trackerBox{top:34px;width:224px;max-height:calc(100% - 42px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+ /* fix122：全屏后视口高 464~519，开局页按 520 档同步收紧，避免底部说明溢出 */
+ #setup{gap:10px;padding:18px 30px}
 }
 @media (max-height:400px){
  :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
