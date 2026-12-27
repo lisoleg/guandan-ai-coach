@@ -187,3 +187,9 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **根因**：Capacitor 8 `SystemBars` 默认 `insetsHandling:'css'` 在 WebView<140 时按系统栏/挖孔 inset 给 decorView 加 padding，卓易通只上报 inset 不画系统栏，于是露出 #303030 主题底色形成四周黑框。
 - **修复**：`capacitor.config.json` 设 `plugins.SystemBars = { insetsHandling:'disable', hidden:true, style:'DARK' }`（不再内缩 + 隐藏系统栏）；直连构建把根配置同步进 APK 的 `assets/capacitor.config.json`；520 档收紧开局页以适配全屏 464 高视口。
 - **守门**：`node test/probe-v122.mjs` 5/0，全量闸门 151 关全绿。
+
+## 十四、fix123：轮次从第 0 轮起算（1.5.8 / 133）
+
+- **现象**：顶部「第 N 轮」整局多算一轮——开局显示第 1 轮，首墩领出后变第 2 轮。原因是 `play` 用 `trickNo || 1`、`mem` 用 `trickNo + 1` 两套口径，而出牌后 `_teachHook` 必发 `mem` 紧跟 `play`，把显示恒定顶成 `trickNo + 1`；新局 `deal` 也不重置，残留上局轮次。
+- **修复**：引擎 `trickNo` 改为 0 起轮索引（新局 `-1` → 首墩领出 `0` → 每墩领出 `+1`，跟牌/过牌不增）；`index.html` 新增 `syncRound()` 统一显示 `max(0, trickNo)`，`deal`/`play`/`mem` 三处调用，删除全部 `+1` 偏移；徽章初始值 `0`。
+- **守门**：`node test/probe-v123.mjs` 14/0，`test/probe-round.mjs` 同步 0 起口径（新局 `-1`、首手 `0`、终局 `= 领出墩数 - 1`）。

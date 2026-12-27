@@ -608,7 +608,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 <header>
   <span class="badge">本局打 <b id="hLevel">2</b></span>
   <span class="badge"><small>逢人配</small> <b id="hWild">0</b>★</span>
-  <span class="badge" title="当前第几轮牌（每次领出算新一轮）">第 <b id="hRound">1</b> 轮</span>
+  <span class="badge" title="当前第几轮牌（从第 0 轮起算，每次重新领出 +1）">第 <b id="hRound">0</b> 轮</span>
   <span id="memline">—</span>
   <span class="badge"><span class="lv-dot" style="color:#43c978;background:#43c978"></span>我方 <b id="hRank0">0</b></span>
   <span class="badge"><span class="lv-dot" style="color:#e57373;background:#e57373"></span>对方 <b id="hRank1">0</b></span>
@@ -952,11 +952,22 @@ window.toggleAiTakeover = () => {
 };
 function applyTakeover() { if (aiTakeover && game && game.setAuto) game.setAuto(true); }
 
+/* fix123（用户"轮次计算有问题，应该从第0轮开始，现在多算了一轮"）：轮次徽章只认
+ * 引擎的 0 起轮索引 trickNo（新局 -1、首墩领出=0、之后每墩领出递增一），下限夹到 0。
+ * 此前 play 事件在缺省时回退到第 1 轮、mem 事件又额外加 1（两套口径）；而每次出牌后
+ * _teachHook 必发 mem 紧跟 play，于是显示被顶成引擎值再加一，整局都多算一轮。 */
+function syncRound() {
+  const el = $('hRound'); if (!el) return;
+  const n = (game && typeof game.trickNo === 'number') ? game.trickNo : 0;
+  el.textContent = Math.max(0, n);
+}
+
 function onEvent(e) {
   if (!game) return;   // 构造期（newGame）就会 emit，此时 game 还没赋值，不能碰
   switch (e.type) {
     case 'deal':
       $('hWild').textContent = e.wild ?? game.hands[0].filter(c => isWildCard(c, game.level)).length;
+      syncRound();                        // fix123：新局立即回到第 0 轮（不残留上局轮次）
       selected.clear(); expandCard = null; hintCards = null; arranged = null; clearPlayed();
       finishedShown.clear();
       hideSeatLefts(); $('overPanel').classList.remove('on');   // 新局：收起结束页
@@ -976,7 +987,7 @@ function onEvent(e) {
       const t = e.combo?.t;
       playSfx(t === 'saturn' ? 'saturn' : (t === 'bomb' || t === 'tonghua') ? (t === 'tonghua' ? 'tonghua' : 'bomb') : 'play');
       if (t === 'bomb' || t === 'tonghua' || t === 'saturn') playFx(t);
-      if ($('hRound')) $('hRound').textContent = game.trickNo || 1;   // fix97：第几轮牌
+      syncRound();   // fix123：第几轮牌（0 起，与 mem 共用同一口径）
       /* fix98：我每出一手就落一次存档（同 id 覆盖）——刷新/关页也不丢局，能回来复盘 */
       if (e.seat === 0) { try { touchGame(game); if (game.archiveId) localStorage.setItem('gdLastArchive', game.archiveId); } catch { /* 存档失败不挡出牌 */ } }
       arranged = null;
@@ -1010,7 +1021,7 @@ function onEvent(e) {
       break;
     }
     case 'teach': setTip(e.text); break;
-    case 'mem': $('memline').textContent = e.line || ''; if ($('hRound')) $('hRound').textContent = (game.trickNo || 0) + 1; lastTracker = e.tracker || lastTracker; renderTracker(); renderCheat(); break;
+    case 'mem': $('memline').textContent = e.line || ''; syncRound(); lastTracker = e.tracker || lastTracker; renderTracker(); renderCheat(); break;
     case 'turn': {
       // 关键修复：此前轮次变化不重绘，轮到玩家时按钮全是禁用态 → 看起来"卡死"
       if (game.phase === '出牌') $('tribBar').style.display = 'none';

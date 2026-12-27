@@ -2233,6 +2233,14 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 2. **修复**：`capacitor.config.json` 增加 `plugins.SystemBars = { insetsHandling:'disable', hidden:true, style:'DARK', initialViewportFitValueHint:'cover' }`：不再给 WebView 加内边距，并隐藏状态栏/导航栏实现真正全屏沉浸；`android/app/src/main/assets/capacitor.config.json` 同步。`build_apk_direct.py` 直连构建时把根 `capacitor.config.json` 写入 APK `assets/capacitor.config.json`（先剔除旧 entry），保证前端/配置增量发版生效。全屏后 CSS 视口约 1047×464（DPR≈2.33）或 1174×519（DPR≈2.08），520 档收紧 `#setup`（gap 10、padding 18px 30px），实测开局页 1047×464 恰好一屏（scrollHeight=464），对局页截图逐区可见。
 3. **防复发**：新增 `test/probe-v122.mjs` **5/0**（`ITEM-W1~W5`，注册进 `gate.mjs`），守卫 SystemBars 配置为 disable+hidden、Android assets 与根配置一致、直连构建同步配置、520 档开局页收紧、不回到 css/native 内边距模式；账本新增 A 层原则 `P-ANDROID-NO-INSET-LETTERBOX` 与案例 `C-0122-01`。全量闸门 151 关全绿，三端版本统一 1.5.7 / 132。
 
+## 十三·补、fix123：轮次从第 0 轮起算（2026-12-28）
+
+用户反馈："轮次计算有问题，应该从第0轮开始，现在多算了一轮。"
+
+1. **根因（两套口径 + 必然覆盖）**：fix97 的 `trickNo` 是"领出次数"（新局 0、首墩领出后 1），而 `index.html` 里轮次徽章有两处各写一套：`play` 事件 `hRound = game.trickNo || 1`，`mem` 事件 `hRound = (game.trickNo || 0) + 1`。每次出牌 `_apply` 先 `emit('play')` 紧接着 `_teachHook` 必发 `emit('mem')`，于是 mem 的后写值恒定覆盖 play——页面最终显示 `trickNo + 1`：开局第 1 轮、首墩领出后变第 2 轮、第二墩第 3 轮……整局多算一轮；且新局 `deal` 不重置徽章，会残留上一局末轮次直到首个 mem。
+2. **修复（单一口径，0 起）**：`guandan-game.js` 把 `trickNo` 改为 0 起的轮索引——新局未开墩 `-1`，首墩领出 `+1` 变 `0`（第 0 轮），之后每墩领出 `+1`；跟牌/过牌不增，接风后 `last=null` 的领出自然进入下一轮（逻辑仍是 `if (!this.last) this.trickNo++`）。`index.html` 新增 `syncRound()`：`Math.max(0, game.trickNo)`（非数字/未赋值兜底 0，老内核不依赖 `Number.isFinite`），`deal`/`play`/`mem` 三处统一调用；删掉 `trickNo||1` 与 `+1` 两套偏移；徽章初始值改 `0`、`title` 改为"从第 0 轮起算，每次重新领出 +1"；`deal` 里立即回第 0 轮，修掉新局残留。
+3. **防复发**：新增 `test/probe-v123.mjs` **14/0**（`V1~V13`，注册进 `gate.mjs`）——新局 `-1`（UI 第 0 轮）；受控单墩手动驱动（屏蔽 `_aiDrive`）验证领出后 `0`、墩内跟牌/过牌/`renew` 清墩均保持 `0`、第二墩领出才变 `1`；自动整局按 replay 统计领出墩数，断言终值 `= 领出墩数 - 1`；UI 侧断言初始 `0`、`hRound` 只经 `syncRound()` 单一写入口、页面不再存在 `trickNo` 的 `+1` 偏移、三处事件接线。`test/probe-round.mjs` 同步改为 0 起口径（新局 `-1`、首手 `0`、终局 `= 领出墩数 - 1`）。账本新增 A 层原则 `P-ROUND-ZERO-BASED` 与案例 `C-0123-01`。全量闸门 153 关全绿（含 106 个探针与强度 80 局），三端版本统一 1.5.8 / 133。
+
 ## 十四、附录：关键命令
 
 ```bash
