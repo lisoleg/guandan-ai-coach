@@ -2275,6 +2275,16 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **滚动条明显显示**：全局补 `html,body,*{scrollbar-width:auto;scrollbar-color:#d4af37 rgba(6,16,30,.72)}` 与 `::-webkit-scrollbar`（10px 轨道 + 金色渐变滑块 + hover 高亮），兼容 Android WebView 老内核；未隐藏任何滚动条，提示条/回放/复盘/历史/技巧/记牌器/结束面板统一可见。样式放入 `<style>` 末尾。
 4. **防复发**：新增 `test/probe-v127.mjs` **5/0**（`ITEM-Q1~Q5`）——其中 Q1 用 `node:vm` 在无 `game`/`rp` 沙箱里真实执行 `cardEl`，锁住未来不得再硬读全局 game；Q2~Q4 锁住回放级牌传递与行不可压缩；Q5 锁住明显滚动条且无隐藏规则。账本新增 A 层原则 `P-REPLAY-NO-GAME-DEPENDENCY` 与案例 `C-0127-01`。全量闸门 161 关全绿（含 110 个探针与强度 80 局），三端版本统一 1.6.2 / 137。
 
+## 十三·补五、fix128：敢于拆牌——零拆损判据泛化到全部拆结构罚点 + 全面代码扫描（1.6.3 / 138）
+
+用户反馈："要敢于拆牌，根据最佳组牌来拆，不仅仅是三张的情况；全面扫描代码，进一步修复bug完善AI。"
+
+1. **根因**：fix126 的最佳组牌豁免（trioLocked）只挂在"跟对拆三张"一处，且判据只查"剩余张在不在最佳组牌的组里"——查不出"剩余张所在的组被候选抽走了同伴"（三个J出对J剩孤J 会误放行）；其余拆结构罚点（跟单拆对/拆三张的 pairBreakRisky、拆连对/钢板跟小牌的 keepLiandui）完全不接最佳组牌账：出散Q/散K（最佳组牌里本来就是散张，根本没拆任何东西）也按"拆对/拆三张"罚。
+2. **修复（零拆损判据 noNewOrphans）**：新增 `noNewOrphans(cand)`——候选碰到的最佳组牌（guard.groups）非散张组的**残余成员**（组内没被候选拿走的牌），用 `arrangeHand(剩余牌)` 重排验证归宿；残余为空（整组出走 / 只碰散张）或各有着落＝没有任何拆损，敢于出。三处罚点统一接入：跟单拆对/拆三张（`cnt0 >= 2 && !noNewOrphans(p)`）、跟对拆三张（`cnt0 >= 3 && !noNewOrphans(p)`，替代 trioLocked）、拆连对/钢板跟小牌（`&& !noNewOrphans(p)`，真拆才按硬红线劝不要，零拆损放行走 regroupable 轻罚路径）。trioLocked 判据废弃删除。
+3. **真拆仍罚（防过宽）**：真对K出单K剩孤K、真三张Q出对Q剩孤Q——残余重排仍是散张＝真拆，罚分保留（fix40/fix44-A/fix47-A/fix71-K/fix63-E 语义不丢）。
+4. **全面代码扫描**：逐文件审读 coach/protect.js、lookahead.js、tracker.js、tactics.js、arrange.js、hand-view.js、tips.js、explain.js（引用名额回收区）与 brain.js 拆牌相关区——未发现新缺陷；已知的连对双顺前瞻、钢板拆分前瞻、炸弹账本配只补一次、620 字护栏幽灵引用回收等防护均完好。顺手核对三端版本一致性。
+5. **防复发**：新增 `test/probe-v128.mjs` **7/0**（Y1~Y7：同花顺占Q+散Q跟单零拆损敢出、真对K真三张Q仍罚、fix126 顺子占Q场景回归、源码静态契约三处罚点接入）；probe-v126 Z6 与 probe-v64 S3b 静态契约同步升级为 noNewOrphans 口径。账本新增 A 层原则 `P-ZERO-LOSS-BREAK` 与案例 `C-0128-01`。三端版本统一 1.6.3 / 138。
+
 ## 十四、附录：关键命令
 
 ```bash

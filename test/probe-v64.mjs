@@ -74,9 +74,9 @@ const dbgScored = () => (B.__dbg && B.__dbg.last && B.__dbg.last.scored) || [];
     if (!/\['tonghua', 'saturn', 'bomb'\]\.includes\(g\.kind\)/.test(b))
       throw new Error('幻账排除缺同花顺/天王/炸弹硬组');
   });
-  check('S3b pairFromTrioFollow 有 trioLocked 排除', () => {
-    if (!b.includes('trioLocked')) throw new Error('缺 trioLocked 判定');
-    if (!/cnt0 >= 3 && !trioLocked/.test(b)) throw new Error('幻账排除未接上罚分');
+  check('S3b pairFromTrioFollow 有零拆损排除（fix128：noNewOrphans 替代 trioLocked）', () => {
+    if (!b.includes('noNewOrphans')) throw new Error('缺 noNewOrphans 零拆损判据');
+    if (!/cnt0 >= 3 && !noNewOrphans\(p\)/.test(b)) throw new Error('幻账排除未接上罚分');
   });
   check('S3c altKeepTonghua 对家领牌 pass 不生成', () => {
     if (!/lastPlayer === partnerSeat && !o\.combo/.test(b))

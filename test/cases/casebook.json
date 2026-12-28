@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.01",
   "updatedAt": "2026-12-28",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
@@ -427,6 +427,15 @@
       "layer": "A",
       "title": "历史回放必须独立于当前对局（cardEl 不硬读全局 game），且四家牌面行不得被长建议压扁；滚动条明显可见",
       "rule": "① 牌面构造 cardEl(c, opts) 必须支持 opts.level 并在 game 未创建时安全回退（rp.level ?? 15），rpRender 显式传存档级牌 LV 且对 game?.levelIdx/game?.stepNotes 做可选链，保证首次打开应用直接从历史对局进回放时四家手牌、出牌、建议对比全部正常渲染；② 回放四家座位行 .rp-seat 必须 flex:0 0 auto 不可被 flex 压缩（长建议撑高 #rpMid 时行高仍 ≥ 牌高），#rpNote 限高内滚，矮横屏档四行紧凑化并让 #replay 整层可滚；③ 所有滚动容器必须有明显滚动条（::-webkit-scrollbar 宽度≥8px + 金色 thumb + scrollbar-color），禁止 scrollbar-width:none / display:none。"
+    },
+    {
+      "id": "P-ZERO-LOSS-BREAK",
+      "layer": "A",
+      "title": "拆牌判据统一为零拆损（noNewOrphans）：出牌碰到的最佳组牌组的残余成员重排后另有归宿（或残余为空）＝没拆任何东西，敢于出",
+      "rule": "所有\"拆对/拆三张/拆结构\"类罚分不得按自然张数硬判：必须先问最佳组牌。统一判据 noNewOrphans(cand)——候选碰到的非散张组的残余成员，用 arrangeHand(剩余牌) 重排验证归宿；残余为空（整组出走/只碰散张）或各有着落＝零拆损豁免。三处接入：跟单拆对/拆三张（pairBreakRisky）、跟对拆三张（pairFromTrioFollow）、拆连对/钢板跟小牌（keepLiandui）。反例仍罚：真对K出单K剩孤K、真三张Q出对Q剩孤Q（残余重排仍散＝真拆）。旧 trioLocked 判据（只查剩余张在不在组里）已废弃——它查不出剩余张所在的组被候选抽走同伴的情形。",
+      "probes": [
+        "probe-v128"
+      ]
     }
   ],
   "cases": [
@@ -2419,6 +2428,46 @@
         {
           "file": "test/probe-v127.mjs",
           "item": "ITEM-Q5"
+        }
+      ]
+    },
+    {
+      "id": "C-0128-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-ZERO-LOSS-BREAK",
+      "say": "要敢于拆牌，根据最佳组牌来拆，不仅仅是三张的情况；全面扫描代码，进一步修复bug完善AI",
+      "expect": "跟单出最佳组牌散张（如同花顺占一张Q时的另一张Q）不再按拆对/拆三张罚；跟对出整对（顺子占一张Q时）延续 fix126 豁免；真拆（对K出单K剩孤K、三张Q出对Q剩孤Q）仍罚；拆连对/钢板抽牌若残余重排另有归宿则放行走轻罚路径；probe-v128 7 项全绿。",
+      "status": "fixed",
+      "fix": "coach/brain.js：新增 noNewOrphans(cand) 零拆损判据（被候选碰到的最佳组牌组的残余成员，arrangeHand(剩余牌) 重排验证归宿；残余为空或各有着落＝零拆损）；三处罚点统一接入——跟单拆对/拆三张（pairBreakRisky 条件加 !noNewOrphans）、跟对拆三张（pairFromTrioFollow 用 noNewOrphans 替代 trioLocked）、拆连对/钢板跟小牌（keepLiandui 加 !noNewOrphans）。probe-v126 Z6 静态契约同步升级。新增 test/probe-v128.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y1"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y2"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y3"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y4"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y5"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y6"
+        },
+        {
+          "file": "test/probe-v128.mjs",
+          "item": "ITEM-Y7"
         }
       ]
     }

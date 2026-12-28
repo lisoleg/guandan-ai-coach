@@ -224,3 +224,10 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **长提示压扁牌面**：`.rp-seat` 默认 `flex-shrink:1`，长建议把 `#rpMid` 撑高后四行缩成 10px 细线。改 `flex:0 0 auto`；520 档回放紧凑四行（34×46 牌）+ `#rpNote` 限高内滚 + `#replay` 整层可滚；CDP 实测 1174×478 长建议步四行各 56~57px 全见。
 - **滚动条**：全局明显金色滚动条（10px + `scrollbar-color`），不隐藏任何滚动条。
 - **守门**：新增 `node test/probe-v127.mjs` 5/0（`ITEM-Q1~Q5`），Q1 在无 game 沙箱内真实执行 `cardEl`。
+
+## 十九、fix128：敢于拆牌——零拆损判据泛化到全部拆结构罚点（1.6.3 / 138）
+
+- **根因**：fix126 的最佳组牌豁免只挂在"跟对拆三张"一处，其余拆结构罚点（跟单拆对/拆三张、拆连对/钢板跟小牌）不接最佳组牌账——出最佳组牌散张（如同花顺占一张Q时的另一张Q）也被按"拆对/拆三张"罚；且旧 trioLocked 查不出"剩余张所在的组被候选抽走同伴"（三个J出对J剩孤J 误放行）。
+- **修复**：新增 `noNewOrphans(cand)` 零拆损判据——候选碰到的最佳组牌组的残余成员，`arrangeHand(剩余牌)` 重排验证归宿；残余为空或各有着落＝没拆任何东西，敢于出。三处罚点统一接入；真拆（真对K出单K剩孤K、真三张Q出对Q剩孤Q）仍罚。trioLocked 废弃。
+- **全面扫描**：protect/lookahead/tracker/tactics/arrange/hand-view/tips/explain 逐文件审读，未发现新缺陷。
+- **守门**：新增 `node test/probe-v128.mjs` 7/0（`ITEM-Y1~Y7`）；probe-v126 Z6、probe-v64 S3b 静态契约同步升级。

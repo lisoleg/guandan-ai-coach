@@ -316,6 +316,29 @@ export function advise(ctx) {
     if (bestN >= 3 || (g.kind === 'triple' && bestN >= 2 && !tie)) bestTrioRanks.add(bestR);
   }
 
+  /* fix128（2026-12-28，用户"要敢于拆牌，根据最佳组牌来拆，不仅仅是三张的情况"）：
+   * 零拆损判据——出这手牌会不会把最佳组牌里的组拆出"新孤张"。
+   * 候选碰到的组（被抽走成员的非散张组）的残余成员，若重排后各自仍有
+   * 非散张归宿（或者候选整组出走 / 只碰散张 → 残余为空），就没有任何
+   * 拆损——这一手敢于出，"拆对/拆三张/拆结构"类罚分全部豁免。
+   * 与 fix126 的 trioLocked 相比：trioLocked 只查"剩余张在不在组里"，
+   * 查不出"剩余张所在的组被候选抽走了同伴"（三个J出对J剩孤J 仍会误放行）；
+   * 这里按"被碰组的残余成员"逐张验归属，正反两个方向都精确。 */
+  const noNewOrphans = (cand) => {
+    try {
+      const damaged = (guard.groups || []).filter(g => g.kind !== 'single' && g.kind !== 'wild'
+        && (g.cards || []).some(x => cand.cards.includes(x)));
+      const orphans = [];
+      for (const g of damaged) for (const x of (g.cards || [])) {
+        if (!cand.cards.includes(x)) orphans.push(x);
+      }
+      if (!orphans.length) return true;
+      const rg = arrangeHand(myHand.filter(c => !cand.cards.includes(c)), lv).groups || [];
+      return orphans.every(o => rg.some(g2 => g2.kind !== 'single' && g2.kind !== 'wild'
+        && (g2.cards || []).includes(o)));
+    } catch { return false; }
+  };
+
   /* fix57-C（2026-12-01，用户截图"我就剩一张了而且大，还是先拿到头游好——
    * 配合对家是目的，但拿到头游更重要，我不要可能就拿不到头游了-对家也未必
    * 能拿到"）：手上只剩一张、而且是合法出牌时，打出去立刻走完＝当场头游。
@@ -1582,7 +1605,11 @@ export function advise(ctx) {
         why.push('抽一张王上去——它上去没人接得住、必拿牌权，王对留着也不会更硬，不算拆罪');
         facts.push({ k: 'jokerPairBreakSafe' });
       } else if (!isFree && (st.kind === 'liandui' || st.kind === 'gangban')
-          && liveOppMin() > 5 && !winsNow && p.cards.length <= 2) {
+          && liveOppMin() > 5 && !winsNow && p.cards.length <= 2
+          /* fix128（2026-12-28，用户"要敢于拆牌，根据最佳组牌来拆"）：零拆损
+           * （抽走后残余成员重排另有归宿 / 残余为空）时不算真拆——放行走
+           * regroupable 轻罚路径；真拆出孤张才按硬红线劝不要。 */
+          && !noNewOrphans(p)) {
         /* fix63-E（2026-12-04，用户 img6"拆三连对不值啊"）：跟小单/小对从
          * 现成三连对/钢板里抽一张——连对/钢板六张一次走、是整组资产，抽
          * 一张出去剩下的更难走，牌权还没必要抢。旧版走 regroupable 只罚
@@ -2206,7 +2233,10 @@ export function advise(ctx) {
            * 拆三张的罚分比对子更重。 */
           const r0 = rankOf(p.cards[0]);
           const cnt0 = rankNatCnt.get(r0) || 0;
-          if (cnt0 >= 2) {
+          /* fix128：出的是最佳组牌里的散张（或拆完残余各有归宿，零拆损）时
+           * 敢于出——比如对Q里一张已被最佳组牌排进顺子，出另一张Q跟单根本
+           * 没拆任何东西，不该按"拆对/拆三张"罚。 */
+          if (cnt0 >= 2 && !noNewOrphans(p)) {
             const what = cnt0 >= 3 ? `手里的三个${rn(r0, lv)}` : `手里的对${rn(r0, lv)}`;
             add('misc', -(26 + Math.min(nb * 4, 20) + (cnt0 >= 3 ? 12 : 0)));
             why.push(`出这张${rn(r0, lv)}会把${what}拆散，而外面还有 ${nb} 张大牌能压它——拆了结构还多半拿不到牌权，不如留${cnt0 >= 3 ? '三张' : '对子'}`);
@@ -2283,25 +2313,17 @@ export function advise(ctx) {
           const r0 = rankOf(p.cards[0]);
           const cnt0 = rankNatCnt.get(r0) || 0;
           /* fix64-B2：三张同点里，真正决定"抽两张会不会留孤牌"的是【没被
-           * 这手用掉的那张】。若剩下的那张已被最佳组牌锁进顺子/连对/钢板/
-           * 同花顺/天王，它另有去处、不是孤牌，抽走的两张是现成对子，不该罚。
-           * 实测用户手牌 ♥7 在同花顺、♦7♣7 是现成对子，出对7 不碰资产；
-           * 反过来 probe-v63 S3 顺子里那张 ♥10 不在出的两张里、剩下的是
-           * 孤10 —— 仍要罚，判据只看"剩余张"才不会误放行。 */
-          const remainNatOfR = myHand.filter(c => !isJoker(c) && !isWildCard(c, lv)
-            && rankOf(c) === r0 && !p.cards.includes(c));
-          /* fix126（2026-12-28，用户"这里完全可以出对Q，三个Q不是最佳组牌，因为
-           * 一张Q放在顺子里了，对A也一样，你一定要考虑最佳组牌"）：旧版 trioLocked
-           * 只认硬牌组（同花顺/天王/炸），把"剩下的那张已被最佳组牌排进顺子/连对/
-           * 钢板/三带二/三张"的情况漏掉——三张同点里一张在顺子（10-J-Q-K-A 拿走
-           * 一张Q、一张A），另两张本就是现成对子；出对Q/对A 只走那两张，顺子原封
-           * 不动，根本不存在"剩一张孤Q/孤A"。判据改成：剩余牌只要落在最佳组牌的
-           * 任一非散张组（顺子/连对/钢板/三带二/三张/对子/硬牌）里，就不算孤张，
-           * 不再罚"拆三张"。 */
-          const trioLocked = remainNatOfR.length > 0 && remainNatOfR.every(c =>
-            (guard.groups || []).some(g => g.kind !== 'single' && g.kind !== 'wild'
-              && (g.cards || []).includes(c)));
-          if (cnt0 >= 3 && !trioLocked) {
+           * 这手用掉的那张】——它已在最佳组牌里另有归宿时不该罚。
+           * fix126（2026-12-28）：判据从"硬牌组占用"扩到全部最佳组牌软结构
+           * （顺子 10-J-Q-K-A 拿走一张Q/一张A，另两张本是现成对子，出对Q/对A
+           * 不碰资产）。
+           * fix128（2026-12-28，用户"要敢于拆牌，根据最佳组牌来拆，不仅仅是
+           * 三张的情况"）：再升级为 noNewOrphans 零拆损判据——旧 trioLocked
+           * 只查"剩余张在不在组里"，查不出"剩余张所在的组被候选抽走了同伴"
+           * （三个J出对J剩孤J 会误放行）；现在按"被碰组的残余成员"逐张验
+           * "残余重排后是否有归宿"，正反两个方向都精确：散张随便出（出最佳
+           * 组牌散张零拆损）、整组随便走（整组出走无残余）、真拆才罚。 */
+          if (cnt0 >= 3 && !noNewOrphans(p)) {
             /* fix71-K（2026-12-07，img5"拆三个9出对9没什么意义吧，单牌9更难跑，
              * 不要为了出牌而出牌"）：桌上是最小的对子（自然2/3/4）时，压它根本
              * 守不住牌权（下家随便一对就反压），为它拆三张纯亏——重罚到"不要"
