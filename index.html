@@ -258,7 +258,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 #rpClose{background:#33465c;border:1px solid #26374a;color:#dfe9f5;border-radius:9px;padding:5px 12px;font-size:13px;cursor:pointer}
 /* 四家横排（手机上牌才够大）：对家在最上，你在最下 */
 #rpBoard{flex:1;display:flex;flex-direction:column;gap:5px;padding:6px;overflow-y:auto;overflow-x:hidden}
-.rp-seat{display:flex;align-items:center;gap:6px;border:1px solid rgba(212,175,55,.18);border-radius:10px;padding:4px 6px;background:rgba(10,22,40,.6);transition:box-shadow .2s,border-color .2s;min-width:0}
+.rp-seat{display:flex;align-items:center;gap:6px;border:1px solid rgba(212,175,55,.18);border-radius:10px;padding:4px 6px;background:rgba(10,22,40,.6);transition:box-shadow .2s,border-color .2s;min-width:0;flex:0 0 auto}
 .rp-seat.active{border-color:#ffd54f;box-shadow:0 0 12px rgba(255,213,79,.5);background:rgba(40,32,8,.55)}
 .rp-seat.done{opacity:.5}
 .rp-seat .who{flex:0 0 56px;display:flex;flex-direction:column;align-items:flex-start;font-size:11px;font-weight:800;color:#dfe9f5;gap:2px}
@@ -436,6 +436,15 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #btnTips,#trkBtn,#cheatBtn,#aiBtn,#sfxBtn{font-size:10.5px;padding:2px 5px}
  #memline{min-width:24px;font-size:10px}
 }
+/* fix127（用户"各处滚动条希望明显显示出来"）：所有滚动容器统一明显金色滚动条，
+ * 不隐藏任何滚动条；老内核走 ::-webkit-scrollbar，新内核同取 scrollbar-color。 */
+html,body,*{scrollbar-width:auto;scrollbar-color:#d4af37 rgba(6,16,30,.72)}
+::-webkit-scrollbar{width:10px;height:10px;background:rgba(6,16,30,.72)}
+::-webkit-scrollbar-track{background:rgba(6,16,30,.72);border-radius:5px}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#ffe082,#c98f0a);border:1px solid #ffe082;border-radius:5px;min-width:24px;min-height:24px}
+::-webkit-scrollbar-thumb:hover{background:#ffe082}
+::-webkit-scrollbar-corner{background:rgba(6,16,30,.72)}
+
 /* fix121：矮横屏（Mate7 卓易通 2440×1080 物理 / DPR≈2.08 → CSS 约 1174×478）——
  * 旧布局在 478 高下：#tip 顶格 138 + 理牌建议两行 60 + 手牌区上留白 58 + 手牌 96
  * 把 #table 挤到只剩 51px（座位全被裁掉），body 又固定 100vh+overflow:hidden，
@@ -487,6 +496,36 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
  #overSub{font-size:11px;line-height:1.45;max-width:460px}
  #overBtns{gap:6px}
  #overBtns button{padding:6px 12px;font-size:12px;border-radius:9px}
+ /* fix127：矮横屏回放页——四家手牌行 flex:0 0 auto 不被长建议压扁，
+  * 紧凑牌面让四行都能看见；内容仍超一屏时整层纵向滚动（滚动条明显可见）。 */
+ #replay{overflow-y:auto;overflow-x:hidden}
+ #rpHead{padding:4px 10px}
+ #rpBoard{flex:0 0 auto;overflow:visible;padding:4px;gap:3px}
+ .rp-seat{padding:2px 4px;gap:4px}
+ .rp-seat .who{flex:0 0 46px;font-size:10px}
+ .rp-seat .who .n{font-size:10px}
+ .rp-hands{min-height:50px;padding-bottom:1px}
+ .card.xs{width:34px;height:46px;margin-left:-19px;border-radius:4px}
+ .card.xs .cor{top:2px;left:3px}
+ .card.xs .cor .r{font-size:12px}
+ .card.xs .cor .s{font-size:8px}
+ .card.xs .pip{font-size:12px}
+ .card.xs .court{left:3px;right:3px;top:6px;bottom:6px}
+ .card.xs .csvg{width:14px;height:16px}
+ .card.xs .jkt{font-size:5px;top:1px;left:1px}
+ .card.xs.jk .csvg{width:14px;height:16px}
+ .card.xs .jk-b{font-size:7px}
+ #rpMid{flex:0 0 auto;padding:4px 8px;gap:3px;min-height:0}
+ .rp-act{font-size:12px}
+ .rp-cards{min-height:44px}
+ #rpMid .card.sm{width:38px;height:52px;margin-left:-20px}
+ #rpMid .card.sm .cor .r{font-size:13px}
+ #rpMid .card.sm .cor .s{font-size:9px}
+ #rpMid .card.sm .pip{font-size:14px}
+ #rpNote{max-height:min(22vh,96px);font-size:10.5px;line-height:1.35}
+ #rpBar{padding:4px 8px 6px;gap:3px}
+ #rpBtns button{padding:5px 8px;font-size:13px}
+ #rpFoot{font-size:10px}
 }
 @media (max-height:400px){
  :root{--cw:38px;--ch:52px;--cov:-15px;--crk:15px;--cstl:19px;--cst:10px;--cmid:16px;--handmin:58px;--hwpad:36px 4px 2px;--barfw:12px;--barpw:5px 12px;--barmw:78px;--bargap:8px}
@@ -1222,6 +1261,11 @@ function jokerSVG() {
 }
 function cardEl(c, opts = {}) {
   const r = rankOf(c), s = suitOf(c);
+  /* fix127：首次打开应用直接进历史回放时 game 尚未创建，旧代码硬读 game.level
+   * 会抛 TypeError 中断 rpRender，四家牌面全空。优先用调用方显式传入的存档级牌，
+   * 其次退回当前对局，最后退回安全默认 15（打 2）。 */
+  const lv = opts.level ?? (typeof game !== 'undefined' && game ? game.level
+    : (typeof rp !== 'undefined' && rp ? (rp.level ?? 15) : 15));
   const el = document.createElement('div');
   el.className = 'card' + (opts.sm ? ' sm' : '') + (opts.xs ? ' xs' : '');
   if (isJoker(c)) {
@@ -1231,8 +1275,8 @@ function cardEl(c, opts = {}) {
       + `<span class="jk-b">${s === 5 ? '大' : '小'}</span>`;
   } else {
     if (s === 1 || s === 2) el.classList.add('red');
-    if (r === game.level && !isWildCard(c, game.level)) el.classList.add('lv');
-    if (isWildCard(c, game.level)) el.classList.add('wild');
+    if (r === lv && !isWildCard(c, lv)) el.classList.add('lv');
+    if (isWildCard(c, lv)) el.classList.add('wild');
     const rn = RK_NAME[r] ?? r, su = SUIT_C[s] ?? '';
     // 标准扑克布局：左上/右下倒置双角标 + 中央（数字=大花色点；J/Q/K=双头人像）
     const cor = `<span class="cor"><span class="r">${rn}</span><span class="s">${su}</span></span>`
@@ -1994,9 +2038,9 @@ function rpRender() {
   const step = rp.tl[rp.i];
   if (!step) return;
   const N = rp.tl.length - 1;
-  const LV = rp.level ?? game.level;                       // fix98：历史存档回放不依赖 game
-  const LVIDX = rp.arch ? (rp.arch.levelIdx ?? 0) : game.levelIdx;
-  const notes = rp.notes || (game.stepNotes ? game.stepNotes() : new Map());
+  const LV = rp.level ?? game?.level ?? 15;              // fix98/fix127：历史存档回放不依赖 game
+  const LVIDX = rp.arch ? (rp.arch.levelIdx ?? 0) : (game?.levelIdx ?? 0);
+  const notes = rp.notes || (game?.stepNotes ? game.stepNotes() : new Map());
   const myNote = notes.get(rp.i);
   const tail = myNote ? `　·　你这手 ${GRADE[myNote.grade].cn}` : '';
   $('rpStep').textContent = `第 ${rp.i} / ${N} 步　·　${NAMES[step.seat] ?? ''}${step.kind === 'deal' ? '' : ' 行动'}${tail}`;
@@ -2029,11 +2073,11 @@ function rpRender() {
     if (rpBlocks && rpBlocks.length) {
       rpBlocks.forEach((b, bi) => {
         if (bi) { const sp = document.createElement('span'); sp.className = 'rp-gap'; wrap.appendChild(sp); }
-        for (const c of b) wrap.appendChild(cardEl(c, { xs: true }));
+        for (const c of b) wrap.appendChild(cardEl(c, { xs: true, level: LV }));
       });
     } else {
       const sorted = [...hand].sort((a, b) => orderOfCard(b, LV) - orderOfCard(a, LV));
-      for (const c of sorted) wrap.appendChild(cardEl(c, { xs: true }));
+      for (const c of sorted) wrap.appendChild(cardEl(c, { xs: true, level: LV }));
     }
     box.appendChild(wrap);
     const acted = ['play', 'pass', 'tribute', 'return'].includes(step.kind) && step.seat === s;
@@ -2068,7 +2112,7 @@ function rpRender() {
       if (diff.length && diff.length !== showCards.length) showCards = diff;
     }
     for (const c of [...showCards].sort((a, b) => orderOfCard(b, LV) - orderOfCard(a, LV))) {
-      cardsBox.appendChild(cardEl(c, { sm: true }));
+      cardsBox.appendChild(cardEl(c, { sm: true, level: LV }));
     }
     if (step.finish != null && !myNote) note.textContent = `🏁 这一手出完，${NAMES[step.seat]} 走了`;
     // AI 的判断依据（2026-11-11）：让它不再是黑箱——你能看到"它为什么这么打"

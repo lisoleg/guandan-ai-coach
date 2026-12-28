@@ -421,6 +421,12 @@
       "layer": "A",
       "title": "判断'拆三张'必须先看最佳组牌：同点3张里有一张在顺子/连对/钢板/三带二里，剩下两张就是对子",
       "rule": "跟对子候选的拆三张罚分（pairFromTrioFollow）与三带二拆牌账（trio2PairBorrow）不得只看自然张数 cnt>=3 / n===3 硬算，必须先读最佳组牌（arrangeHand/guard.groups）：① 三张同点出对子后剩下的那张只要落在最佳组牌任一非散张组（顺子/连对/钢板/三带二/三张/对子/硬牌，排除 single/wild）里，它就不是孤张，对子就是现成整组，不得罚'拆三张/剩孤张'；② 只有最佳组牌里真实按 triple/trio2 三头成立的点数（自然 ≥3 张同组，或 triple 里 2 自然+配）才允许记'能和三个X凑三带二'。"
+    },
+    {
+      "id": "P-REPLAY-NO-GAME-DEPENDENCY",
+      "layer": "A",
+      "title": "历史回放必须独立于当前对局（cardEl 不硬读全局 game），且四家牌面行不得被长建议压扁；滚动条明显可见",
+      "rule": "① 牌面构造 cardEl(c, opts) 必须支持 opts.level 并在 game 未创建时安全回退（rp.level ?? 15），rpRender 显式传存档级牌 LV 且对 game?.levelIdx/game?.stepNotes 做可选链，保证首次打开应用直接从历史对局进回放时四家手牌、出牌、建议对比全部正常渲染；② 回放四家座位行 .rp-seat 必须 flex:0 0 auto 不可被 flex 压缩（长建议撑高 #rpMid 时行高仍 ≥ 牌高），#rpNote 限高内滚，矮横屏档四行紧凑化并让 #replay 整层可滚；③ 所有滚动容器必须有明显滚动条（::-webkit-scrollbar 宽度≥8px + 金色 thumb + scrollbar-color），禁止 scrollbar-width:none / display:none。"
     }
   ],
   "cases": [
@@ -2381,6 +2387,38 @@
         {
           "file": "test/probe-v126.mjs",
           "item": "ITEM-Z5"
+        }
+      ]
+    },
+    {
+      "id": "C-0127-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-REPLAY-NO-GAME-DEPENDENCY",
+      "say": "首次打开应用看历史对局的回放内容都是空的，此外，当提示内容较多时看不到各家牌面了，此外，各处滚动条希望明显显示出来",
+      "expect": "首次打开应用直接从历史对局进回放：四家手牌全部按存档级牌显示，出牌区与当时/最新建议对比完整；长建议步下四家手牌行不被压成细线，仍可见可滚；所有滚动区（提示条、回放、复盘、历史、技巧、记牌器、结束面板）滚动条明显。",
+      "status": "fixed",
+      "fix": "index.html：cardEl 增加 opts.level 并在 game 未创建时安全回退，rpRender 显式传存档级牌 LV 且保护 game?.levelIdx/game?.stepNotes；.rp-seat 加 flex:0 0 auto、#rpNote 限高内滚、520 档回放四行紧凑 + #replay 整层可滚；样式表末尾补明显金色滚动条（::-webkit-scrollbar 10px + scrollbar-color）。新增 test/probe-v127.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v127.mjs",
+          "item": "ITEM-Q1"
+        },
+        {
+          "file": "test/probe-v127.mjs",
+          "item": "ITEM-Q2"
+        },
+        {
+          "file": "test/probe-v127.mjs",
+          "item": "ITEM-Q3"
+        },
+        {
+          "file": "test/probe-v127.mjs",
+          "item": "ITEM-Q4"
+        },
+        {
+          "file": "test/probe-v127.mjs",
+          "item": "ITEM-Q5"
         }
       ]
     }

@@ -2266,6 +2266,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **顺带修引用名额两处漏账（`coach/explain.js`）**：改对子判据后早期跟牌路径变化，`probe-v119` 的 24 局规则覆盖一度漏掉《情况不明，对子先行》。查证是引用名额被两类情况吃掉：① 被 620 字护栏 `pop` 掉的行此前已 `cite()` 过，占着 `MAX_CITE=8` 的"幽灵名额"——现按最终 `out` 实际出现的标题回收；② 稀有规则账（`RARE_KEYS`）整句塞不进 620 字时，它的纯 📖 尾标（约 15 字）此前没有预留，被后面的短句把最后几十字占满——现在先预留名额再追加，主句尾补挂。修复后 24 局 34 条 rule 全覆盖（最长提示 620 字）。
 4. **防复发**：新增 `test/probe-v126.mjs` **6/0**（`ITEM-Z1~Z6`，注册进 `gate.mjs`）——断言最佳组牌含 10-J-Q-K-A 顺子且对Q/对A各自成组；跟对9 出对Q；对Q/对A 候选 `keep=true` 且无 `pairFromTrioFollow`；对10/对J 不误报 `trio2PairBorrow`；源码契约锁住 `trioLocked` 覆盖全部非散张组及 `bestTrioRanks` 接入。`probe-v119` ITEM-A8 同步守住 34 条 rule 全覆盖与 620 字护栏。账本新增 A 层原则 `P-BEST-GROUP-TRIO-LOCK` 与案例 `C-0126-01`。全量闸门 159 关全绿（含 109 个探针与强度 80 局），三端版本统一 1.6.1 / 136。
 
+## 十三·补四、fix127：首次打开历史回放空白 / 长提示压扁四家牌面 / 明显滚动条（2026-12-28）
+
+用户两张横屏截图反馈："首次打开应用看历史对局的回放内容都是空的，此外，当提示内容较多时看不到各家牌面了，此外，各处滚动条希望明显显示出来。"
+
+1. **首次打开历史回放空白（根因）**：`cardEl(c, opts)` 无条件读全局 `game.level` 来判级牌/逢人配；首次打开应用尚未开局时 `game` 是 `undefined`，从「历史对局」直接进回放，`rpRender()` 在四家手牌循环的第一张牌处抛 `TypeError: Cannot read properties of undefined (reading 'level')`，渲染中断，只剩第一个座位的「你 27 张」标题，四家牌面与中央出牌全空。CDP 实测复现：`openArchive: ERR:...reading 'level'`、`cards: 0`、`heads: ['你27 张']`。修复：`cardEl` 支持 `opts.level`，无 game 时安全回退到 `rp.level ?? 15`；`rpRender` 把存档级牌 `LV` 显式传给全部 3 处 `cardEl`，并对 `LV`/`LVIDX`/`notes` 的 `game` 访问加可选链。修复后同路径实测 `cards: 108`、四家标题与牌面齐全。
+2. **长提示压扁四家牌面（根因）**：`#replay` 是 flex 列，`#rpBoard{flex:1}` 内的 `.rp-seat` 默认 `flex-shrink:1`。当某步「当时建议 + 最新引擎重算」文字很长（1362 字）把 `#rpMid` 撑高时，`#rpBoard` 被压到 141px，四个 `.rp-seat` 各被挤成 10px 细线（`rpSeat2:10 / rpSeat1:10 / rpSeat3:10`），牌面全被遮挡。修复：`.rp-seat{flex:0 0 auto}` 彻底禁止压缩；基础 `#rpNote` 已有 `max-height:36vh;overflow-y:auto`；`@media (max-height:520px)` 新增回放紧凑档（`.card.xs` 34×46、`.rp-hands{min-height:50px}`、`#rpNote{max-height:min(22vh,96px)}`、`#rpMid{flex:0 0 auto}`、`#replay{overflow-y:auto}`），四行合计 245px 全部可见，长建议自身内滚、整层仍可滚。CDP 实测 1174×478 长建议步：`rpBoard:245`、四行各 56~57px、`rpNote:84` 内滚、明显滚动条可见。
+3. **滚动条明显显示**：全局补 `html,body,*{scrollbar-width:auto;scrollbar-color:#d4af37 rgba(6,16,30,.72)}` 与 `::-webkit-scrollbar`（10px 轨道 + 金色渐变滑块 + hover 高亮），兼容 Android WebView 老内核；未隐藏任何滚动条，提示条/回放/复盘/历史/技巧/记牌器/结束面板统一可见。样式放入 `<style>` 末尾。
+4. **防复发**：新增 `test/probe-v127.mjs` **5/0**（`ITEM-Q1~Q5`）——其中 Q1 用 `node:vm` 在无 `game`/`rp` 沙箱里真实执行 `cardEl`，锁住未来不得再硬读全局 game；Q2~Q4 锁住回放级牌传递与行不可压缩；Q5 锁住明显滚动条且无隐藏规则。账本新增 A 层原则 `P-REPLAY-NO-GAME-DEPENDENCY` 与案例 `C-0127-01`。全量闸门 161 关全绿（含 110 个探针与强度 80 局），三端版本统一 1.6.2 / 137。
+
 ## 十四、附录：关键命令
 
 ```bash

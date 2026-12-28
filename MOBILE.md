@@ -216,3 +216,11 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **修复**：`trioLocked` 改为"剩余牌每张都在最佳组牌任一非散张组里即豁免"；新增 `bestTrioRanks` 只认真实三头组（`triple`/`trio2`），`trio2PairBorrow` 接入。
 - **顺带**：`coach/explain.js` 回收被 620 护栏裁掉行的幽灵引用名额，并给稀有规则账（如《情况不明，对子先行》）预留 15 字纯引用尾标名额，`probe-v119` 24 局 34 条 rule 恢复全覆盖。
 - **守门**：新增 `test/probe-v126.mjs` 6/0（`ITEM-Z1~Z6`）。
+
+
+## 十八、fix127：首次打开历史回放空白 / 长提示压扁四家牌面 / 明显滚动条（1.6.2 / 137）
+
+- **回放空白根因**：`cardEl()` 硬读全局 `game.level`，首次打开应用未开局时 `game` 为 undefined，`rpRender()` 首张牌即抛异常中断。改为 `opts.level` 优先 + 安全回退，`rpRender` 显式传存档级牌并保护 `game?`。
+- **长提示压扁牌面**：`.rp-seat` 默认 `flex-shrink:1`，长建议把 `#rpMid` 撑高后四行缩成 10px 细线。改 `flex:0 0 auto`；520 档回放紧凑四行（34×46 牌）+ `#rpNote` 限高内滚 + `#replay` 整层可滚；CDP 实测 1174×478 长建议步四行各 56~57px 全见。
+- **滚动条**：全局明显金色滚动条（10px + `scrollbar-color`），不隐藏任何滚动条。
+- **守门**：新增 `node test/probe-v127.mjs` 5/0（`ITEM-Q1~Q5`），Q1 在无 game 沙箱内真实执行 `cardEl`。
