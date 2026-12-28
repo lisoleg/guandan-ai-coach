@@ -415,6 +415,12 @@
       "layer": "A",
       "title": "本局结束对话框必须完整可见，空间不足时自身可滚，禁止被 #table 裁切",
       "rule": "#overPanel 绝对定位在 #table{overflow:hidden} 内，内容含名次/升段/双评级文字与 5 个按钮（会折成 2~3 行），矮横屏下高度常超 #table。基础样式必须带 max-height/max-width:calc(100% - 12px) + overflow-y:auto + overscroll-behavior:contain 兜底；@media (max-height:520px) 必须改为 position:fixed 居中于视口、max-height:calc(100vh - 10px) 内滚并收紧标题/说明/按钮尺寸，400 超矮档再收紧一档；z-index:8 低于开局/复盘/历史层（9/10/11）。不得删除任何按钮或改用 overflow:hidden。"
+    },
+    {
+      "id": "P-BEST-GROUP-TRIO-LOCK",
+      "layer": "A",
+      "title": "判断'拆三张'必须先看最佳组牌：同点3张里有一张在顺子/连对/钢板/三带二里，剩下两张就是对子",
+      "rule": "跟对子候选的拆三张罚分（pairFromTrioFollow）与三带二拆牌账（trio2PairBorrow）不得只看自然张数 cnt>=3 / n===3 硬算，必须先读最佳组牌（arrangeHand/guard.groups）：① 三张同点出对子后剩下的那张只要落在最佳组牌任一非散张组（顺子/连对/钢板/三带二/三张/对子/硬牌，排除 single/wild）里，它就不是孤张，对子就是现成整组，不得罚'拆三张/剩孤张'；② 只有最佳组牌里真实按 triple/trio2 三头成立的点数（自然 ≥3 张同组，或 triple 里 2 自然+配）才允许记'能和三个X凑三带二'。"
     }
   ],
   "cases": [
@@ -2343,6 +2349,38 @@
         {
           "file": "test/probe-v125.mjs",
           "item": "ITEM-Y3"
+        }
+      ]
+    },
+    {
+      "id": "C-0126-01",
+      "date": "2026-12-28",
+      "layer": "A",
+      "principle": "P-BEST-GROUP-TRIO-LOCK",
+      "say": "这里完全可以出对Q，三个Q不是最佳组牌，因为一张Q放在顺子里了，对A也一样，你一定要考虑最佳组牌",
+      "expect": "跟对9时提示出对Q：最佳组牌为顺子10-J-Q-K-A（用掉一张Q、一张A）+ 对Q + 对A + 同花顺(配)+三连对2-3-4+对8+散7+散5；对Q/对A是现成整组，不得按'拆三个Q/三个A'劝不要。",
+      "status": "fixed",
+      "fix": "coach/brain.js：trioLocked 由只认 ['tonghua','saturn','bomb'] 改为'剩余自然牌全部落在最佳组牌任一非散张组（kind≠single/wild）'；新增 bestTrioRanks 从 guard.groups 提取真实三头（triple/trio2 且该点数自然张数≥3，或 triple 里 2 自然+配且无并列），trio2PairBorrow 的 t3 必须命中该集合，堵住顺子拿走一张的 QQQ/AAA 被算成'还能凑三带二'的幻账。新增 test/probe-v126.mjs。 另 coach/explain.js：按最终 out 回收被 620 护栏 pop 掉的幽灵引用名额；为稀有规则账（RARE_KEYS，如 pairProbe）整句放不下时预留 ~15 字纯 📖 尾标名额补挂主句，保住 24 局 34 条 rule 全覆盖。",
+      "evidence": [
+        {
+          "file": "test/probe-v126.mjs",
+          "item": "ITEM-Z1"
+        },
+        {
+          "file": "test/probe-v126.mjs",
+          "item": "ITEM-Z2"
+        },
+        {
+          "file": "test/probe-v126.mjs",
+          "item": "ITEM-Z3"
+        },
+        {
+          "file": "test/probe-v126.mjs",
+          "item": "ITEM-Z4"
+        },
+        {
+          "file": "test/probe-v126.mjs",
+          "item": "ITEM-Z5"
         }
       ]
     }

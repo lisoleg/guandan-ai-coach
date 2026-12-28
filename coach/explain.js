@@ -23,7 +23,7 @@
  *  test-tip-refs.mjs 守门；每条提示最多 3 个引用，防止一行里全是书名号。
  */
 import { comboText, rankOf, suitOf, isJoker, orderOfRank } from '../guandan-core.js';
-import { tipTag } from './tips.js';
+import { tipTag, tipShortTitle } from './tips.js';
 
 const SEAT = { 0: '你', 1: '右手AI', 2: '对家', 3: '左手AI' };
 const TYPE_CN = {
@@ -1225,6 +1225,14 @@ export function explainDecision(tr) {
     ledgerKeep = null;
   }
   while (out.length > 3 && out.join('').length > 620) out.pop();
+  /* fix126：被 620 字护栏 pop 掉的行若已挂过引用，它占掉的 MAX_CITE 名额会变成
+   * "幽灵引用"——后续补缺的稀有规则账被误判名额已满而永远露不了脸。按最终 out
+   * 实际出现的引用回收名额。 */
+  for (const id of [...cited]) {
+    let title = '';
+    try { title = tipShortTitle(id); } catch { title = ''; }
+    if (title && !out.some(l => l.includes(title))) cited.delete(id);
+  }
   /* fix119：两条只存在于"被否决候选"里的技巧账——被否的候选不会进入
    * tr.facts，所以 whyLines 永远看不见它们。把决策证据（上一手是炸拿到的
    * 牌权却没送小单 / 拆同花顺配小炸弹被否）补成一行增量，仅在 620 字护栏
@@ -1246,13 +1254,39 @@ export function explainDecision(tr) {
     .map((f, i) => ({ f, i, id: refOf(f) }))
     .filter(x => x.id && !cited.has(x.id))
     .sort((a, b) => (RARE_KEYS.has(a.f.k) ? 0 : 1) - (RARE_KEYS.has(b.f.k) ? 0 : 1) || a.i - b.i);
+  /* fix126：稀有规则账（RARE_KEYS，如开局 pairProbe《情况不明，对子先行》）如果
+   * 整句塞不进 620 字，先把它的纯 📖 引用名额预留出来（只在主句尾补一个 tag），
+   * 防止后面的短句把最后几十个字占满，导致这条规则在实战里永远露不了脸。 */
+  let reservedTagLen = 0;
+  const pendingTags = [];
   for (const { f, id } of rareCands) {
     if (added >= 4 || cited.size >= MAX_CITE || cited.has(id)) continue;
     const text = sent(f, tr);
     if (!text || out.some(l => l.includes(text))) continue;
-    if (out.join('').length + text.length + tipTag('', id).length > 620) continue;
+    const tagLen = tipTag('', id).length;
+    const lenNow = out.join('').length + reservedTagLen;
+    if (lenNow + text.length + tagLen > 620) {
+      if (RARE_KEYS.has(f.k) && lenNow + tagLen <= 620
+          && !pendingTags.some(x => x.id === id)) {
+        pendingTags.push({ id });
+        reservedTagLen += tagLen;
+      }
+      continue;
+    }
     out.push(cite(text, id, cited));
     added++;
+  }
+  if (pendingTags.length && cited.size < MAX_CITE) {
+    const mi = out.findIndex(l => l.startsWith('所以这一手我出') || l.startsWith('这一手我出'));
+    if (mi >= 0) {
+      for (const { id } of pendingTags) {
+        if (cited.size >= MAX_CITE || cited.has(id)) continue;
+        const tag = tipTag('', id);
+        if (out.join('').length + tag.length > 620) continue;
+        out[mi] += tag;
+        cited.add(id);
+      }
+    }
   }
   const extraRare = [];
   if (tr.bombFeedTemptation && !cited.has('bomb-then-feed')) {

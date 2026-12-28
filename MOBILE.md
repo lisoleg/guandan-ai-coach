@@ -207,3 +207,12 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **根因**：`#overPanel` 绝对定位在 `#table{overflow:hidden}` 内，矮横屏 `#table` 只有 130~250px 高，而面板含三行文字 + 5 个按钮（折 2~3 行）高 200~280px，超出即被裁；面板自身无 `overflow-y`。
 - **修复**：基础样式补 `max-height/max-width:calc(100% - 12px)` + `overflow-y:auto` + 惯性滚动 + `overscroll-behavior:contain`；520 档改 `position:fixed` 居中视口、`calc(100vh - 10px)` 限高内滚、`z-index:8`，并收紧标题/说明/按钮；400 档再收紧一档。
 - **守门**：新增 `node test/probe-v125.mjs` 5/0（`ITEM-Y1~Y5`）；无头 Chrome 1047×464 / 640×360 实拍确认 5 个按钮完整可见。
+
+
+## 十七、fix126：最佳组牌优先——顺子拿走一张 Q/A 后对 Q/对 A 不算拆三张（1.6.1 / 136）
+
+- **现象**：跟对9 提示"建议不要"，文案称"能压这手的是对Q，但它要把手上的三个Q拆开"。实际最佳组牌里顺子 10-J-Q-K-A 用掉一张 Q、一张 A，剩下对 Q、对 A 是现成整组，出对Q 手数 8→7。
+- **根因**：`pairFromTrioFollow` 按自然张数 ≥3 罚"拆三张"，`trioLocked` 只认硬牌组（同花顺/天王/炸），漏了顺子/连对/钢板/三带二；`trio2PairBorrow` 也按自然张数 `n3===3` 找三头。
+- **修复**：`trioLocked` 改为"剩余牌每张都在最佳组牌任一非散张组里即豁免"；新增 `bestTrioRanks` 只认真实三头组（`triple`/`trio2`），`trio2PairBorrow` 接入。
+- **顺带**：`coach/explain.js` 回收被 620 护栏裁掉行的幽灵引用名额，并给稀有规则账（如《情况不明，对子先行》）预留 15 字纯引用尾标名额，`probe-v119` 24 局 34 条 rule 恢复全覆盖。
+- **守门**：新增 `test/probe-v126.mjs` 6/0（`ITEM-Z1~Z6`）。

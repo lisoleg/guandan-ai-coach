@@ -2257,6 +2257,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 2. **修复**：`index.html` 给 `#overPanel` 基础样式补 `max-height:calc(100% - 12px);max-width:calc(100% - 12px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain`（任何分辨率都不会再被 `#table` 裁死，超出可自身滚动）；`@media (max-height:520px)` 内改为 `position:fixed` 居中于视口（脱离 `#table` 裁剪）、`max-width:calc(100vw - 16px);max-height:calc(100vh - 10px);overflow-y:auto;z-index:8`（低于 `#setup` 9 / 复盘 10 / 历史 11），同时收紧 `#overTitle` 16px、`#overSub` 11px、`#overBtns` 间距 6px、按钮 `padding:6px 12px;font-size:12px`，5 个按钮在 1047×464 下并成一行、640×360 下两行均完整可见；`@media (max-height:400px)` 再收紧一档（内边距 8px 12px、标题 14px、说明 10px、按钮 11px）。未删任何按钮、未改用 `overflow:hidden`。
 3. **防复发**：新增 `test/probe-v125.mjs` **5/0**（`ITEM-Y1~Y5`，注册进 `gate.mjs`）——基础规则必须有 max-height/max-width/overflow-y/overscroll-behavior/惯性滚动；520 档必须 fixed 定位 + 视口限高限宽 + 可滚 + z-index 8；520/400 档必须收紧标题/按钮；5 个按钮（复盘/回放/历史/下一局/重新设置）齐全在面板内；新局/重开可收起面板。用无头 Chrome 在 1047×464 与 640×360 两档实拍验证：面板完整居中、5 个按钮全部可见。账本新增 A 层原则 `P-UI-OVERPANEL-FIT-SCROLL` 与案例 `C-0125-01`。全量闸门 157 关全绿（含 108 个探针与强度 80 局），三端版本统一 1.6.0 / 135。
 
+## 十三·补三、fix126：最佳组牌优先——顺子拿走一张Q/A后，对Q/对A不算拆三张（2026-12-28）
+
+用户截图（打3、♥3逢人配，跟左手AI对9）反馈："这里完全可以出对Q，三个Q不是最佳组牌，因为一张Q放在顺子里了，对A也一样，你一定要考虑最佳组牌。"
+
+1. **根因**：跟对子候选的"拆三张"罚分 `pairFromTrioFollow` 只看自然张数 `cnt0>=3`，唯一豁免 `trioLocked` 只认硬牌组 `['tonghua','saturn','bomb']`。按截图手牌复现，最佳组牌为：同花顺 7-8-10-J+♥3配、三连对 2-3-4、顺子 10-J-Q-K-A、对A、对Q、对8、单7、单5（8 手）。一张 Q、一张 A 已被顺子占用，剩下各两张本就是现成对子——出对Q 手数 8→7；但旧引擎把剩余那张（在顺子里）误判为"孤Q/孤A"，对Q/对A 都挂 `pairFromTrioFollow`（-70 分）与"跟这手要从三个Q里抽两张——剩一张孤Q更难走"，最终把对Q压成"建议不要"，提示写"能压这手的是对Q，但它要把手上的三个Q拆开……最省的跟法是对级牌——它要把手上的三连对2拆开"。另 `trio2PairBorrow` 也按自然张数 `n3===3` 找三头，同样会把"顺子拿走一张"的 QQQ/AAA 误算成还能凑三带二。
+2. **修复**：`coach/brain.js` 两处——① `trioLocked` 改为"剩余自然牌**每一张**都落在最佳组牌任一非散张组（`kind !== 'single' && kind !== 'wild'`，含顺子/连对/钢板/三带二/三张/对子/硬牌）里"，就不再算孤张、不再罚拆三张；② 新增 `bestTrioRanks`：从 `guard.groups` 的真实 `triple`/`trio2` 组提取三头点数（自然同点 ≥3，或 `triple` 里 2 自然+配且无并列），`trio2PairBorrow` 的 `t3` 必须命中该集合，封掉幻账。修复后同一手牌提示"出对Q——出完这手，你的牌从 8 手压到 7 手"，对A候选同样不再挂拆三张事实。
+3. **顺带修引用名额两处漏账（`coach/explain.js`）**：改对子判据后早期跟牌路径变化，`probe-v119` 的 24 局规则覆盖一度漏掉《情况不明，对子先行》。查证是引用名额被两类情况吃掉：① 被 620 字护栏 `pop` 掉的行此前已 `cite()` 过，占着 `MAX_CITE=8` 的"幽灵名额"——现按最终 `out` 实际出现的标题回收；② 稀有规则账（`RARE_KEYS`）整句塞不进 620 字时，它的纯 📖 尾标（约 15 字）此前没有预留，被后面的短句把最后几十字占满——现在先预留名额再追加，主句尾补挂。修复后 24 局 34 条 rule 全覆盖（最长提示 620 字）。
+4. **防复发**：新增 `test/probe-v126.mjs` **6/0**（`ITEM-Z1~Z6`，注册进 `gate.mjs`）——断言最佳组牌含 10-J-Q-K-A 顺子且对Q/对A各自成组；跟对9 出对Q；对Q/对A 候选 `keep=true` 且无 `pairFromTrioFollow`；对10/对J 不误报 `trio2PairBorrow`；源码契约锁住 `trioLocked` 覆盖全部非散张组及 `bestTrioRanks` 接入。`probe-v119` ITEM-A8 同步守住 34 条 rule 全覆盖与 620 字护栏。账本新增 A 层原则 `P-BEST-GROUP-TRIO-LOCK` 与案例 `C-0126-01`。全量闸门 159 关全绿（含 109 个探针与强度 80 局），三端版本统一 1.6.1 / 136。
+
 ## 十四、附录：关键命令
 
 ```bash

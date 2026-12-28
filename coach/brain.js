@@ -297,6 +297,24 @@ export function advise(ctx) {
   const before = bigHand ? leadGroups.length : minHands(myHand, lv, { budget: 20 });
   const myPower = handPower(myHand, lv);
   const guard = analyzeGuard(myHand, lv);        // 硬牌组(炸/同花顺/天王) + 散张，一次算清
+  /* fix126：最佳组牌里真正按"三张/三带二的三头"成立的点数。
+   * 三张同点（如 QQQ、AAA）里只要有一张被顺子/同花顺/连对/钢板拿走，剩下的
+   * 只是对子，不是三头——"能和三个A凑三带二"这类账不能按自然张数硬算。 */
+  const bestTrioRanks = new Set();
+  for (const g of (guard.groups || [])) {
+    if (g.kind !== 'triple' && g.kind !== 'trio2') continue;
+    const cnt = new Map();
+    for (const c of g.cards) {
+      if (isJoker(c) || isWildCard(c, lv)) continue;
+      const r = rankOf(c); cnt.set(r, (cnt.get(r) || 0) + 1);
+    }
+    let bestR = -1, bestN = 0, tie = false;
+    for (const [r, n] of cnt) {
+      if (n > bestN) { bestR = r; bestN = n; tie = false; }
+      else if (n === bestN && n > 0) tie = true;
+    }
+    if (bestN >= 3 || (g.kind === 'triple' && bestN >= 2 && !tie)) bestTrioRanks.add(bestR);
+  }
 
   /* fix57-C（2026-12-01，用户截图"我就剩一张了而且大，还是先拿到头游好——
    * 配合对家是目的，但拿到头游更重要，我不要可能就拿不到头游了-对家也未必
@@ -2234,7 +2252,7 @@ export function advise(ctx) {
           if ((rankNatCnt.get(r0) || 0) === 2) {
             let t3 = null;
             for (const [r3, n3] of rankNatCnt) {
-              if (r3 !== r0 && n3 === 3 && orderOfRank(r3, lv) >= 12
+              if (r3 !== r0 && n3 === 3 && bestTrioRanks.has(r3) && orderOfRank(r3, lv) >= 12
                   && (t3 === null || orderOfRank(r3, lv) > orderOfRank(t3, lv))) t3 = r3;
             }
             if (t3 !== null) {
@@ -2272,9 +2290,17 @@ export function advise(ctx) {
            * 孤10 —— 仍要罚，判据只看"剩余张"才不会误放行。 */
           const remainNatOfR = myHand.filter(c => !isJoker(c) && !isWildCard(c, lv)
             && rankOf(c) === r0 && !p.cards.includes(c));
-          const trioLocked = remainNatOfR.length > 0 && (guard.groups || []).some(g =>
-            ['tonghua', 'saturn', 'bomb'].includes(g.kind)
-            && (g.cards || []).some(c => remainNatOfR.includes(c)));
+          /* fix126（2026-12-28，用户"这里完全可以出对Q，三个Q不是最佳组牌，因为
+           * 一张Q放在顺子里了，对A也一样，你一定要考虑最佳组牌"）：旧版 trioLocked
+           * 只认硬牌组（同花顺/天王/炸），把"剩下的那张已被最佳组牌排进顺子/连对/
+           * 钢板/三带二/三张"的情况漏掉——三张同点里一张在顺子（10-J-Q-K-A 拿走
+           * 一张Q、一张A），另两张本就是现成对子；出对Q/对A 只走那两张，顺子原封
+           * 不动，根本不存在"剩一张孤Q/孤A"。判据改成：剩余牌只要落在最佳组牌的
+           * 任一非散张组（顺子/连对/钢板/三带二/三张/对子/硬牌）里，就不算孤张，
+           * 不再罚"拆三张"。 */
+          const trioLocked = remainNatOfR.length > 0 && remainNatOfR.every(c =>
+            (guard.groups || []).some(g => g.kind !== 'single' && g.kind !== 'wild'
+              && (g.cards || []).includes(c)));
           if (cnt0 >= 3 && !trioLocked) {
             /* fix71-K（2026-12-07，img5"拆三个9出对9没什么意义吧，单牌9更难跑，
              * 不要为了出牌而出牌"）：桌上是最小的对子（自然2/3/4）时，压它根本
