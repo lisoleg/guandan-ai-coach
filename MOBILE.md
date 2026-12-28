@@ -231,3 +231,19 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **修复**：新增 `noNewOrphans(cand)` 零拆损判据——候选碰到的最佳组牌组的残余成员，`arrangeHand(剩余牌)` 重排验证归宿；残余为空或各有着落＝没拆任何东西，敢于出。三处罚点统一接入；真拆（真对K出单K剩孤K、真三张Q出对Q剩孤Q）仍罚。trioLocked 废弃。
 - **全面扫描**：protect/lookahead/tracker/tactics/arrange/hand-view/tips/explain 逐文件审读，未发现新缺陷。
 - **守门**：新增 `node test/probe-v128.mjs` 7/0（`ITEM-Y1~Y7`）；probe-v126 Z6、probe-v64 S3b 静态契约同步升级。
+
+## 二十、fix129：全码深扫——统计双计/话术传参/读牌文案/死分支（1.6.4 / 139）
+
+- **范围**：深扫 brain.js 主打分路径（4574 行全量）、guandan-core/game/teach/partner、js/yield、js/partner-score，确认 4 处真实缺陷。
+- **① 体感分双计**（用户可见）：`partnerFeelScore` 的 `missedYield` 双循环各数一遍 → 结算页"该让没让：N 次"虚报两倍、yieldScore 分母被撑大。合并为单循环。
+- **② 搭档话术传参错**：`comboTextSafe(best.play.cards, L)` 五处传牌 id 数组，话术恒显示"牌"。统一传 combo 对象。
+- **③ 读牌文案与数据源相反**：`readSignals` 信号1 判据是"最后两手都在出同型"（history 无过牌记录），文案却写"连续两轮没跟X"。改为"连续两手都在出X——主力路线"真实口径。
+- **④ 死分支**：`judgeMyPlay` 在出牌生效后调用 `teach()`（turn 已移交、必早退），`t.window/t.combo` 点评永不触发。加 `tHasAdvice` 守卫。
+- **守门**：新增 `node test/probe-v129.mjs` 8/0（`ITEM-Z1~Z8`）挂 gate.mjs；账本新增 B 层原则 `P-ACCOUNT-SINGLE-COUNT` 与案例 `C-0129-01`。
+
+## 二十一、fix130：多炸敢开路 / 单张经济 / 炸弹账本同源（1.6.5 / 140）
+
+- **① 多炸开路**：`bombInitiative`——≥3 门炸、对手 ≥10 张、炸完手数不涨的四张炸豁免 `hardLeadEarly` −170、记 +30 并接入 must；同花顺不受此豁免。
+- **② 单张经济**：`lvWaste` / `lvHoldForRecapture` / `bigLeadEarly` 三条罚分，统一以 `unseenBeaterCount>0` 豁免 fix106「王出完级牌顶牌」正着。
+- **③ 账本同源**：`bombLedger` 与 `arrangeHand` 一致，同花顺占走的牌不重复计入四张炸。
+- **守门**：新增 `node test/probe-v130.mjs` 5/0（`ITEM-Z1~Z5`）挂 gate.mjs；账本新增 A 层原则 `P-BOMB-INITIATIVE-AND-LEVEL-ECONOMY` 与案例 `C-0130-01`。

@@ -2285,6 +2285,26 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 4. **全面代码扫描**：逐文件审读 coach/protect.js、lookahead.js、tracker.js、tactics.js、arrange.js、hand-view.js、tips.js、explain.js（引用名额回收区）与 brain.js 拆牌相关区——未发现新缺陷；已知的连对双顺前瞻、钢板拆分前瞻、炸弹账本配只补一次、620 字护栏幽灵引用回收等防护均完好。顺手核对三端版本一致性。
 5. **防复发**：新增 `test/probe-v128.mjs` **7/0**（Y1~Y7：同花顺占Q+散Q跟单零拆损敢出、真对K真三张Q仍罚、fix126 顺子占Q场景回归、源码静态契约三处罚点接入）；probe-v126 Z6 与 probe-v64 S3b 静态契约同步升级为 noNewOrphans 口径。账本新增 A 层原则 `P-ZERO-LOSS-BREAK` 与案例 `C-0128-01`。三端版本统一 1.6.3 / 138。
 
+## 十三·补六、fix129：全码深扫——统计双计/话术传参/读牌文案/死分支四处修复（1.6.4 / 139）
+
+用户反馈："继续深入仔细地审查代码，持续迭代，修复bug和优化AI直到完美。"
+
+1. **扫描范围**：本轮深扫上一轮未覆盖的核心链路——coach/brain.js 主打分路径全量（4574 行逐段：候选去重/粗排/精算池/拆炸与同花顺红线/G1~G9 不变量/残局表/解释账本）、guandan-core.js（枚举/canBeat/estimateHands）、guandan-game.js（主循环/进贡还贡/复盘点评）、guandan-teach.js（minHands/残局搜索/读牌信号）、guandan-partner.js、js/yield.js、js/partner-score.js。
+2. **① 体感分双计（用户可见）**：`partnerFeelScore` 的 `missedYield` 在两个循环里各数一遍——结算页"该让没让：N 次"虚报两倍、扣分明细同步虚报、yieldScore 分母被撑大（`guandan-game.js:1140` 结算真实调用）。修复：合并为单循环计数。
+3. **② 搭档话术传参错**：`comboTextSafe(best.play.cards, L)` 五处传的是牌 id 数组而非 combo 对象——`comboTextSafe` 对数组取不到 `t/rank/high`，恒回退 `shapeCn(undefined)='牌'`，话术出现"其实牌出去…""出牌让他接"残句。修复：五处统一传 `best.play`。
+4. **③ 读牌信号文案与数据源相反**：`readSignals` 信号1 判据是"该座位最后两手**都在出**同一牌型"（history 只含出牌记录、没有过牌），文案却写"连续两轮**没跟**X"——语义正好相反，且经 `_teachHook` 实时 emit"读牌：…"给用户。修复：改为"连续两手都在出X——这是他的主力路线"真实口径。
+5. **④ judgeMyPlay 死分支**：该方法在出牌已生效后调用，`this.turn` 已移交——`teach()` 因 turn!==0 早退返回无 `combo/window` 的占位对象，`t.window/t.combo` 两句点评永不触发。修复：加 `tHasAdvice` 守卫（死分支不再静默误导）。
+6. **防复发**：新增 `test/probe-v129.mjs` **8/0**（Z1~Z3 体感分账目精确断言、Z4~Z5 传参静态契约+真实输出、Z6~Z7 读牌文案口径、Z8 守卫静态契约）挂入 gate.mjs。账本新增 B 层原则 `P-ACCOUNT-SINGLE-COUNT` 与案例 `C-0129-01`。三端版本统一 1.6.4 / 139。
+
+## 十三·补七、fix130：多炸敢开路 / 级牌与单张经济 / 炸弹账本同源（1.6.5 / 140）
+
+用户积压反馈："手上有三个炸弹，可以考虑炸了拿牌权的"、"只有一个炸弹，10 在同花顺就没有四个 10 了"、"应该出 4，这不是拆牌是最佳组牌"、"应该出 10 啊，为什么一下子要出最大的，慢慢来"、"这里推荐出级牌不合理，小单张出了用级牌收才是对的"。
+
+1. **① 多炸敢开路（`bombInitiative`）**：旧版 `hardLeadEarly` 对自由领出的硬牌一律 −170，中盘三炸在手仍被按"留炸收官"剪掉，与"这局主攻争头游"的角色判定自相矛盾。新增 `bombInitiative`：手上 ≥3 门炸、对手最少 ≥10 张、炸完手数不涨的**四张炸**领出豁免 −170、记 `+30` 并接入 `must`（同花顺仍按"大炸留收官"既有纪律管，不受影响）。
+2. **② 单张经济（`lvWaste` / `lvHoldForRecapture` / `bigLeadEarly`）**：级牌/王是抢牌权与配炸的本钱——跟小单有更便宜自然牌能压时烧级牌罚 −80；有硬资产托底时领级牌孤张罚 −60（应先出小单钓一手、级牌留着收）；有硬资产时开局领 K/A 大单罚 −25（慢慢来，大牌留收口）。三条统一挂 `unseenBeaterCount(p, myHand, seen, lv) > 0` 守卫，豁免 fix106「王出完级牌即全场最大单张」的正当路线。
+3. **③ 炸弹账本按最佳组牌同源核验**：`bombLedger` 与 `analyzeGuard` 均走 `arrangeHand`，同花顺占走的牌已从 `cnt` 扣除；实测 9♠-K♠ 同花顺 + 三张 10♥ 不列"4张10"、10♠J♠K♠A♠+配 + 三张 10♥ 只认一门炸（账本与组牌一致）。
+4. **防复发**：新增 `test/probe-v130.mjs` 5/0（`ITEM-Z1~Z5`）挂 gate.mjs，含三炸行为探针、两场景账本一致性、大单慢出行为与静态契约。账本新增 A 层原则 `P-BOMB-INITIATIVE-AND-LEVEL-ECONOMY` 与案例 `C-0130-01`。三端版本统一 1.6.5 / 140。
+
 ## 十四、附录：关键命令
 
 ```bash

@@ -1,6 +1,6 @@
 {
-  "version": "1.01",
-  "updatedAt": "2026-12-28",
+  "version": "1.0111",
+  "updatedAt": "2026-12-29",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
     "A": "事实错误：牌型名、点数比较、炸弹数、手数与规则原文不一致——容忍度为 0，发现即修。",
@@ -435,6 +435,24 @@
       "rule": "所有\"拆对/拆三张/拆结构\"类罚分不得按自然张数硬判：必须先问最佳组牌。统一判据 noNewOrphans(cand)——候选碰到的非散张组的残余成员，用 arrangeHand(剩余牌) 重排验证归宿；残余为空（整组出走/只碰散张）或各有着落＝零拆损豁免。三处接入：跟单拆对/拆三张（pairBreakRisky）、跟对拆三张（pairFromTrioFollow）、拆连对/钢板跟小牌（keepLiandui）。反例仍罚：真对K出单K剩孤K、真三张Q出对Q剩孤Q（残余重排仍散＝真拆）。旧 trioLocked 判据（只查剩余张在不在组里）已废弃——它查不出剩余张所在的组被候选抽走同伴的情形。",
       "probes": [
         "probe-v128"
+      ]
+    },
+    {
+      "id": "P-ACCOUNT-SINGLE-COUNT",
+      "layer": "B",
+      "title": "统计/账目口径单一循环：同一计数器不得在多个循环里重复累加，文案判据必须与数据源一致",
+      "rule": "所有对局统计（体感分/读牌信号/复盘点评）必须满足：① 同一标记（missedYield 等）只在一个循环里数一次，避免双计导致 UI 虚报；② 生成用户可见文案的判据必须与它实际消费的数据源语义一致——history 只含出牌记录时不得写\"没跟/没接\"类否定语义；③ 读已失效上下文（如出牌生效后的 teach()）的返回值必须先验证有效性，不得留永不触发的死分支。",
+      "probes": [
+        "probe-v129"
+      ]
+    },
+    {
+      "id": "P-BOMB-INITIATIVE-AND-LEVEL-ECONOMY",
+      "layer": "A",
+      "title": "多炸敢开路、单张慢慢来：炸够3门时中盘用四张炸抢牌权不被一刀切压住；级牌/大单留作收口，炸弹账本严格按最佳组牌单一口径",
+      "rule": "① 中盘自由领出、手上≥3门炸、炸完手数不涨、对手最少≥10张时，四张炸候选记 bombInitiative 并豁免 hardLeadEarly −170 罚分、进入 must（同花顺仍按大炸留收官管）；② 跟小单不烧级牌/王（lvWaste）、有炸托底时不领级牌孤张（lvHoldForRecapture）、有硬资产时不急着领最大单张（bigLeadEarly），三条均豁免\"王出完级牌是全场最大\"（unseenBeaterCount===0，fix106 正着不可罚）；③ 炸弹账本与 arrangeHand 同口径，同花顺拿走的牌不得再计入四张炸。",
+      "probes": [
+        "probe-v130"
       ]
     }
   ],
@@ -2468,6 +2486,82 @@
         {
           "file": "test/probe-v128.mjs",
           "item": "ITEM-Y7"
+        }
+      ]
+    },
+    {
+      "id": "C-0129-01",
+      "date": "2026-12-28",
+      "layer": "B",
+      "principle": "P-ACCOUNT-SINGLE-COUNT",
+      "say": "继续深入仔细地审查代码，持续迭代，修复bug和优化AI直到完美",
+      "expect": "partnerFeelScore 的 missedYield 单循环计数（missed=2 不再是 4）、扣分文案按真实次数、yieldScore 分母正确；comboTextSafe 五处调用全部传 combo 对象（话术显示真实牌型名）；readSignals 信号1 文案改\"连续两手都在出\"口径；judgeMyPlay 的 window/combo 点评挂 tHasAdvice 守卫；probe-v129 8 项全绿。",
+      "status": "fixed",
+      "fix": "guandan-partner.js（partnerFeelScore 双计修复 + comboTextSafe 五处传参）、guandan-teach.js（readSignals 信号1 文案纠偏）、guandan-game.js（judgeMyPlay 死分支守卫）。新增 test/probe-v129.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z1"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z2"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z3"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z4"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z5"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z6"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z7"
+        },
+        {
+          "file": "test/probe-v129.mjs",
+          "item": "ITEM-Z8"
+        }
+      ]
+    },
+    {
+      "id": "C-0130-01",
+      "date": "2026-12-29",
+      "layer": "A",
+      "principle": "P-BOMB-INITIATIVE-AND-LEVEL-ECONOMY",
+      "say": "手上有三个炸弹可以考虑炸了拿牌权；应该出4/应该出10慢慢来；这里推荐出级牌不合理，小单张出了用级牌收才是对的；只有一个炸弹，10在同花顺就没有四个10了",
+      "expect": "三炸在手时炸弹候选记 bombInitiative、不挂 hardLeadEarly；有 AAAA 托底时领大单 A 记 bigLeadEarly 且推荐小单；同花顺9♠-K♠占10♠后账本不列\"4张10\"、配补同花顺与四张炸只认一门；fix106 王出完级牌顶牌不受影响；probe-v130 5 项全绿。",
+      "status": "fixed",
+      "fix": "coach/brain.js：新增 bombInitiative 豁免与 must 接入；新增 lvWaste/lvHoldForRecapture/bigLeadEarly 三判据并以 unseenBeaterCount>0 豁免 fix106；炸弹账本按 arrangeHand 同源核对。新增 test/probe-v130.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v130.mjs",
+          "item": "ITEM-Z1"
+        },
+        {
+          "file": "test/probe-v130.mjs",
+          "item": "ITEM-Z2"
+        },
+        {
+          "file": "test/probe-v130.mjs",
+          "item": "ITEM-Z3"
+        },
+        {
+          "file": "test/probe-v130.mjs",
+          "item": "ITEM-Z4"
+        },
+        {
+          "file": "test/probe-v130.mjs",
+          "item": "ITEM-Z5"
         }
       ]
     }

@@ -343,11 +343,14 @@ export function readSignals(history, level, mySeat = 0) {
     const isMate = s === mate;
     const hs = lastN(s, 3);
     if (hs.length < 2) continue;
-    // 信号1：连续两圈不跟某牌型 → 该牌型薄
+    // 信号1：连续两手都在出同一牌型 → 这是他的主力路线（fix129 文案纠偏：
+    // history 里只有出牌记录、没有过牌，旧文案说成"两轮没接这型"与判据完全相反
+    // ——判据实际是"该座位最后两手都在出X"，真实含义是这门是他的主力型，
+    // 手里多半还有。实时 teach 话术与结算读牌都引用这段，必须与数据源一致。）
     const need = hs[1]?.combo?.t, need2 = hs[0]?.combo?.t;
     if (need && need === need2 && hs[0].seat === s) {
       out.push({ skill: 'watch_pass', seat: s, conf: 0.6,
-        text: `${nameOf(s, isMate)}连续两轮没跟${typeWord(need)}，这点数/牌型大概率薄` });
+        text: `${nameOf(s, isMate)}连续两手都在出${typeWord(need)}——这门是他的主力路线，他手里多半还有，压他之前先想想这一门` });
     }
     // 信号2：拆对出单 → 这点数他只剩1张
     const single = hs.filter(h => h.combo.t === 'single').map(h => rankOf(h.cards[0]));

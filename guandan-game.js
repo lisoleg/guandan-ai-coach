@@ -1203,11 +1203,16 @@ export class GuandanGame {
     const before = minHands(handBefore, this.level, { budget: 80 });
     const rest = handBefore.filter(c => !combo.cards.includes(c));
     const after = minHands(rest, this.level, { budget: 80 });
-    const t = this.teach();
     const lines = [];
     if (after > before) lines.push(`这手把手数从 ${before} 涨到 ${after}——拆了结构，后面要更多手才能走完`);
-    if (t.window) lines.push(`搭档这边其实有窗口：${comboText(t.window.play, this.level)} 他接得住，你还几乎不亏`);
-    if (t.combo && t.combo.cards.length && after === before) lines.push(`差别不大，更优的是${comboText(t.combo, this.level)}：${t.reasons[0] || ''}`);
+    const t = this.teach();
+    /* fix129（全码深扫）：本方法在出牌已生效后调用，此时 this.turn 已移交给
+     * 下一家——teach() 会因 turn!==0 早退、返回无 combo/window 的占位对象。
+     * 旧版无守卫直接读 t.window/t.combo，两句"搭档窗口/更优选择"点评永远不会
+     * 触发（隐性死代码）。加守卫：只有 teach() 真的算出建议时才挂这两句。 */
+    const tHasAdvice = !!(t && t.combo && t.combo.cards && t.combo.cards.length);
+    if (tHasAdvice && t.window) lines.push(`搭档这边其实有窗口：${comboText(t.window.play, this.level)} 他接得住，你还几乎不亏`);
+    if (tHasAdvice && after === before) lines.push(`差别不大，更优的是${comboText(t.combo, this.level)}：${t.reasons[0] || ''}`);
     if (!lines.length) lines.push('这手没问题，判断对了');
     return { level: after > before ? 'bad' : after === before ? 'ok' : 'soft', text: lines.join('。'), before, after };
   }

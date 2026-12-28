@@ -2042,6 +2042,50 @@ export function advise(ctx) {
       }
     }
 
+    /* fix130-C（2026-12-29，用户"跟单8为什么一下子要出最大的/这里推荐出级牌
+     * 不合理，小单张出了用级牌收才是对的"）：级牌/王是抢牌权、配炸的本钱，
+     * 不得当"最省跟法/清孤张"的耗材挥霍——
+     * ① 跟小单张：有更便宜的自然牌能压时，烧级牌/王单张 = 把后面抢牌权的
+     *    本钱一次花光，罚（例外：收官、没有更便宜的选择、或这手出完手数下降）；
+     * ② 自由领出：手上有硬资产（炸/同花顺）能收时，先出小单张钓一手、
+     *    级牌留着把牌权收回来（有打有收），领级牌清孤张罚；
+     * ③ 自由领出：手上有硬资产时领最大档（K/A）单张也别急——出张小的
+     *    慢慢来，大牌留着收口/收官（"慢慢来"）。 */
+    if (p.t === 'single' && TIER(p) === 0 && after >= before && liveOppMin() >= 6
+        /* fix106 豁免：王出完后级牌单张是全场最大单张（lvTopSingle 的正当路线），
+         * 此时级牌不是"本钱"而是收牌权的正解，不罚；同样，本身已无 unseen
+         * beater 的封顶单张也不罚。 */
+        && unseenBeaterCount(p, myHand, seen, lv) > 0) {
+      const lvSingle = p.cards.some(c => isJoker(c) || isWildCard(c, lv) || rankOf(c) === lv);
+      const ordLv = orderOfRank(lv, lv);
+      if (lvSingle && !isFree && last?.t === 'single') {
+        const cheaper = plays.some(q => q !== p && q.t === 'single' && TIER(q) === 0
+          && orderOfRank(q.rank ?? 0, lv) > orderOfRank(last.rank ?? 0, lv)
+          && orderOfRank(q.rank ?? 0, lv) < ordLv
+          && !q.cards.some(c => isJoker(c) || isWildCard(c, lv) || rankOf(c) === lv));
+        if (cheaper) {
+          add('misc', -80);
+          why.push('跟小单张用级牌/王太奢侈——有更便宜的自然牌能压，级牌留着抢牌权、配炸才是本钱');
+          facts.push({ k: 'lvWaste' });
+        }
+      } else if (lvSingle && isFree && (guard.hard || []).length >= 1) {
+        const smallLoose = [...guard.loose].some(c => !isJoker(c) && !isWildCard(c, lv)
+          && rankOf(c) !== lv && ordOf(c, lv) < ordLv);
+        if (smallLoose) {
+          add('misc', -60);
+          why.push('级牌虽是最散的孤张但不是最该先走的——手上有炸能收，先出小单张钓一手，级牌留着把牌权收回来（有打有收）');
+          facts.push({ k: 'lvHoldForRecapture' });
+        }
+      } else if (!lvSingle && isFree && after >= before && liveOppMin() >= 10
+          && rest.length >= 8 && orderOfRank(p.rank ?? 0, lv) >= 13
+          && (guard.hard || []).length >= 1
+          && !p.cards.some(c => isJoker(c) || isWildCard(c, lv) || rankOf(c) === lv)) {
+        add('misc', -25);
+        why.push('开局手上有硬资产能收——领单张别急着甩最大的，出张小的慢慢来，大牌留到收口/收官时用');
+        facts.push({ k: 'bigLeadEarly', rank: p.rank ?? null });
+      }
+    }
+
     /* 开局别急着三带二（v0.14）：三张和对子各有别的用处——三张能凑炸/钢板，
      * 对子能留着送对家，一次捆掉两样，后面就少两个变化。
      * 但"无鬼打一夯"是正口诀：手上没王的时候，三带二快速清小牌是对的，不罚。
@@ -2564,6 +2608,10 @@ export function advise(ctx) {
        * 控制权，该先走弱手省弹药）+ 主攻 + 剩手 ≤ 5 + 手里炸弹（4张炸/癞子准炸）≥ 2
        * + 非炸手数 ≤ 2。 */
       const bombsInHand = bombsInHand0;
+      /* fix130-B：多炸开路——3 门炸在手、中盘、炸完手数不涨的四张炸领出，
+       * 算"该开就开"的节奏牌（见 must 处注释）。 */
+      const bombInitiative = p.t === 'bomb' && isFree && after <= before
+        && liveOppMin() >= 10 && bombsInHand0 >= 3;
       /* ownRush 只补位：有"手数进度同样好（after 不比炸差）"的普通跟法时，
        * 普通跟法优先、炸弹不抢这个出场位（test-v16①：三J 在桌、三个A 正好
        * 反压且进度相同——炸弹别来搅局）；只有普通牌压不住/压了进度更差时，
@@ -2624,7 +2672,14 @@ export function advise(ctx) {
          * 跑，我方却把炸弹憋到输——双上输整局代价最大。对手已走完一家时，
          * 炸弹"留后手"的价值清零：拦住二游比什么都重要，对手 ≤8 张该炸就炸。） */
         || (!isFree && [0, 1, 2, 3].some(s2 => s2 !== mySeat && s2 !== partnerSeat
-              && (counts[s2] ?? 27) === 0) && oppMin3 <= 8));
+              && (counts[s2] ?? 27) === 0) && oppMin3 <= 8)
+        /* fix130-B（2026-12-29，用户"手上有三个炸弹，可以考虑炸了拿牌权的"）：
+         * 多炸在手的中盘领出不该被 hardLeadEarly 一刀切按"留炸收官"剪掉——
+         * 炸够 3 门、对手还远没到危险线时，用四张炸抢一次牌权接着走牌，
+         * 剩下的炸照样有反压/收官的余量，这正是"该开就开"的节奏牌。
+         * 豁免收窄：只豁免 4 张炸（同花顺仍按"大炸留收官"的既有纪律管）、
+         * 炸完手数不涨（after <= before）、对手最少 ≥10 张。 */
+        || bombInitiative);
       /* fix47-N1（2026-11-26，用户"先jjjj炸弹是不是有风险被压就得不到二游要计算
        * 啊-现在看不到精细的算牌过程"）：开炸的风险账要亮出来——按记牌口径数
        * "外面还可能有多少门更大的炸"（未见 ≥4 张的更大点数 + 未见的王），
@@ -2650,10 +2705,14 @@ export function advise(ctx) {
        * "先清散张"反超；等对手快走完或能连着收官时再用。
        * （放在 keep 判定之前：被 keep=false 排除的候选也要带上这个理由） */
       if (isFree && after >= 2 && liveOppMin() >= 5 && rest.length >= 3
-          && !allHardHand && !restAllHard) {
+          && !allHardHand && !restAllHard && !bombInitiative) {
         add('misc', -(170));
         why.push(`对手还都有一把牌（最少的 ${liveOppMin()} 张），这手硬牌甩出去只换一次牌权，剩下的散牌还是难走——先清散牌，硬牌留到能收官或反制时再用`);
         facts.push({ k: 'hardLeadEarly', n: liveOppMin() });
+      } else if (bombInitiative) {
+        add('misc', 30);
+        why.push(`手上炸够多（${bombsInHand0} 门）——用这手炸抢牌权接着走牌，剩下的炸留作反压/收官，该开就开`);
+        facts.push({ k: 'bombInitiative', n: bombsInHand0 });
       }
       /* fix49-H（2026-11-26，用户截图"出对J——清掉1张散牌，更要拆同花顺10"
        * "这里拆了同花顺风险太大"）：残局（手上 ≤10 张）手里有整条现成同花顺

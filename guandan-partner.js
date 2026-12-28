@@ -403,8 +403,11 @@ export function partnerFeelScore(log, mySeat, partnerSeat, mem) {
     (rank === 1 ? 12 : 0) + bombUsed * 6 + (lastOfHis && lastOfHis.cards.length >= 5 ? 7 : 0));
 
   // ── 正向：我正确让牌的次数
+  /* fix129（2026-12-28，全码深扫）：旧版 missedYield 在两个循环里各数一遍——
+   * 上面一行先数了一遍，下面一行又数一遍，missedYield 翻倍 → 结算页
+   * "该让没让：N 次"虚报两倍、扣分明细同步虚报、yieldScore 分母被撑大。
+   * 两个标记在同一循环里各数一次即可。 */
   let yieldCount = 0, missedYield = 0;
-  for (const p of mine) if (p.missedYield) missedYield++;
   for (const p of mine) { if (p.yielded) yieldCount++; if (p.missedYield) missedYield++; }
   const yieldable = yieldCount + missedYield;
   const yieldScore = Math.round(TUNE.YIELD_W * (yieldable ? yieldCount / yieldable : (yieldCount ? 1 : 0)));
@@ -506,13 +509,13 @@ export function explainPartnerMove(a) {
       if (mine.breaks) lines.push(`拆了${mine.breaks}，拆完它就没了，后面只能一张张走`);
       if (seatOfLast === partner?.seat) lines.push('压的是搭档的牌，牌权从他手里被你拿走了');
       if (cost >= 1) lines.push(`比最优多走 ${cost} 手，多的这几手就是留给对手的机会`);
-      lines.push(`其实${comboTextSafe(best.play.cards, L)}出去${best.beatsAllSeen ? '我看到的牌里没人压得过它' : '搭档有机会顺着接'}，牌权还在我们这边`);
+      lines.push(`其实${comboTextSafe(best.play, L)}出去${best.beatsAllSeen ? '我看到的牌里没人压得过它' : '搭档有机会顺着接'}，牌权还在我们这边`);
       mineCmt = { level: cost >= 2 ? 'bad' : 'soft', text: lines.join('。') + '。' };
     }
   }
 
   return {
-    bestText: best.play ? comboTextSafe(best.play.cards, L) : '不出，让给搭档',
+    bestText: best.play ? comboTextSafe(best.play, L) : '不出，让给搭档',
     why,
     mine: mineCmt,
     // 一句话版本：给"低干扰实时提示"用，手机上就显示这一行
@@ -528,11 +531,11 @@ function tradeoff(mine, best, L) {
 
 function oneLiner(best, mine, partner, mem, seatOfLast, L) {
   if (seatOfLast === partner?.seat && best.play)
-    return `搭档在推进，出${comboTextSafe(best.play.cards, L)}顺着他走，别抢牌权`;
+    return `搭档在推进，出${comboTextSafe(best.play, L)}顺着他走，别抢牌权`;
   if (partner?.aboutToWin && best.play)
-    return `搭档只剩 ${partner.left} 张，出${comboTextSafe(best.play.cards, L)}让他接，你别急着出大牌`;
+    return `搭档只剩 ${partner.left} 张，出${comboTextSafe(best.play, L)}让他接，你别急着出大牌`;
   if (best.play && best.reason?.length)
-    return `出${comboTextSafe(best.play.cards, L)}：${best.reason[0]}`;
+    return `出${comboTextSafe(best.play, L)}：${best.reason[0]}`;
   return '这手让给搭档，他的牌比我值钱';
 }
 
