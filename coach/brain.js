@@ -334,7 +334,20 @@ export function advise(ctx) {
       }
       if (!orphans.length) return true;
       const rg = arrangeHand(myHand.filter(c => !cand.cards.includes(c)), lv).groups || [];
-      return orphans.every(o => rg.some(g2 => g2.kind !== 'single' && g2.kind !== 'wild'
+      /* fix131（2026-12-29，用户"打J没必要啊，你自己也矛盾了，拆了钢板，
+       * 让对家继续走单牌就好啊"）：fix128 只验"残余成员各自有归宿"，漏了一类
+       * 真拆——从钢板/三连对这种 6 张一次走的整组资产里抽走 1 张，残余
+       * JJQQQ 能重排成「对J + 三张Q」，每张都有非散张归宿，可整组已被降级
+       * 成两手（1 手→2 手），正是玩家说的"拆了钢板"。整组资产必须整着保住：
+       * 被碰的连对/钢板残余成员仍须落在同 kind 的整组里（或残余为空＝候选
+       * 整组出走/只碰散张）才算零拆损，否则 keepLiandui −150 硬红线照常生效。 */
+      const wholeKept = damaged.filter(g => g.kind === 'liandui' || g.kind === 'gangban')
+        .every(g => {
+          const rem = (g.cards || []).filter(x => !cand.cards.includes(x));
+          return !rem.length || rg.some(g2 => g2.kind === g.kind
+            && rem.every(x => (g2.cards || []).includes(x)));
+        });
+      return wholeKept && orphans.every(o => rg.some(g2 => g2.kind !== 'single' && g2.kind !== 'wild'
         && (g2.cards || []).includes(o)));
     } catch { return false; }
   };
@@ -4588,7 +4601,17 @@ export function advise(ctx) {
       myRole: roles.mine,
       oppMinLeft: liveOppMin(),   // fix58-C：对手濒临走完时让牌逻辑翻转
     });
-    if (y.yield && best.s < 30) {
+    /* fix131（2026-12-29，用户"打J没必要啊，你自己也矛盾了，拆了钢板，
+     * 让对家继续走单牌就好啊"）：对家只剩 ≤3 张正在推进、我方压牌又要拆
+     * 钢板/三连对/同花顺/炸这类整组资产时，soft 让牌不能被 best.s >= 30 的
+     * 软账顶掉——拆整组去抢对家的牌权本来就不是账能抵消的。仅两种例外：
+     * 出完这手自己直接走完（winsNow），或对手 ≤4 张必须抢牌权拦人。 */
+    const partnerRush = partner && partner.aboutToWin && (partner.left ?? 99) <= 3;
+    const wholeBreak = /钢板|三连对|同花顺|炸|天王/.test(best.brk || '')
+      || (best.facts || []).some(f => f.k === 'keepLiandui' || f.k === 'keepTonghua' || f.k === 'assetTear');
+    const winsNow4 = best.p.cards.length === myHand.length;
+    if (y.yield && (best.s < 30
+        || (partnerRush && wholeBreak && !winsNow4 && liveOppMin() > 4))) {
       const passable = myHand.length && true;
       const n0 = narrate({ combo: null, facts: [{ k: 'yieldPartner' }], passHeadline: '对家的牌不压，牌权留给他' });
       return pack({ combo: null, pass: passable, window: null, yield: y, roles, myPower,

@@ -93,13 +93,16 @@ check('ITEM-Z5 三带二拆牌账只认最佳组牌里真实成立的三头（�
   }
 });
 
-check('ITEM-Z6 源码：拆牌豁免为 noNewOrphans 零拆损判据（fix128 泛化）+ bestTrioRanks 门禁', () => {
+check('ITEM-Z6 源码：拆牌豁免为 noNewOrphans 零拆损判据（fix128 泛化 + fix131 整组保全）+ bestTrioRanks 门禁', () => {
   // 直接读取源码做静态契约（防止以后有人把软结构从豁免名单里删回去）
   const code = readFileSync(new URL('../coach/brain.js', import.meta.url), 'utf8');
   assert(/const noNewOrphans = \(cand\) =>/.test(code),
     '缺 noNewOrphans 零拆损判据（fix128 应替代 trioLocked）');
-  assert(/kind !== 'single' && g2\.kind !== 'wild'/.test(code.slice(code.indexOf('const noNewOrphans'), code.indexOf('const noNewOrphans') + 900)),
+  const body = code.slice(code.indexOf('const noNewOrphans'), code.indexOf('const noNewOrphans') + 2200);
+  assert(/kind !== 'single' && g2\.kind !== 'wild'/.test(body),
     'noNewOrphans 未对残余成员验非散张归宿');
+  assert(/const wholeKept = damaged\.filter\(g => g\.kind === 'liandui' \|\| g\.kind === 'gangban'\)/.test(body),
+    'noNewOrphans 缺 fix131 钢板/三连对整组保全判据');
   assert(/cnt0 >= 3 && !noNewOrphans\(p\)/.test(code), '跟对拆三张罚分未接 noNewOrphans 豁免');
   assert(/cnt0 >= 2 && !noNewOrphans\(p\)/.test(code), '跟单拆对/拆三张罚分未接 noNewOrphans 豁免');
   assert(/const bestTrioRanks = new Set\(\)/.test(code), '缺 bestTrioRanks（最佳组牌真实三头集合）');

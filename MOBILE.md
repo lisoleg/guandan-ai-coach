@@ -247,3 +247,9 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **② 单张经济**：`lvWaste` / `lvHoldForRecapture` / `bigLeadEarly` 三条罚分，统一以 `unseenBeaterCount>0` 豁免 fix106「王出完级牌顶牌」正着。
 - **③ 账本同源**：`bombLedger` 与 `arrangeHand` 一致，同花顺占走的牌不重复计入四张炸。
 - **守门**：新增 `node test/probe-v130.mjs` 5/0（`ITEM-Z1~Z5`）挂 gate.mjs；账本新增 A 层原则 `P-BOMB-INITIATIVE-AND-LEVEL-ECONOMY` 与案例 `C-0130-01`。
+
+## 二十二、fix131：整组资产不可降级拆解 / 对家快走完硬让（1.6.6 / 141）
+
+- **根因**：fix128 的 `noNewOrphans` 只验孤张、不验整组，钢板抽一张 J 后残余 `JJQQQ` 重排成「对 J + 三张 Q」被误判零拆损，`keepLiandui` −150 硬红线被短路；④ 压对家的 soft 让牌又被 `best.s < 30` 阈值卡住，高分拆组候选可压过；`explain.js` 的 `structHit` gap===0 与 `bombBackup` 叠出"拆了钢板组不回来 / 手数不变但清散牌 / 还有同花顺兜底不亏"自相矛盾文案。
+- **修复**：`noNewOrphans` 增 `wholeKept`（被碰钢板/三连对残余仍须落在同 kind 整组，或残余为空）；④ 增 `partnerRush && wholeBreak` 硬让（保留 winsNow 与对手 ≤4 张例外）；`explain.js` 两处文案按真实账改正。
+- **守门**：新增 `node test/probe-v131.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs，`probe-v126.mjs` Z6 静态契约同步；账本新增 A 层原则 `P-WHOLE-GROUP-INTEGRITY` 与案例 `C-0131-01`。
