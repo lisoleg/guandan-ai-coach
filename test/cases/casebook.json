@@ -1,5 +1,5 @@
 {
-  "version": "1.01111",
+  "version": "1.011111",
   "updatedAt": "2026-12-29",
   "note": "牌例账本：用户每指出一个例子先入账、定层、标原则，再决定改不改代码。A/B 层必须当场修完（挂账即闸门失败）；C 层只在同一原则满 3 例后才升级为规则。目的是让『感觉没有尽头』变成可结算的账：每轮新增的 C 层案例要么凑够 3 例变成一条规则，要么永久留在案例库里当已知取舍，不再反复扰动打分。",
   "layers": {
@@ -462,6 +462,15 @@
       "rule": "① noNewOrphans 零拆损除验残余成员各自有非散张归宿外，还须验被碰的钢板/三连对残余仍落在同 kind 整组里（或残余为空＝整组出走/只碰散张），否则 keepLiandui −150 硬红线照常生效；② 压对家分支 ④ 的 soft 让牌在 partner.aboutToWin && left<=3 且候选拆钢板/三连对/同花顺/炸时不受 best.s<30 阈值限制（winsNow 或对手<=4 张拦人除外）；③ explain.js 的 structHit gap===0 与 bombBackup 不得同时宣称\"拆了整组组不回来\"与\"清掉散牌/还有同花顺兜底不亏\"，带拆组事实时必须点明反制资产救不回已拆整组。",
       "probes": [
         "probe-v131"
+      ]
+    },
+    {
+      "id": "P-ZERO-LEFT-HUMAN-WORDING",
+      "layer": "B",
+      "title": "剩牌归零说「没有了」不说「只剩0张」：源头按 cardsLeftText 生成、出口按 polishZeroCards 兜底净化",
+      "rule": "所有用户可见文案（提示正文/coop/story、解释层 stateLine 与 headlineOf、复盘逐手点评/ deductions / highlights、搭档让牌理由、记牌器面板）在剩牌为 0 时不得出现「只剩0张/还剩0张/剩0张/（0 张）」，统一说「没有了」或「已经走完」。两道防线：① 源头用 cardsLeftText(n)（n>0 →「N 张」，否则「没有了」）并对已走完座位单列分支；② brain.pack、explainDecision/headlineOf、js/yield、guandan-game 复盘与 index.html setTip 出口统一过 polishZeroCards / polishZeroIn。不得改变任何打分与行为。",
+      "probes": [
+        "probe-v132"
       ]
     }
   ],
@@ -2610,6 +2619,46 @@
         },
         {
           "file": "test/probe-v131.mjs",
+          "item": "ITEM-Z7"
+        }
+      ]
+    },
+    {
+      "id": "C-0132-01",
+      "date": "2026-12-29",
+      "layer": "B",
+      "principle": "P-ZERO-LEFT-HUMAN-WORDING",
+      "say": "只剩0张这种说法不如说没有了",
+      "expect": "级牌/A 外面出完说「级牌外面没有了」「A 外面没有了」；对家一手出完时说「搭档已经走完了」而不是「搭档只剩 0 张了」；记牌器 0 张显示「（没有了）」；提示正文/复盘/让牌理由均不出现「0 张」；probe-v132 7 项全绿。",
+      "status": "fixed",
+      "fix": "新增 coach/zero-text.js（cardsLeftText / polishZeroCards / polishZeroIn）；coach/explain.js 的 stateLine 与两个导出出口、coach/brain.js pack、guandan-game.js 复盘与 _teachHook 对家出完分支、js/yield.js、index.html setTip 与复盘/记牌器渲染全部接入。新增 test/probe-v132.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z1"
+        },
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z2"
+        },
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z3"
+        },
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z4"
+        },
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z5"
+        },
+        {
+          "file": "test/probe-v132.mjs",
+          "item": "ITEM-Z6"
+        },
+        {
+          "file": "test/probe-v132.mjs",
           "item": "ITEM-Z7"
         }
       ]

@@ -13,11 +13,12 @@
  * }
  */
 import { estimateHands } from '../guandan-core.js';
+import { polishZeroCards } from '../coach/zero-text.js';
 
 export const ROLE = { LEAD: 'lead', SUPPORT: 'support', UNKNOWN: 'unknown' };
 
-const no  = (why, level = 'none') => ({ shouldYield: false, why, level });
-const yes = (why, level = 'soft')  => ({ shouldYield: true,  why, level });
+const no  = (why, level = 'none') => ({ shouldYield: false, why: polishZeroCards(why), level });
+const yes = (why, level = 'soft')  => ({ shouldYield: true,  why: polishZeroCards(why), level });
 
 /** "搭档比我快"判定：把双方量纲对齐到"张"。
  *  有真实手牌 → estimateHands 逐手估算我的手数，按我的平均每手张数换算；
@@ -49,8 +50,8 @@ export function shouldYield(ctx) {
   // ⑤ 搭档是主攻，牌权归他
   if (partnerRole === ROLE.LEAD) return yes('搭档是主攻，牌权归他', 'hard');
 
-  // ⑥ 搭档快走完，让他走
-  if (partnerLeft <= 3) return yes(`搭档只剩${partnerLeft}张`, 'hard');
+  // ⑥ 搭档快走完，让他走（已走完＝0 张的搭档不在此列，不说"只剩0张"）
+  if (partnerLeft > 0 && partnerLeft <= 3) return yes(`搭档只剩${partnerLeft}张`, 'hard');
 
   // ⑦ 我手数多、搭档牌少，他更快（逐手估算，量纲对齐到"张"）
   if (partnerFaster(ctx)) return yes('我这把要好几手，搭档比我快');
@@ -69,16 +70,16 @@ export function judgeYieldResult(ctx, actual) {
   if (v.shouldYield && actual === 'play') {
     return {
       ok: false, weight: -18, level: v.level,
-      plain: `第${h}手：搭档剩${ctx.partnerLeft}张，这手你能压但该让——${v.why}，牌权从他手里被你拿走了`,
+      plain: polishZeroCards(`第${h}手：搭档剩${ctx.partnerLeft}张，这手你能压但该让——${v.why}，牌权从他手里被你拿走了`),
     };
   }
   if (v.shouldYield && actual === 'pass') {
-    return { ok: true, weight: 8, level: v.level, plain: `第${h}手：让得对，${v.why}，搭档继续主导` };
+    return { ok: true, weight: 8, level: v.level, plain: polishZeroCards(`第${h}手：让得对，${v.why}，搭档继续主导`) };
   }
   // 该压却过了：只对"对手快走完"这一种算错，其余不打扰用户
   if (!v.shouldYield && actual === 'pass' && v.level === 'must') {
     return { ok: false, weight: -10, level: 'must',
-      plain: `第${h}手：对手只剩${ctx.oppMin}张，这手该压没压，等于放他走` };
+      plain: polishZeroCards(`第${h}手：对手只剩${ctx.oppMin}张，这手该压没压，等于放他走`) };
   }
   return { ok: true, weight: 0, level: v.level, plain: null };
 }

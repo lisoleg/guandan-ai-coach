@@ -24,6 +24,7 @@
  */
 import { comboText, rankOf, suitOf, isJoker, orderOfRank } from '../guandan-core.js';
 import { tipTag, tipShortTitle } from './tips.js';
+import { cardsLeftText, polishZeroCards, polishZeroIn } from './zero-text.js';
 
 const SEAT = { 0: '你', 1: '右手AI', 2: '对家', 3: '左手AI' };
 const TYPE_CN = {
@@ -630,11 +631,12 @@ function stateLine(tr, cited) {
       : (tr.mineJokers > 0 ? `王外面已经出完了——你手里这 ${tr.mineJokers} 张就是全场最后的王，压谁都稳` : '王已经出完了')}`
     : '';
   const lvl = tr.levelOut != null
-    ? `，级牌外面还剩 ${tr.levelOut} 张`
+    ? `，级牌外面${cardsLeftText(tr.levelOut)}`
     : '';
   /* fix45-C（2026-11-25，用户"要考虑剩牌和猜各家的牌"）：①行补 A 计数和
-   * 断张猜牌——K/A/2 几乎没露面的门多半攥在对手手里，防成把/防炸。 */
-  const ace = tr.acesOut != null ? `，A 外面还剩 ${tr.acesOut} 张` : '';
+   * 断张猜牌——K/A/2 几乎没露面的门多半攥在对手手里，防成把/防炸。
+   * fix132：外面已经出完时说"没有了"，不说"还剩 0 张"。 */
+  const ace = tr.acesOut != null ? `，A 外面${cardsLeftText(tr.acesOut)}` : '';
   /* fix69-D（img1/img7）：对家没打出过大王，就记下来——他手上大概率没有大王，
    * 别指望他压对手的大牌，也别把牌权全押在"对家有大王接应"上。 */
   /* fix77：这句压到 23 字——620 护栏下，一行数牌占 177 字会把后面的备选账全挤掉。
@@ -1328,7 +1330,7 @@ export function explainDecision(tr) {
       }
     }
   }
-  return { lines: out, headline: head || '', why: lines.slice(0, 3).join(' ') };
+  return polishZeroIn({ lines: out, headline: head || '', why: lines.slice(0, 3).join(' ') });
 }
 
 /** 一句话结论（提示条第一行 / 回放"AI 判断"用）：只讲最硬的那条理由 */
@@ -1372,7 +1374,7 @@ export function headlineOf(tr) {
     bits.push('先抢一手牌权');
   }
   if (!bits.length) bits.push('这是眼下最省的一手');
-  return `出${name} —— ${bits.join('，')}`;
+  return polishZeroCards(`出${name} —— ${bits.join('，')}`);
 }
 
 export const __test = { sent, stateLine, goalLine, headlineOf, TIP_REF, cite };

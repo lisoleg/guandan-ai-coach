@@ -253,3 +253,9 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **根因**：fix128 的 `noNewOrphans` 只验孤张、不验整组，钢板抽一张 J 后残余 `JJQQQ` 重排成「对 J + 三张 Q」被误判零拆损，`keepLiandui` −150 硬红线被短路；④ 压对家的 soft 让牌又被 `best.s < 30` 阈值卡住，高分拆组候选可压过；`explain.js` 的 `structHit` gap===0 与 `bombBackup` 叠出"拆了钢板组不回来 / 手数不变但清散牌 / 还有同花顺兜底不亏"自相矛盾文案。
 - **修复**：`noNewOrphans` 增 `wholeKept`（被碰钢板/三连对残余仍须落在同 kind 整组，或残余为空）；④ 增 `partnerRush && wholeBreak` 硬让（保留 winsNow 与对手 ≤4 张例外）；`explain.js` 两处文案按真实账改正。
 - **守门**：新增 `node test/probe-v131.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs，`probe-v126.mjs` Z6 静态契约同步；账本新增 A 层原则 `P-WHOLE-GROUP-INTEGRITY` 与案例 `C-0131-01`。
+
+## 二十三、fix132：零张文案说「没有了」（1.6.7 / 142）
+
+- **问题**：剩牌归零时提示/解释/复盘里出现「只剩 0 张 / 还剩 0 张」，用户要求改说「没有了」。
+- **修复**：新增 `coach/zero-text.js`（`cardsLeftText` / `polishZeroCards` / `polishZeroIn`）；源头修正 `explain.stateLine` 级牌与 A 计数、`guandan-game._teachHook` 对家出完、`brain.js` 无牌可出局面行、`js/yield.js` 搭档已走完、`index.html` 记牌器 0 张；出口 `brain.pack` / `explainDecision` / `headlineOf` / `guandan-game` 复盘 / `setTip` 全链路净化，不动打分与行为。
+- **守门**：新增 `node test/probe-v132.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs；账本新增 B 层原则 `P-ZERO-LEFT-HUMAN-WORDING` 与案例 `C-0132-01`。

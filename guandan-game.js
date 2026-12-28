@@ -16,6 +16,7 @@ import { judgeYieldResult, ROLE } from './js/yield.js';
 import { endgameRule } from './coach/tactics.js';
 import { brokeWhat } from './coach/hand-view.js';   // fix57-A：复盘拆结构判定与提示同口径
 import { cardTracker } from './coach/tracker.js';
+import { polishZeroIn } from './coach/zero-text.js';
 import { ScoreTracker } from './js/partner-score.js';
 
 export const PHASE = { DEAL: '发牌', TRIBUTE: '进贡', PLAY: '出牌', OVER: '本局结束' };
@@ -578,7 +579,9 @@ export class GuandanGame {
     this._memLine = memoryLine(this.seen, this.hands[0], this.level);
     this.emit('mem', { line: this._memLine, tracker: this.tracker() });
     let tip = null;
-    if (seat === 2 && this.hands[2].length <= 2) tip = `搭档只剩 ${this.hands[2].length} 张了，准备好让他上手`;
+    /* fix132：对家这一手直接出完时 hands[2].length===0，不能说"搭档只剩 0 张了" */
+    if (seat === 2 && this.hands[2].length === 0) tip = '搭档已经走完了，接下来靠你自己抢牌权';
+    else if (seat === 2 && this.hands[2].length <= 2) tip = `搭档只剩 ${this.hands[2].length} 张了，准备好让他上手`;
     else if (seat === 2) tip = '对家出牌：同队，一般不硬压，留着控场';
     const mt = memoryTip(combo, this.seen, this.hands[0], this.level);
     if (mt && seat !== 0) tip = tip ? `${tip}｜${mt}` : mt;
@@ -974,7 +977,7 @@ export class GuandanGame {
       lines.length = 0;
       lines.push(...kept, { g: 'good', t: '这一手正是 AI 当时的建议——手数/拆结构的代价它打分时都算过，是拿牌权或时机换的，不算失误' });
     }
-    return { grade, lines };
+    return polishZeroIn({ grade, lines });
   }
 
   /**
@@ -1095,7 +1098,7 @@ export class GuandanGame {
     }
     if (!best) return null;
     const whyTxt = best.why.length ? best.why.join('、') : '不拆结构、大牌代价最小';
-    return { combo: best.p, text: `这步应该出 ${comboText(best.p, lv)}——${whyTxt}` };
+    return polishZeroIn({ combo: best.p, text: `这步应该出 ${comboText(best.p, lv)}——${whyTxt}` });
   }
 
   _settle() {
@@ -1214,7 +1217,7 @@ export class GuandanGame {
     if (tHasAdvice && t.window) lines.push(`搭档这边其实有窗口：${comboText(t.window.play, this.level)} 他接得住，你还几乎不亏`);
     if (tHasAdvice && after === before) lines.push(`差别不大，更优的是${comboText(t.combo, this.level)}：${t.reasons[0] || ''}`);
     if (!lines.length) lines.push('这手没问题，判断对了');
-    return { level: after > before ? 'bad' : after === before ? 'ok' : 'soft', text: lines.join('。'), before, after };
+    return polishZeroIn({ level: after > before ? 'bad' : after === before ? 'ok' : 'soft', text: lines.join('。'), before, after });
   }
 }
 

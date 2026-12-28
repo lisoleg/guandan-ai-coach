@@ -20,6 +20,7 @@ import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './protect.j
 import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger, PARTNER_TABLE } from './tactics.js';
 import { outsideCount } from './tracker.js';
 import { lookahead } from './lookahead.js';
+import { polishZeroCards, polishZeroIn } from './zero-text.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
 const isBoom = (c) => TIER(c) > 0;
@@ -230,7 +231,17 @@ export function advise(ctx) {
   const firstLead = isFree && totalLeft >= 108;
   const plays = legalPlays(myHand, isFree ? null : last, lv);
   const coop = [];                    // 本手的"配合对家"细化动作（UI 原样展示）
-  const pack = (o) => ({ coop, ...o });
+  /* fix132（2026-12-29，用户「只剩0张这种说法不如说没有了」）：所有对用户
+   * 可见的文案字段统一过一遍零张净化——任何模块拼出「只剩 0 张 / 还剩 0 张」
+   * 都改说「没有了」，不改任何打分与行为。 */
+  const pack = (o) => {
+    const out = { coop: coop.map(polishZeroCards), ...o };
+    for (const k of ['text', 'story', 'altText', 'headline'])
+      if (typeof out[k] === 'string') out[k] = polishZeroCards(out[k]);    if (Array.isArray(out.reasons)) out.reasons = out.reasons.map(polishZeroCards);
+    if (out.roles) out.roles = polishZeroIn(out.roles);
+    if (out.yield) out.yield = polishZeroIn(out.yield);
+    return out;
+  };
 
   /* 读牌（2026-11-11 新增）：对手"不要过"的牌型= 他接不住的那一门。
    * 这是公开信息，不算读心；和 AI 引擎用的是同一套推断。 */
@@ -257,7 +268,7 @@ export function advise(ctx) {
     const near0 = [1, 3].map(s2 => ({ seat: s2, left: counts[s2] ?? 27 })).filter(o => o.left > 0).sort((a, b) => a.left - b.left)[0];
     const mate0 = counts[partnerSeat] ?? 27;
     const lines = [
-      `我先把牌数一遍：你手上 ${myHand.length} 张；${[1, 3].map(s2 => `${{ 1: '右手AI', 3: '左手AI' }[s2]} ${counts[s2] ?? 27} 张`).join('、')}${mate0 > 0 ? `，对家 ${mate0} 张` : '，对家已经走完'}。`,
+      `我先把牌数一遍：你手上 ${myHand.length} 张；${[1, 3].map(s2 => `${{ 1: '右手AI', 3: '左手AI' }[s2]} ${(counts[s2] ?? 27) > 0 ? `${counts[s2] ?? 27} 张` : '没有了'}`).join('、')}${mate0 > 0 ? `，对家 ${mate0} 张` : '，对家已经走完'}。`,
       isFree ? '眼下没有能出的牌型，检查一下牌是不是理错了。' : (lastPlayer === partnerSeat
         ? /* fix57-K（2026-12-01，用户截图"这里不要关键还是因为不要去压对家的牌啊"）：
            * 对家领的牌就算压得过也先不压（慎接对家牌）；这一门还压不过时，

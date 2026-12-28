@@ -813,6 +813,7 @@ import { initAds, showCoverAd, hideCoverAd, maybeShowAppOpen, maybeShowInterstit
 import { initNativeShell } from './js/native-shell.js';
 import { applyLegacyCompat } from './js/legacy-compat.js';
 import { handLayoutMetrics } from './js/hand-layout.js';
+import { polishZeroCards } from './coach/zero-text.js';
 /* fix117：老 Android WebView（Mate7）flex gap / inset / env 兼容垫片，必须在首帧布局前执行 */
 window.__legacyCss = applyLegacyCompat();
 /* fix120：卓易通窗口缩放 / 横竖屏切换后重算手牌重叠，避免沿用旧视口的负边距 */
@@ -929,7 +930,7 @@ function renderCheat() {
       const p = handPower([...hand], game.level);
       pw = `｜牌力 ${p.score} 分 · ${p.hands} 手${p.bombs ? ` · ${p.bombs} 炸` : ''}`;
     } catch { /* 牌力算不动就不显示 */ }
-    return `<div class="cheat-seat"><b>${label}（${hand.length} 张）${pw}</b><div>` +
+    return `<div class="cheat-seat"><b>${label}${hand.length ? `（${hand.length} 张）` : '（没有了）'}${pw}</b><div>` +
       blocks.map(b => `<span class="cheat-block">${b.map(cheatCardTxt).join(' ')}</span>`).join('') +
       `</div></div>`;
   }).join('');
@@ -1578,6 +1579,10 @@ window.backToSetup = () => {
 };
 
 function setTip(s, coop, story) {
+  /* fix132：所有上屏文案统一兜底——零张说"没有了"，不说"只剩0张" */
+  s = polishZeroCards(s);
+  if (Array.isArray(coop)) coop = coop.map(polishZeroCards);
+  if (Array.isArray(story)) story = story.map(polishZeroCards);
   const el = $('tip');
   el.innerHTML = '';
   const main = document.createElement('div');
@@ -1796,7 +1801,7 @@ function showReview(e) {
 
     <section class="rv-block">
       <h4><span>我的水平</span><b>${self.total}</b><i>名次 40% · 效率 25% · 结构 20% · 收尾 15%</i></h4>
-      ${self.lines.map(l => `<p class="rv-line">${l}</p>`).join('')}
+      ${self.lines.map(l => `<p class="rv-line">${polishZeroCards(l)}</p>`).join('')}
       <div class="rv-tags">
         <span class="rv-tag ${self.parts.rank >= 82 ? 'ok' : self.parts.rank < 60 ? 'bad' : 'warn'}">名次 ${self.parts.rank}</span>
         <span class="rv-tag ${self.parts.eff >= 75 ? 'ok' : self.parts.eff < 55 ? 'bad' : 'warn'}">效率 ${self.parts.eff}</span>
@@ -1807,15 +1812,15 @@ function showReview(e) {
 
     <section class="rv-block">
       <h4><span>配合对家的水平</span><b>${coop.total}</b><i>${(coop.grade || {}).word || ''}</i></h4>
-      ${coop.lines.map(l => `<p class="rv-line">${l}</p>`).join('')}
+      ${coop.lines.map(l => `<p class="rv-line">${polishZeroCards(l)}</p>`).join('')}
       <div class="rv-tags">
         <span class="rv-tag ${coop.parts.feed == null ? '' : coop.parts.feed >= 70 ? 'ok' : 'bad'}">喂牌 ${coop.parts.feed ?? '未出现'}</span>
         <span class="rv-tag ${coop.parts.yield == null ? '' : coop.parts.yield >= 70 ? 'ok' : 'bad'}">让牌 ${coop.parts.yield ?? '未出现'}</span>
         <span class="rv-tag ${coop.parts.steal == null ? '' : coop.parts.steal >= 100 ? 'ok' : 'bad'}">抢头游 ${coop.parts.steal ?? '无'}</span>
         <span class="rv-tag ${coop.parts.assist == null ? '' : 'ok'}">上手 ${coop.parts.assist ?? '未出现'}</span>
       </div>
-      ${((e.feel || {}).deductions || []).map(d => `<p class="rv-line bad">⚠ ${d.text}<br>改法：<b>${d.fix}</b></p>`).join('')}
-      ${((e.feel || {}).highlights || []).map(h => `<p class="rv-line good">✨ ${h}</p>`).join('')}
+      ${((e.feel || {}).deductions || []).map(d => `<p class="rv-line bad">⚠ ${polishZeroCards(d.text)}<br>改法：<b>${polishZeroCards(d.fix)}</b></p>`).join('')}
+      ${((e.feel || {}).highlights || []).map(h => `<p class="rv-line good">✨ ${polishZeroCards(h)}</p>`).join('')}
     </section>
 
     <p class="dim">牌账：${game._memLine || ''}</p>
@@ -1889,7 +1894,7 @@ function notesHtml() {
   const rows = list.map(x => {
     const G = GRADE[x.grade] || GRADE.ok;
     const cls = x.grade === 'bad' ? '' : x.grade === 'warn' ? 'warn' : 'ok';
-    const detail = x.lines.map(l => l.t).join('；');
+    const detail = x.lines.map(l => polishZeroCards(l.t)).join('；');
     const detailHtml = tipifyHtml(detail);
     const label = x.kind === 'pass' ? '不要' : comboText(x.combo, game.level);
     return `<div class="rv-mistake ${cls}" onclick="openReplay(${x.step})">
@@ -2134,7 +2139,7 @@ function rpRender() {
     note.className = 'rp-note ' + myNote.grade;
     note.innerHTML = `<b>${GRADE[myNote.grade].cn}</b>`
       + (step.finish != null && step.seat === 0 ? `<span class="ln">· 🏁 这一手出完，你走了</span>` : '')
-      + myNote.lines.map(l => `<span class="ln ${l.g}">· ${tipifyHtml(l.t)}</span>`).join('')
+      + myNote.lines.map(l => `<span class="ln ${l.g}">· ${tipifyHtml(polishZeroCards(l.t))}</span>`).join('')
       + (myNote.fix ? `<span class="ln good">✔ ${tipifyHtml(myNote.fix.text)}</span>` : '');
   }
   /* fix98（用户 2026-12-15）：轮到我出牌的每一步，把"AI 当时的建议原文"完整摊开，

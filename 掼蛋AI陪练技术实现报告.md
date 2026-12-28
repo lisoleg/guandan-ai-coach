@@ -2314,6 +2314,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **③ explain.js 自相矛盾文案**：`structHit` gap===0 分支同时宣称"拆开结构组不回来"与"手数不变但清掉最难走的散牌"；`bombBackup` 又叠加"还有同花顺兜底不亏"。修复：gap===0 改为如实说"出它手数一点没降，等于白拆整组换一次不占优的牌权，放过去让对家顺着走更值"；`bombBackup` 带拆组事实时改口"反制资产救不回已经拆掉的整组"。
 4. **防复发**：新增 `test/probe-v131.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs，含钢板手牌行为断言、文案自洽与 fix128 正例回归；同步升级 `probe-v126.mjs` Z6 静态契约。账本新增 A 层原则 `P-WHOLE-GROUP-INTEGRITY` 与案例 `C-0131-01`。三端版本统一 1.6.6 / 141。
 
+## 十三·补九、fix132：零张文案说「没有了」（1.6.7 / 142）
+
+用户反馈："只剩 0 张这种说法不如说没有了"。这是一条**用户可见文案的口径缺陷**，不改任何打分与出牌行为。
+
+1. **源头口径 `coach/zero-text.js`**：新增 `cardsLeftText(n)`（n>0 →「N 张」，否则 →「没有了」）、`polishZeroCards(s)`（把已拼好的「只剩/还剩/就剩/剩 0 张」「（0 张）」归一成「没有了」）、`polishZeroIn(obj)`（嵌套对象/数组递归净化）。
+2. **源头逐处修正**：`coach/explain.js` 的 `stateLine` 级牌/A 外面计数改用 `cardsLeftText`（出完即「级牌外面没有了」「A 外面没有了」）；`guandan-game.js` `_teachHook` 对家这一手出完（`hands[2].length===0`）改说「搭档已经走完了，接下来靠你自己抢牌权」；`coach/brain.js` `!plays.length` 局面行对已走完对手改说「没有了」；`js/yield.js` 搭档已走完不判「搭档只剩0张」；`index.html` 记牌器 0 张显示「（没有了）」。
+3. **出口兜底**：`brain.js` `pack()`、`explain.js` `explainDecision()/headlineOf()`、`guandan-game.js` 复盘/教学出口、`js/yield.js` 理由与 plain、`index.html` `setTip()` 与复盘逐手点评渲染全部接入净化，确保任何模块拼接出的「0 张」都不漏到界面。
+4. **防复发**：新增 `test/probe-v132.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs，含源头、多格式净化、嵌套对象、解释层 0 值、让牌理由与静态契约。账本新增 B 层原则 `P-ZERO-LEFT-HUMAN-WORDING` 与案例 `C-0132-01`。三端版本统一 1.6.7 / 142。
+
 ## 十四、附录：关键命令
 
 ```bash
