@@ -268,3 +268,12 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **③ 中盘不空烧炸**：禁掉逢人配单出后暴露部分局面 fallback 到炸弹，`brain.js` 补 `after>=3 && oppMin>6` 炸弹 `keep=false`（豁免全炸手牌、3门炸开路、收官/反制），`test-invariants.mjs` 同步 fix130 `bombInitiative` 豁免。
 - **④ 中途恢复**：每手 `touchGame` 落盘 `deal+steps`，`packGame` 补跨局状态与三家 AI 水平；`GuandanGame` 新增 `resumeRec` / `_resumeFromArchive(rec)` 静默重放进贡/还贡/出牌/过牌并 `_syncSeen()`，`_aiDrive` 加 `_resuming` 守卫；`index.html` 新增 `resumeLast()` 还原桌面牌/贡牌公示/名次，`hydrateArchive` 完成后自动续上未打完牌局，开局面板另留「继续这局」入口。
 - **守门**：新增 `node test/probe-v133.mjs` 7/0（`ITEM-W1~W7`）挂 gate.mjs；账本新增 A 层原则 `P-WILD-SINGLE-NEVER-AND-NEXT-ONE` 与案例 `C-0133-01`。三端版本统一 1.6.8 / 143。
+
+## 二十五、fix134：拆准炸抽单张硬拦 / 双王不单领 / 文案守卫升级（1.6.9 / 144）
+
+- **用户反馈**：「外面还有2，拆了三个A出A不值得，而且推荐文案里也是自我矛盾，又说选A又说不选」「应该出10而不是Q，先清小牌啊」。
+- **① 拆准炸抽单张硬拦**：图1 跟单Q 推单A——手上是 AAA + 逢人配（准炸坯子），抽出一张 A 去跟、而这张 A 外面还有级牌2能压。旧账走「拆了还能抢回牌权（trio2LeftBigPair）」轻罚 −50，其实是双输账：炸坯子没了、单张又被压。新增 `quasiTearBeatable` 分支：单张 `unseenBeaterCount>0` 且非「出完就走」时硬拦（keep=false、−1040），解释改讲双输账而非「账划算」。
+- **② 同局面贴士打架消除**：`akSplitDefense`（「防守阶段拆对A——单张A比对A好用」）与 ① 的硬拦叙事直接矛盾，收窄生成口径：恰好对子，或三张且无癞子/抽出的单张外面压得住（tearSafe）；压不住的三张拆单由 quasiTearBeatable 管辖，不再生成这条唱反调的贴士。主攻定位（roles.mine='lead'）本来就不生成，口径不变。
+- **③ 双王不单领中盘加档**：图2 自由出牌推大王不止单10——「手数一样就出大的」把天王炸当散牌清。`saturnSplit` 在中盘（手数剩 ≥3、其余全是硬组占比 ≥0.5、对手都深）加档到 −320，小单/普通结构先清，双王留收官。
+- **④ fix40 文案守卫升级**：图1 ③「我出 A」④「我没有选单A」三处打架的另一根源是守卫比较 `comboText(chosen)`("A") 与带前缀备选名("单A")——永远不相等，同点重复候选（A♠/A♣ 各一条「单A」）照样输出矛盾文案。守卫改为比对裸名与去「单」前缀名；王的 rank 同为 15 不参与点数判重（避免把「单小王 vs 单级牌」误判成重复候选）。
+- **守门**：新增 `node test/probe-v134.mjs` 5/0（`ITEM-X1~X5`：图1 精确复现、100 局文案扫描、图2 saturnSplit −320、A8 覆盖保留、强度护栏）挂 gate.mjs；账本新增 A 层原则 `P-BEATEN-ACCOUNT-AND-SATURN-HOLD` 与案例 `C-0134-01`。三端版本统一 1.6.9 / 144。

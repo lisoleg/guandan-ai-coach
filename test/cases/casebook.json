@@ -481,6 +481,15 @@
       "probes": [
         "probe-v133"
       ]
+    },
+    {
+      "id": "P-BEATEN-ACCOUNT-AND-SATURN-HOLD",
+      "layer": "A",
+      "title": "拆准炸抽单张（外面压得住）不按「账划算」轻罚而硬拦；双王不单领中盘加档；「我没有选X」不得与推荐同点单张同框",
+      "rule": "① 跟牌时手上有三张同点+癞子（准炸坯子），抽出一张单张去跟、且这张单张外面还有牌能压（unseenBeaterCount>0）——这不是「拆了还能抢回」的账划算拆法，是 double-lose：炸坯子没了、单张又被压，记 quasiTearBeatable 硬拦（keep=false）；只有单张外面压得住（unseenBeaterCount=0）或出完就走才允许走「账划算」轻罚；② 同局面不得再生成「防守阶段拆对A——单张A比对A好用」贴士（三处文案互相打架的根源）；akSplitDefense 保留口径：恰好对子，或三张无癞子/抽出单张压得住；③ 双王（天王炸）在手自由领出：中盘（手数剩≥3、硬组占比≥0.5）单领一张王 saturnSplit 加档 -320，小单/普通结构先清；④ fix40 守卫升级：首选与备选是同点重复单张（如 A♠/A♣ 两条「单A」）时「我没有选单X」绝不输出——守卫必须比对裸名（comboText 相等或去「单」前缀后相等），王的 rank 同为 15 不参与点数判重。",
+      "probes": [
+        "probe-v134"
+      ]
     }
   ],
   "cases": [
@@ -2709,6 +2718,38 @@
         {
           "file": "test/probe-v133.mjs",
           "item": "ITEM-W7"
+        }
+      ]
+    },
+    {
+      "id": "C-0134-01",
+      "date": "2026-12-31",
+      "layer": "A",
+      "principle": "P-BEATEN-ACCOUNT-AND-SATURN-HOLD",
+      "say": "外面还有2，拆了三个A出A不值得，而且推荐文案里自我矛盾，又说选A又说不选；应该出10而不是Q，先清小牌啊",
+      "expect": "跟单Q 不再拆三张A出单A（quasiTearBeatable 硬拦、无「账划算」话术、无「防守拆对A」贴士）；同点重复单张不再出现「我没有选单A」与推荐同框；双王在手自由领出首选小单/结构而非单领大王（saturnSplit -320）；probe-v134 5 项全绿。",
+      "status": "fixed",
+      "fix": "coach/brain.js：quasiTearBeatable 硬拦分支（unseenBeaterCount>0 且非出完就走）+ akSplitDefense 生成口径收窄（n2===2 或三张无癞子/tearSafe）+ saturnSplit 中盘加档 -320（restHardRatio>=0.5 且 after>=3）；coach/explain.js：fix40 守卫比对裸名与去前缀名、王不参与点数判重。新增 test/probe-v134.mjs（ITEM-X1~X5）。",
+      "evidence": [
+        {
+          "file": "test/probe-v134.mjs",
+          "item": "ITEM-X1"
+        },
+        {
+          "file": "test/probe-v134.mjs",
+          "item": "ITEM-X2"
+        },
+        {
+          "file": "test/probe-v134.mjs",
+          "item": "ITEM-X3"
+        },
+        {
+          "file": "test/probe-v134.mjs",
+          "item": "ITEM-X4"
+        },
+        {
+          "file": "test/probe-v134.mjs",
+          "item": "ITEM-X5"
         }
       ]
     }

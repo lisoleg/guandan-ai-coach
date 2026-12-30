@@ -149,6 +149,8 @@ run('拆钢板压对家/整组保全/文案自洽（fix131）', 'probe-v131.mjs'
 run('零张文案说「没有了」不说「只剩0张」（fix132）', 'probe-v132.mjs');
 run('逢人配不单出/下家剩1张禁领小单/对家剩2送头游/中途恢复（fix133）', 'probe-v133.mjs');
 
+run('拆准炸抽单张硬拦/双王不单领/文案守卫（fix134）', 'probe-v134.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

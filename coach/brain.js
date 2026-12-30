@@ -1553,6 +1553,18 @@ export function advise(ctx) {
           add('misc', -(150));
           why.push(`${split.text}——不过对手领的是小牌、大家牌都还深，拆炸跟一手整组清牌可以接受；代价是炸弹没了，后面要靠大牌管场面`);
           facts.push({ k: 'bombBreakSmall' });
+        } else if (!isFree && (quasiBomb || splitQuasi) && p.t === 'single' && !winsNow
+            && unseenBeaterCount(p, myHand, seen, lv) > 0) {
+          /* fix134（2026-12-30，用户图1"外面还有2，拆了三个a出a不值得"）：
+           * 拆准炸（三张A+逢人配坯子）抽单张出去，而这张单张外面还有级牌/王
+           * 能压——牌权多半拿不到，准炸坯子倒是真没了，双输。旧版走
+           * trio2LeftBigPair 的"账划算"轻罚 −50 让它照样出头，文案里
+           * "账划算"与"拆了组不回去"自相矛盾。与"拆准炸凑三带二剩大对"
+           * （出整组三带二、大对自己能走）区分开：那才是账划算，单张压不住
+           * 不是。 */
+          add('assetTear', -800); keep = false;
+          why.push(`拆${split?.text?.includes('炸') ? '准炸' : `三${rn(p.rank ?? rankOf(p.cards[0], lv), lv)}`}抽单张出去，这张外面还有能压它的级牌/王——牌权多半拿不到，准炸坯子倒是真没了，双输；要么不要，要么出手里压得住的大单`);
+          facts.push({ k: 'quasiTearBeatable', rank: p.rank ?? rankOf(p.cards[0], lv) });
         } else if (!isFree && (quasiBomb || splitQuasi) && after <= before && leftoverBigPair !== null) {
           /* fix58-4：拆准炸剩大牌——这组本来就是"三张+大对"的三带二坯子，
            * 出三张剩对K/A 自己是一手大牌走得掉，账划算，不按"拆炸"重罚。
@@ -3076,9 +3088,17 @@ export function advise(ctx) {
       /* 门槛 after>=3（fix27 校准）：只剩 2 手时整组同花顺/炸弹自己领出去更省
        * （test-v10 实例：同花顺+级牌+小王，先领小王不如整组同花顺一次走 5 张）。 */
       if (splitSaturn) {
-        add('saturnSplit', -220);
-        why.push('双王是天王炸——单领一张等于把压一切的牌打散了；先走对A这类普通牌，双王留着一起收官');
-        facts.push({ k: 'saturnSplit' });
+        /* fix134（2026-12-30，用户图2"应该出10而不是q，先清小牌啊"）：中盘
+         * （对手都还深 ≥10 张）单领大王把天王炸打散，还要赔上"对手必须烧
+         * 大牌才能压小单"的顺风局——旧 −220 会被"safe+手数减少"的短期账盖过
+         * （实局 5→4 且大王没人接得住 → 照样出头）。对手 ≥10 张时加档到
+         * 与 bigLead 同级 −320：小牌开路让对手烧大牌，双王留到关键时整组走。 */
+        const midDeep = liveOppMin() >= 10;
+        add('saturnSplit', midDeep ? -320 : -220);
+        why.push(midDeep
+          ? '双王是天王炸——中盘单领一张王，把压一切的牌打散成两张大单张，对手都还深根本轮不到它收官；先清小单张让对手烧大牌压，双王留到关键时整组走（小牌开路、大牌收官）'
+          : '双王是天王炸——单领一张等于把压一切的牌打散了；先走对A这类普通牌，双王留着一起收官');
+        facts.push({ k: 'saturnSplit', n: midDeep ? 320 : 220 });
       } else if (myHand.length <= 12 && after >= 3 && after <= 3 && restHardRatio >= 0.5) {
         add('hardChainLead', 190);
         why.push('残局硬牌链：这张必赢的大牌先领出去，后面的同花顺/炸弹跟着收尾——该出手时就出手');
@@ -3458,13 +3478,24 @@ export function advise(ctx) {
       }
       /* ⑨ 防守阶段拆对A/对K：手上有天然对A/K，这手只抽了其中一张出去
        * fix133：对家 ≤2 张想走时不生成——此时正着是送小对子给他头游，
-       * "别出对子、出单张断对手路线"的叙事与送行方向相反，会拼出矛盾文案。 */
+       * "别出对子、出单张断对手路线"的叙事与送行方向相反，会拼出矛盾文案。
+       * fix134（用户图1"又说选a又说不选"）：手上是三张A（准炸坯子）时这条
+       * "单张比对A好用"的贴士与"拆三张组不回去"的反对理由同框打架——
+       * 只对"恰好两张"的对子生成，三张及以上归拆炸/准炸叙事管。 */
       if (roles && roles.mine !== 'lead' && p.cards.length && !isJoker(p.cards[0])
           && (counts[partnerSeat] ?? 27) > 2) {
         for (const r2 of [14, 13]) {
           const n2 = rankNatCnt.get(r2) || 0;
           const used2 = p.cards.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r2).length;
-          if (n2 >= 2 && used2 === 1) { put({ k: 'akSplitDefense', rank: r2 }); break; }
+          /* 恰好对子 → 贴士成立；三张及以上 → 只在两种情况下成立：
+           * ① 抽出的单张压得住（外面没有能压它的，或这手出完就走完）；
+           * ② 手里没有癞子——三张组不成炸，拆一张不产生"准炸没了"的反对
+           * 叙事，贴士与"剩下的对A自己是一手"口径一致。三张+癞子且单张
+           * 被压的组合由 quasiTearBeatable 硬拦，不再生成这条唱反调的贴士。 */
+          const tearSafe = unseenBeaterCount(p, myHand, seen, lv) === 0
+            || p.cards.length === myHand.length;   // 等价 winsNow（此作用域无 rest）
+          const noWildInHand = !myHand.some(c => isWildCard(c, lv));
+          if ((n2 === 2 || (n2 >= 3 && (tearSafe || noWildInHand))) && used2 === 1) { put({ k: 'akSplitDefense', rank: r2 }); break; }
         }
       }
       /* ⑩ 弱牌防守型拆炸弹兜底 / 别拆同花顺去配小炸弹 */

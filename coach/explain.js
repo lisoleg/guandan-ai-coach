@@ -794,8 +794,14 @@ function altLine(tr, cited = new Set()) {
   const name = tr.runnerUp.t === 'single' ? `单${name0}` : name0;
   /* fix40（2026-11-23，用户截图"说没有选A又推荐A自相矛盾"）：首选和备选是
    * 同点数的重复候选（如 A♠ 与 A♦ 各生成一条"单A"）时，comboText 文本一样，
-   * "我没有选A"撞上"出A"就是自相矛盾——这种备选没有信息量，不输出。 */
-  if (tr.chosen && comboText(tr.chosen, tr.lv) === name) return null;
+   * "我没有选A"撞上"出A"就是自相矛盾——这种备选没有信息量，不输出。
+   * fix134（2026-12-30，用户图1"又说选a又说不选"）：旧守卫拿首选的裸名
+   * （"A"）与备选的带前缀名（"单A"）直接比，永远不等——同点重复候选照样
+   * 输出"我没有选单A"。改成同时比对裸名，并把"同型同点数"的重复备选一并拦下。 */
+  if (tr.chosen && (comboText(tr.chosen, tr.lv) === name || comboText(tr.chosen, tr.lv) === name0)) return null;
+  if (tr.chosen && tr.chosen.t === tr.runnerUp.t && tr.chosen.t === 'single'
+      && !isJoker(tr.chosen.cards[0]) && !isJoker(tr.runnerUp.cards[0])
+      && rankOf(tr.chosen.cards[0]) === rankOf(tr.runnerUp.cards[0])) return null;
   /* fix45-G（2026-11-25，用户"为什么出同花顺比出5555炸弹更稳——没有具体
    * 解释"）：同花顺压得过一切普通炸弹——对手开炸我还能再炸回来。这个
    * 大小的差别是硬规则，必须讲在明处。 */
