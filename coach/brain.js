@@ -1965,12 +1965,22 @@ export function advise(ctx) {
         else if (isFree && (counts[partnerSeat] ?? 27) === 2 && after >= 1) {
           const shapePair = !!(partner && partner.strongShape === 'pair');
           if (p.t === 'pair') {
-            add('partnerFeedPair', (shapePair ? 40 : 18) + Math.max(0, 10 - ordOf(p.cards[0], lv)) * 3);
+            /* fix133：小度奖励从"ord<10"扩到"ord<13"——对10/对J 也该比对K/A
+             * 优先：小对子送出去被压了也不心疼，对A/对K 是对子里的硬通货，
+             * 留着收官；对家接走哪门都是头游，先用小的探。 */
+            add('partnerFeedPair', (shapePair ? 40 : 18) + Math.max(0, 13 - ordOf(p.cards[0], lv)) * 3);
             why.push('对家就剩 2 张——很可能是一手对子：领对子他一把就能接走头游；领单张他若是对子就接不住了');
             facts.push({ k: 'partnerFeedPlan', n: 2 });
-          } else if (p.t === 'single' && ordOf(p.cards[0], lv) <= 12) {
-            add('misc', -(shapePair ? 35 : 12));
-            why.push('对家剩 2 张，他若是对子就接不走单张——改领对子送他更稳');
+          } else if (p.t === 'single') {
+            /* fix133（2026-12-29）：对家剩 2 张时单张领出一律不让位——旧版只罚
+             * ord<=12 的小单，K/A/级牌单张完全不罚，反而被"逼对手拆对"的
+             * 口诀加成推上去（截图实例：推荐出单K 而不是送头游的对10）。
+             * 大单张罚更重：对家若是对子就接不走，领大牌把他堵死。 */
+            const big = ordOf(p.cards[0], lv) >= 13;
+            add('misc', -(big ? 40 : (shapePair ? 35 : 12)));
+            why.push(big
+              ? '对家剩 2 张多半是一手对子——领大牌他接不走也白顶，改领小对子送他头游'
+              : '对家剩 2 张，他若是对子就接不走单张——改领对子送他更稳');
             facts.push({ k: 'partnerFeedPlan', n: 2 });
           }
         }
@@ -2108,6 +2118,47 @@ export function advise(ctx) {
         why.push('开局手上有硬资产能收——领单张别急着甩最大的，出张小的慢慢来，大牌留到收口/收官时用');
         facts.push({ k: 'bigLeadEarly', rank: p.rank ?? null });
       }
+    }
+
+    /* fix133（2026-12-29，用户图"左手ai把逢人配当单级牌打不合理，明明可以组炸弹"）：
+     * 逢人配（红桃级牌）单出当"单级牌"＝把万能牌卖成普通孤张，尤其手里有
+     * 三张同点（配它即成炸弹）时是重大失误；与实战 AI 引擎 guandan-ai.js
+     * ⑩ 同口径硬禁。只有"这手出完就走"或"对手只剩 1 张、且这手是外面压不住
+     * 的封顶大单"才放行救急。 */
+    if (p.t === 'single' && p.cards.length === 1
+        && isWildCard(p.cards[0], lv) && !winsNow) {
+      const dangerOne = liveOppMin() === 1;
+      const capped = unseenBeaterCount(p, myHand, seen, lv) === 0;
+      /* 跟牌时对手只剩 ≤2 张、这是唯一能顶住他的牌 → 放行救急 */
+      const mustStop = !isFree && liveOppMin() <= 2;
+      if (!(dangerOne && capped) && !mustStop) {
+        const canBomb = myHand.some(c => !isJoker(c) && !isWildCard(c, lv)
+          && myHand.filter(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rankOf(c)).length >= 3);
+        add('misc', canBomb ? -260 : -180);
+        keep = false;
+        why.push(canBomb
+          ? '逢人配是配炸弹的本钱——手里有现成三张同点，配它就是一个炸弹，绝不能当单级牌打出去'
+          : '逢人配是配炸弹/同花顺的本钱，不能当单级牌单出');
+        facts.push({ k: 'wildSingleWaste', bomb: canBomb ? 1 : 0 });
+      }
+    }
+
+    /* fix133：中盘不空烧炸——对手都还深（>6 张）、炸完还剩 ≥2 手、又不是反制
+     * 桌上的炸弹时，炸弹/同花顺候选一律 keep=false（与 test-invariants I3 同口径）。
+     * 旧版靠"逢人配单张"这类低质候选挡在前面，硬禁单出逢人配后会暴露炸弹候选
+     * 未被拦住的问题，这里把根因一并补齐。
+     * 两个豁免：① 全手都是炸（全炸手牌领出整炸，probe-v113 I3）；
+     *          ② 3 门以上炸在手、领出且手数不涨（多炸开路，probe-v130 Z1）。 */
+    const allBoomHand = top.every(isBoom);
+    const multiBombOpen = isFree && after <= before && bombLedger(myHand, lv).playable >= 3;
+    if (p.t === 'bomb' && after >= 3 && liveOppMin() > 6
+        && !allBoomHand && !multiBombOpen
+        && !(last && isBoom(last))
+        && !facts.some(f => f.k === 'bombCounter') && !winsNow) {
+      add('misc', -220);
+      keep = false;
+      why.push('对手都还深，这手炸完自己还要走好几手——炸弹先留着收官或反制，别现在空烧');
+      facts.push({ k: 'keepBomb', after });
     }
 
     /* 开局别急着三带二（v0.14）：三张和对子各有别的用处——三张能凑炸/钢板，
@@ -3405,8 +3456,11 @@ export function advise(ctx) {
         put({ k: 'minPairBeat', rank: last.rank, pick: p.rank ?? rankOf(p.cards[0]),
           alt: big?.p?.rank ?? rankOf(big.p.cards[0]) });
       }
-      /* ⑨ 防守阶段拆对A/对K：手上有天然对A/K，这手只抽了其中一张出去 */
-      if (roles && roles.mine !== 'lead' && p.cards.length && !isJoker(p.cards[0])) {
+      /* ⑨ 防守阶段拆对A/对K：手上有天然对A/K，这手只抽了其中一张出去
+       * fix133：对家 ≤2 张想走时不生成——此时正着是送小对子给他头游，
+       * "别出对子、出单张断对手路线"的叙事与送行方向相反，会拼出矛盾文案。 */
+      if (roles && roles.mine !== 'lead' && p.cards.length && !isJoker(p.cards[0])
+          && (counts[partnerSeat] ?? 27) > 2) {
         for (const r2 of [14, 13]) {
           const n2 = rankNatCnt.get(r2) || 0;
           const used2 = p.cards.filter(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r2).length;

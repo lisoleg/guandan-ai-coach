@@ -2323,6 +2323,16 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **出口兜底**：`brain.js` `pack()`、`explain.js` `explainDecision()/headlineOf()`、`guandan-game.js` 复盘/教学出口、`js/yield.js` 理由与 plain、`index.html` `setTip()` 与复盘逐手点评渲染全部接入净化，确保任何模块拼接出的「0 张」都不漏到界面。
 4. **防复发**：新增 `test/probe-v132.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs，含源头、多格式净化、嵌套对象、解释层 0 值、让牌理由与静态契约。账本新增 B 层原则 `P-ZERO-LEFT-HUMAN-WORDING` 与案例 `C-0132-01`。三端版本统一 1.6.7 / 142。
 
+## 十三·补十、fix133：逢人配不单出 / 下家剩1张禁领小单 / 切后台自动续局（1.6.8 / 143）
+
+用户三条截图反馈加一条残局诉求，根因分别落在实战 AI 引擎、教练引擎与存档恢复链路：
+
+1. **逢人配当单级牌**：图1 左手AI 跟单 A 时用红桃2（逢人配）当单级牌压，且解释文案写着「从同花顺里抽 1 张出来……外面的牌压不住它，这手能拿住牌权」。`guandan-ai.js` ⑩ 把单张逢人配从 −30 软罚升为 `blocked=true` + −260，`coach/brain.js` 新增 `wildSingleWaste`（`keep=false`，−260/−180），两引擎同口径；只放行「出完就走」与「对手只剩 1 张且真封顶救急」。固定用例（手牌 `[22,19,51,27,...]` 跟单 A）修复前出 `★2♥`，修复后过牌。
+2. **下家只剩 1 张还打小单**：`controlOf` 的「两个对手都不要过这一档」捷径在对手只剩 1 张时失效风险最高（一张大牌随时接走），改为禁用并继续按 `mem` 数牌验真封顶；下家对手剩 1 张时领非封顶单张 `blocked`；fix113「对家领小单、顺手跟小散单」直接 `return` 绕过全部残局罚分，加 `dangerFollowSmall` 守卫。对家剩 2 张时送小对争头游（`partnerFeedPair` / `endgameAdjust` ③）保留。
+3. **中盘不空烧炸**：禁掉逢人配单出后，随机不变量暴露少量局面 fallback 到炸弹，补 `after>=3 && oppMin>6` 炸弹 `keep=false`（豁免全炸手牌、3 门炸开路、收官/反制），并同步 `test-invariants.mjs` 对 fix130 `bombInitiative` 的豁免。
+4. **切后台重启牌局丢失**：`touchGame` 每手落盘 `deal + steps`，`packGame` 补 `match`（跨局分数/级牌进度/三家技能）；引擎新增 `resumeRec` 与 `_resumeFromArchive(rec)` 静默重放进贡/还贡/出牌/过牌、按步 `_syncSeen()`，`_aiDrive` 加 `_resuming` 守卫；`index.html` 新增 `resumeLast()` 复原桌面牌/贡牌公示/名次，`hydrateArchive` 完成后自动续未打完牌局，开局面板另留「继续这局」按钮。
+5. **防复发**：新增 `test/probe-v133.mjs` 7/0（`ITEM-W1~W7`，含图1 精确复现、教练同口径、下家 1 张硬封杀、fix113 守卫、存档复原逐项一致）挂 gate.mjs；账本新增 A 层原则 `P-WILD-SINGLE-NEVER-AND-NEXT-ONE` 与案例 `C-0133-01`。三端版本统一 1.6.8 / 143。
+
 ## 十四、附录：关键命令
 
 ```bash

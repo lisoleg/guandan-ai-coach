@@ -59,6 +59,10 @@ export class GuandanGame {
     this.aiFactory = opts.aiFactory || null;   // 基准测试注入用（正常游戏为 null）
     this.aiSeat0 = !!opts.aiSeat0;             // 基准测试：座位 0 也交给 AI（四家全 AI 对战）
     this.seed = opts.seed ?? null;             // 固定牌运（配对实验）；null = 真随机
+    /* fix133：中途恢复——传入存档记录（guandan-archive 的 packGame 产物）时，
+     * newGame 不随机发牌，改按存档的 deal + steps 复原到被杀那一刻的牌面。
+     * 场景：安卓切后台 Activity 被系统回收、WebView 重启，牌局不再丢。 */
+    this.resumeRec = opts.resumeRec ?? null;
     this.auto = opts.auto ?? false;          // true = 人类位也自动出（演示/测试用）
     this.humanPace = !!opts.humanPace;       // fix119：接管模式拟人节奏（按牌型 0.65~2.6 秒带抖动）
     this.takeoverMs = opts.takeoverMs ?? null;
@@ -134,6 +138,8 @@ export class GuandanGame {
   }
 
   newGame() {
+    /* fix133：带存档恢复时走复原路径（发牌 + 逐步重放），不走随机发牌 */
+    if (this.resumeRec) { const rec = this.resumeRec; this.resumeRec = null; this._resumeFromArchive(rec); return; }
     this.roundNo++;
     const deck = makeDeck();
     const rnd = this.seed != null ? mulberry32(this.seed) : Math.random;
@@ -180,6 +186,101 @@ export class GuandanGame {
     else { this.emit('mem', { line: this._memLine, tracker: this.tracker() }); this.emit('turn', { seat: this.turn }); }
     if (this.auto) this._autoLoop();
     this._aiDrive();        // 首出可能不是人类位（首局抽签），AI 位必须自己走起来
+  }
+
+  /* ══════════════ fix133：从存档恢复未完成的牌局 ══════════════
+   * 安卓切后台 Activity 被系统回收 → WebView 重启 → JS 状态全丢。
+   * touchGame 在"我每出一手"时已把 deal + steps 落盘，这里把它们复原：
+   *   1. hands = 存档 deal（本副牌的发牌，含进贡前的原始牌）
+   *   2. 静默重放 tribute/return/play/pass 各步（onEvent 置空、_aiDrive 拦下），
+   *      last/passes/trickNo/finished/mem/seen 全部由引擎自然重算，不靠猜
+   *   3. 存档停在"我还贡待决"时恢复 pendingReturn，UI 重新亮还贡条
+   * 恢复后由 UI 层重新挂 onEvent 并发 deal/mem/turn 引导事件渲染牌面。 */
+  _resumeFromArchive(rec) {
+    const deal = Array.isArray(rec?.deal) ? rec.deal : null;
+    if (!deal || deal.length !== 4 || !deal.every(h => Array.isArray(h) && h.length === 27))
+      throw new Error('存档缺少发牌数据，无法恢复');
+    this.roundNo = rec.match?.roundNo ?? rec.roundNo ?? 1;
+    this.hands = deal.map(h => [...h]);
+    for (let i = 0; i < 4; i++) this.hands[i].sort((a, b) => rankOf(a) - rankOf(b) || suitOf(a) - suitOf(b));
+    this.history = [];
+    this.passLog = [];
+    this.last = null; this.lastPlayer = null; this.passCount = 0;
+    this.lastWonCombo = null;
+    this.trickNo = 0;
+    this.finished = [];
+    this.phase = PHASE.PLAY;
+    this.revealPartner = false;
+    this._syncSeen();
+    this.log = [];
+    this.initialHands = this.hands.map(h => [...h]);
+    this.replay = [];
+    this.tributes = [];
+    this._stepNotes = null;
+    this.replay.push({ i: 0, kind: 'deal', round: this.roundNo, level: this.level,
+      hands: this.hands.map(h => [...h]), rest: this.hands.map(h => h.length) });
+    this.matchLog = createMatchLog(0, this.level);
+    this.mem = createMemory(this.level, 0, this.hands[0]);
+    const mkAI = this.aiFactory || createAI;
+    this.ais = {
+      1: mkAI(1, this.level, this.skills[1]),
+      2: mkAI(2, this.level, this.skills[2]),
+      3: mkAI(3, this.level, this.skills[3]),
+    };
+    if (this.aiSeat0) this.ais[0] = mkAI(0, this.level, this.skill);
+    this._memLine = memoryLine(this.seen, this.hands[0], this.level);
+    this.turn = 0;
+    this.archiveId = rec.id;      // 之后 touchGame/saveGame 覆盖同一条存档
+    /* 静默重放：吞掉所有事件、拦下 _aiDrive 的定时器，重放完由 UI 统一渲染 */
+    this._resuming = true;
+    const realOnEvent = this.onEvent;
+    this.onEvent = () => {};
+    const tributeOwe0 = [];       // 进贡给我但还没还回去的（还原贡窗口被杀）
+    try {
+      for (const s of (rec.steps || [])) {
+        /* 贡牌步直接按记录换手（不重跑 _tribute——那要 lastRank/finished 等跨局状态） */
+        if (s.kind === 'tribute' || s.kind === 'return') {
+          const card = s.cards?.[0];
+          if (card == null) continue;
+          this.hands[s.seat] = this.hands[s.seat].filter(c => c !== card);
+          if (Array.isArray(this.hands[s.to])) this.hands[s.to].push(card);
+          this.tributes.push({ kind: s.kind, from: s.seat, to: s.to, card, name: s.name || '' });
+          /* 进贡换手后重灌记牌底账（与 _doReturn 收尾同口径；出牌步会由 _teachHook 逐手累加） */
+          this._syncSeen();
+          this._rec({ kind: s.kind, seat: s.seat, to: s.to, cards: [card], name: s.name });
+          this.addLog(s.kind === 'tribute'
+            ? `${this._name(s.seat)} 进贡 ${s.name || this._cardName(card)} 给 ${this._name(s.to)}`
+            : `${this._name(s.seat)} 还贡 ${s.name || this._cardName(card)} 给 ${this._name(s.to)}`);
+          if (s.kind === 'tribute' && s.to === 0) tributeOwe0.push({ from: s.seat, to: 0, card });
+          if (s.kind === 'return' && s.seat === 0) {
+            const k = tributeOwe0.findIndex(p => p.from === s.to);
+            if (k >= 0) tributeOwe0.splice(k, 1);
+          }
+          continue;
+        }
+        if (this.isOver()) break;
+        if (s.kind === 'play') {
+          /* fix109/105：存档里存了 AI/玩家当时的 combo 声明，原样传给 _findCombo */
+          const combo = this._findCombo(s.cards || [], this.last, s.combo || null);
+          if (!combo) throw new Error('存档出牌步无法复原');
+          this._apply(s.seat, combo, {
+            hint: s.hint ?? null, hintCards: s.hintCards ?? null,
+            advice: s.advice ?? null, reason: s.reason ?? null,
+          });
+        } else if (s.kind === 'pass') {
+          this._pass(s.seat, { advice: s.advice ?? null });
+        }
+      }
+      /* 还贡窗口被杀：恢复待决贡牌，UI 收到 tribute 事件后重新亮还贡条 */
+      if (tributeOwe0.length) {
+        this.pendingReturn = tributeOwe0;
+        this.phase = PHASE.TRIBUTE;
+        this.turn = tributeOwe0[0].from;
+      }
+    } finally {
+      this.onEvent = realOnEvent;
+      this._resuming = false;
+    }
   }
 
   /* ══════════════ 进贡 / 还贡 / 抗贡 ══════════════ */
@@ -471,6 +572,9 @@ export class GuandanGame {
 
   /** 非自动模式下，轮到 AI 时自动走一步（带节奏延迟；接管模式走拟人抖动） */
   _aiDrive() {
+    /* fix133：存档重放期间拦下 AI 定时器——重放自己喂每一步，
+     * 重放完由 UI 统一渲染后重新驱动，否则排队的旧定时器会连出乱手 */
+    if (this._resuming) return;
     if (this.phase !== PHASE.PLAY || this.turn === 0 || this.isOver() || this._driving) return;
     this._driving = true;
     const delay = this.humanPace ? this._paceDelay(null) : (this.auto ? 0 : 500);

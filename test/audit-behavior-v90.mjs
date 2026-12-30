@@ -110,7 +110,10 @@ for (let it = 0; it < N; it++) {
     if (oppMin === 1 && r.combo.t === 'single' && leads.some((c) => c.t !== 'single')) {
       bad.opp1Single.push(where);
     }
+    /* fix133：对家也剩 2 张想走时，领对子送他头游是正着（PARTNER_TABLE 优先
+     * 于 OPP_TABLE）——豁免 ④；对家不是 2 张时维持旧约束。 */
     if (oppMin === 2 && ['pair', 'liandui', 'gangban'].includes(r.combo.t)
+        && counts[2] !== 2
         && leads.some((c) => !['pair', 'liandui', 'gangban'].includes(c.t))) {
       bad.opp2Pair.push(where);
     }

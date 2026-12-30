@@ -259,3 +259,12 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **问题**：剩牌归零时提示/解释/复盘里出现「只剩 0 张 / 还剩 0 张」，用户要求改说「没有了」。
 - **修复**：新增 `coach/zero-text.js`（`cardsLeftText` / `polishZeroCards` / `polishZeroIn`）；源头修正 `explain.stateLine` 级牌与 A 计数、`guandan-game._teachHook` 对家出完、`brain.js` 无牌可出局面行、`js/yield.js` 搭档已走完、`index.html` 记牌器 0 张；出口 `brain.pack` / `explainDecision` / `headlineOf` / `guandan-game` 复盘 / `setTip` 全链路净化，不动打分与行为。
 - **守门**：新增 `node test/probe-v132.mjs` 7/0（`ITEM-Z1~Z7`）挂 gate.mjs；账本新增 B 层原则 `P-ZERO-LEFT-HUMAN-WORDING` 与案例 `C-0132-01`。
+
+## 二十四、fix133：逢人配不单出 / 下家剩1张禁领小单 / 切后台自动续局（1.6.8 / 143）
+
+- **用户反馈**：「左手ai把逢人配当单级牌打不合理，明明可以组炸弹的」「对家明知道下家也就是左手ai只剩一张，还打小单牌也不合理」「切换到其他应用再返回，怎么牌局丢了，好像应用重启了」「对家就剩两张，应该出小对10，争取让对家头游」。
+- **① 逢人配单出硬禁**：图1 根因是跟单 A 时用红桃2（逢人配）当单级牌压（修复前固定用例出 `27=★2♥`，文案正是「这手要从同花顺里抽 1 张出来……外面的牌压不住它」）。`guandan-ai.js` ⑩ 对单张逢人配设 `blocked=true` + −260，`coach/brain.js` 新增 `wildSingleWaste`（`keep=false`），两引擎同口径；仅「出完就走」或「对手只剩1张且是外面压不住的封顶单」放行。
+- **② 下家剩1张禁送头游**：`controlOf` 在任一活对手只剩 1 张时禁用「之前不要过这一档」读牌捷径，必须按 `mem` 数牌确认真封顶；下家对手剩 1 张时领非封顶单张 `blocked`；fix113「顺手跟小散单」加 `dangerFollowSmall` 守卫，避免绕过残局罚分。对家剩 ≤2 张送小对头游（`partnerFeedPair` / `endgameAdjust` ③）继续保留，仅在下家对手先于对家接牌时不解除封杀。
+- **③ 中盘不空烧炸**：禁掉逢人配单出后暴露部分局面 fallback 到炸弹，`brain.js` 补 `after>=3 && oppMin>6` 炸弹 `keep=false`（豁免全炸手牌、3门炸开路、收官/反制），`test-invariants.mjs` 同步 fix130 `bombInitiative` 豁免。
+- **④ 中途恢复**：每手 `touchGame` 落盘 `deal+steps`，`packGame` 补跨局状态与三家 AI 水平；`GuandanGame` 新增 `resumeRec` / `_resumeFromArchive(rec)` 静默重放进贡/还贡/出牌/过牌并 `_syncSeen()`，`_aiDrive` 加 `_resuming` 守卫；`index.html` 新增 `resumeLast()` 还原桌面牌/贡牌公示/名次，`hydrateArchive` 完成后自动续上未打完牌局，开局面板另留「继续这局」入口。
+- **守门**：新增 `node test/probe-v133.mjs` 7/0（`ITEM-W1~W7`）挂 gate.mjs；账本新增 A 层原则 `P-WILD-SINGLE-NEVER-AND-NEXT-ONE` 与案例 `C-0133-01`。三端版本统一 1.6.8 / 143。

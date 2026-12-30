@@ -686,6 +686,20 @@ export function endgameAdjust(play, ctx = {}) {
     if (pt && pt.send.includes(play.t)) {
       delta += 18;
       why.push(pt.why);
+      /* fix133（2026-12-29，用户截图"对家就剩两张，应该出小对10，争取让
+       * 对家头游啊，左手ai虽然也剩两张,但是对家想走啊"）：对手剩牌口诀与
+       * 送牌法正面冲突时（对家2张送对子 vs 对手2张禁对子；3张送三张 vs
+       * 禁三张；5张送三带二 vs 禁三带二），送搭档头游优先——对家一手接走
+       * 就是头游，全队锁定第一；逼对手拆对的收益是次级的。抵消 avoid 罚分、
+       * 解除硬封杀；对家 ≤2 张（马上就能走）时再加一笔明确送行加分。 */
+      if (rule && rule.avoid.includes(play.t)) {
+        delta += 70;
+        hard = false;
+        why.unshift(partnerLeft <= 2
+          ? '对家正想走：小对子送他头游，比逼对手拆对更要紧——他一手接走就是头游，全队赢定'
+          : '对家想走：送他的型优先于对手剩牌口诀——他接走就少一手');
+        if (partnerLeft <= 2) delta += 24;
+      }
     }
   } else if (isFree && partnerLeft > 5 && partnerLeft <= 10 && partnerStrongShape && play.t === partnerStrongShape) {
     delta += 8;

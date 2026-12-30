@@ -240,9 +240,13 @@ function controlOf(play, ctx) {
   if (myOrd === 18) return true;
   if (myOrd === 17) return mem.jokerLeft(hand, true) === 0;
   // 读牌优先：两个还在场的对手都"不要过这一型这一档"→ 这手基本安全，不用再数牌
+  // fix133：任一活对手只剩 1 张时禁用这条捷径——他手里那唯一一张牌随时能
+  // 接走非封顶单张，之前"不要过"不代表现在压不住；必须继续按 mem 数牌确认
+  // 外面真没有更大的牌（真封顶）才算 control，避免"下家剩1张还领小单"。
   const opps = ctx.opps || [1, 3];
   const alive = opps.filter(s => (ctx.counts?.[s] ?? 27) > 0);
-  if (alive.length && alive.every(s => cannotBeatRecorded(ctx.pm, s, play))) return true;
+  const oneLeftDanger = alive.some(s => (ctx.counts?.[s] ?? 27) === 1);
+  if (!oneLeftDanger && alive.length && alive.every(s => cannotBeatRecorded(ctx.pm, s, play))) return true;
   let bigger = 0;
   for (let o = 3; o <= 15; o++) {
     const ord = o === 15 ? 2 : (o === level ? 16 : o);
@@ -450,6 +454,15 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
              * 越小的单张罚越重，逼它顶手里最大的单张（接走概率最低）。 */
             s -= 140 + Math.max(0, 12 - mx) * 8;
             why.push(`敌方只剩 1 张，领单张他一张大牌就接得走——先出别的型，单张只顶最大（王/级牌）`);
+            /* fix133（2026-12-29，用户图"对家明知道下家也就是左手ai只剩一张，
+             * 还打小单牌也不合理"）：下家正是对手且只剩 1 张时，非封顶单张
+             * 一律硬封杀（blocked）——光扣分可能被清孤张/手数下降/读牌加分
+             * 抵消，这里把它从候选池里直接拿掉，绝不送下家头游。 */
+            const ns = (seat + 1) % 4;
+            if (ns !== partner && (counts[ns] ?? 27) === 1) {
+              blocked = true;
+              why.push('下家只剩 1 张：领非封顶单张等于直接送他头游，禁出');
+            }
           } else if (mx < 14) {
             s -= enemyMin === 2 ? 110 : 80;
             why.push(`敌方只剩 ${enemyMin} 张，领小牌等于送他接牌权走人——领出要顶最大`);
@@ -570,8 +583,27 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
      *    拿它去凑单张/对子/三带二这种随手就能凑的型，等于把爆点拆了卖掉 */
     const wildN = play.cards.filter(c => isWildCard(c, lv)).length;
     if (wildN && TIER(play) === 0) {
-      s -= wildN * (play.t === 'single' || play.t === 'pair' ? 30 : 20);
-      why.push('癞子留着配炸弹/同花顺，普通牌型别动用它');
+      /* fix133（2026-12-29，用户图"左手AI把逢人配当单级牌打不合理，明明可以组炸弹"）：
+       * 逢人配单出当"单级牌"是最典型的挥霍——哪怕外面压不住它，也把万能牌
+       * 当普通孤张卖掉。手里有 3 张同点（配它即成炸弹）时更是重大失误。
+       * 只在两种正当情形放行：① 这手出完就走完；② 对手只剩 1 张、必须顶
+       * 外面压不住的封顶大单救急。
+       * 用 blocked 硬红线而不只是扣分：残局 relax 兜底时也不能把它选回来。 */
+      const loneWildSingle = play.t === 'single' && wildN === 1 && play.cards.length === 1;
+      const canPairBomb = hand.some(c => !isJoker(c) && !isWildCard(c, lv)
+        && hand.filter(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rankOf(c)).length >= 3);
+      const legitWildSingle = loneWildSingle
+        && (rest.length === 0 || (oppMin === 1 && controlOf(play, ctx)));
+      if (loneWildSingle && !legitWildSingle) {
+        s -= 260;
+        blocked = true;
+        why.push(canPairBomb
+          ? '逢人配是配炸弹的本钱——手里有现成三张同点，拿它配就是炸弹，绝不能当单级牌清出去'
+          : '逢人配是配炸弹/同花顺的本钱，不能当单级牌单出');
+      } else {
+        s -= wildN * (play.t === 'single' || play.t === 'pair' ? 30 : 20);
+        why.push('癞子留着配炸弹/同花顺，普通牌型别动用它');
+      }
     }
 
     // ⑧ 难度：easy 会犯傻，normal 轻微抖动，hard/master 不抖
@@ -671,7 +703,16 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
      * 抢牌权冲游的阶段时，手上不拆任何结构、刚好够压的小散单（≤10）
      * 顺势走掉——这不是抢对家牌权，是清自己的小散张，同时让对家继续
      * 握着牌权；硬牌/大牌/结构里的牌一律不碰。 */
-    if (ctx.lastPlayer === partner && ctx.last?.t === 'single'
+    /* fix133（2026-12-29，用户图"对家明知道下家也就是左手ai只剩一张，还打小单牌
+     * 也不合理"）：上面 fix113 的"顺手跟小散单"直接 return，绕过了 scorePlay
+     * 的全部残局罚分。下家是对手且只剩 ≤2 张（或任一对手 ≤2 张）时，顺手跟
+     * 一张小单等于把牌权递给他一张走完——这正是图里左手AI 单 10 头游的成因。
+     * 这种局面禁用顺手跟牌，交给正常打分去顶住/过牌。 */
+    const nextSeatF = (seat + 1) % 4;
+    const nextLeftF = ctx.counts?.[nextSeatF] ?? 27;
+    const oppMinF = Math.min(...[oppA, oppB].map(s => ctx.counts?.[s] ?? 27).filter(v => v > 0), 99);
+    const dangerFollowSmall = (nextSeatF !== partner && nextLeftF <= 2) || oppMinF <= 2;
+    if (!dangerFollowSmall && ctx.lastPlayer === partner && ctx.last?.t === 'single'
         && orderOfRank(ctx.last.rank ?? 0, lv) <= 11
         && (ctx.counts[partner] ?? 27) > 2
         && !(ctx.handsBefore <= 2 && ctx.hand.length < (ctx.counts[partner] ?? 27))) {

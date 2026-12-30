@@ -472,6 +472,15 @@
       "probes": [
         "probe-v132"
       ]
+    },
+    {
+      "id": "P-WILD-SINGLE-NEVER-AND-NEXT-ONE",
+      "layer": "A",
+      "title": "逢人配不得当单级牌单出；下家对手只剩1张禁领/顺手跟非封顶小单；切后台被杀应自动续牌局",
+      "rule": "① 逢人配（红桃级牌）单出当单级牌＝把万能牌卖成普通孤张，实战 AI 与教练引擎同口径硬禁（blocked / keep=false），仅「这手出完就走」或「对手只剩1张且是外面压不住的封顶单」放行；② 任一活对手只剩1张时 controlOf 禁用「之前不要过」读牌捷径，必须按 mem 数牌确认真封顶；下家对手只剩1张时领非封顶单张 blocked，且 fix113「顺手跟小散单」禁用；③ 对家剩≤2张送头游优先于对手剩牌口诀，但当对手下家只剩1张先于对家接牌时不解除单张封杀；④ 每手 touchGame 落盘 deal+steps，切后台被杀重启后 hydrateArchive 自动复原未打完牌局（重放 tribute/return/play/pass 并同步 seen），开局面板另留「继续这局」入口。",
+      "probes": [
+        "probe-v133"
+      ]
     }
   ],
   "cases": [
@@ -2660,6 +2669,46 @@
         {
           "file": "test/probe-v132.mjs",
           "item": "ITEM-Z7"
+        }
+      ]
+    },
+    {
+      "id": "C-0133-01",
+      "date": "2026-12-30",
+      "layer": "A",
+      "principle": "P-WILD-SINGLE-NEVER-AND-NEXT-ONE",
+      "say": "左手ai把逢人配当单级牌打不合理，明明可以组炸弹的；对家明知道下家也就是左手ai只剩一张，还打小单牌也不合理；切后台返回应用重启、牌局丢失",
+      "expect": "跟单A 不再用红桃2(逢人配)压、手里三张同点可配炸时领出/跟牌都不单出逢人配；下家对手只剩1张时非封顶单张 blocked、对家不顺手跟小散单；存档复原后手牌/牌权/轮次/记牌底账与被杀前逐项一致并能继续出牌；probe-v133 7 项全绿。",
+      "status": "fixed",
+      "fix": "guandan-ai.js ⑩ 逢人配单张硬禁(blocked,-260)、controlOf 危险下家禁用读牌捷径、下家剩1张领单硬封杀、fix113 顺手跟小单加 dangerFollowSmall 守卫；coach/brain.js 新增 wildSingleWaste 与中盘不空烧炸守卫（豁免全炸手牌/多炸开路）；guandan-game.js _resumeFromArchive 与 _aiDrive 重放守卫；guandan-archive.js packGame 记跨局状态与技能；index.html resumeLast + hydrateArchive 自动续局；test-invariants.mjs 同步 fix130 多炸开路豁免。新增 test/probe-v133.mjs。",
+      "evidence": [
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W1"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W2"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W3"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W4"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W5"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W6"
+        },
+        {
+          "file": "test/probe-v133.mjs",
+          "item": "ITEM-W7"
         }
       ]
     }

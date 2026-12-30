@@ -74,8 +74,12 @@ for (let g = 0; g < N; g++) {
   /* 交叉校验：选中项若是炸/同花顺，必须满足"收官 / 危险线 / 反制"之一 */
   if (best.p && (best.p.t === 'bomb' || best.p.t === 'tonghua')) {
     const oppMin = Math.min(...[1, 3].map(s => counts[s]));
+    /* fix133：同步 fix130 的"多炸开路"豁免（3 门炸在手、中盘领出、手数不涨），
+     * 与 coach/brain.js 的 bombInitiative 同口径；禁掉逢人配单出后这条路线更容易
+     * 浮到 usable[0]，旧 I3 校验不认它就误报烧炸。 */
     const okBomb = best.after <= 1 || oppMin <= 6
-      || (best.facts || []).some(f => f.k === 'bombCounter');
+      || (best.facts || []).some(f => f.k === 'bombCounter')
+      || (best.facts || []).some(f => f.k === 'bombInitiative');
     if (!okBomb) viol.push(`第 ${g} 局：烧炸 ${comboText(best.p, lv)} after=${best.after} oppMin=${oppMin}`);
   }
 }

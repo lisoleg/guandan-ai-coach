@@ -199,6 +199,15 @@ export function packGame(game, settle = null) {
     levelIdx: game.levelIdx ?? null,
     roundNo: game.roundNo ?? 1,
     seed: game.seed ?? null,
+    /* fix133：跨局状态 + 三家 AI 水平——中途恢复（切后台被杀后继续打）要用：
+     * match 分数/级牌进度/进贡权决定下一副怎么开，skills 决定 AI 用什么水平 */
+    match: {
+      roundNo: game.roundNo ?? 1,
+      teamScore: [...(game.teamScore || [0, 0])],
+      rankProgress: [...(game.rankProgress || [0, 0])],
+      lastRank: game.lastRank ? [...game.lastRank] : null,
+      skills: { ...(game.skills || {}) },
+    },
     deal: (game.initialHands || []).map(h => [...h]),
     steps,
     result: {
