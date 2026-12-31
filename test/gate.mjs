@@ -153,6 +153,8 @@ run('拆准炸抽单张硬拦/双王不单领/文案守卫（fix134）', 'probe-
 
 run('对家剩2张不白拆整组跟单/让位文案（fix135）', 'probe-v135.mjs');
 
+run('跟单不烧级牌/最小散单进池/三带二带小对/实战AI不领级牌不送单（fix136）', 'probe-v136.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

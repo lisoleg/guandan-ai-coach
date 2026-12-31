@@ -181,6 +181,11 @@ export function brokeWhat(hand, cards, level) {
       const usesTrio = used.some(c => (cnt.get(rankOf(c)) || 0) >= 3);
       const usesPair2 = used.some(c => (cnt.get(rankOf(c)) || 0) === 2);
       if (!usesTrio && usesPair2 && used.length >= 2) continue;
+      /* fix136：三张整拿、另配一对（三带二换了带牌）不算拆——三张骨架完好，
+       * 剩下那一对还是对子，带牌只是凑数（与 structuralHit 同口径）。 */
+      const trioRank = [...cnt].find(([, n]) => n >= 3)?.[0];
+      const trioUsed = trioRank != null ? used.filter(c => rankOf(c) === trioRank).length : 0;
+      if (usesTrio && trioUsed === 3 && cards.length === 5) continue;
     }
     /* fix52-B2（与 structuralHit 同口径）：三张组的"整对拿走"不算拆 */
     if (g.kind === 'triple' && used.length === 2) continue;
@@ -250,6 +255,11 @@ export function structuralHit(hand, cards, level, guard = null) {
       for (const c of g.cards) cnt.set(rankOf(c), (cnt.get(rankOf(c)) || 0) + 1);
       const usesTrio = used.some(c => (cnt.get(rankOf(c)) || 0) >= 3);
       const usesPair = used.some(c => (cnt.get(rankOf(c)) || 0) === 2);
+      /* fix136：三张整拿、另配一对（换了带牌）＝整组拿走，不算拆三张——
+       * 剩下的那一对仍是完整对子，带牌只是凑数（用户图4 三个10带对3 留对Q）。 */
+      const trioRank = [...cnt].find(([, n]) => n >= 3)?.[0];
+      const trioUsed = trioRank != null ? used.filter(c => rankOf(c) === trioRank).length : 0;
+      if (usesTrio && trioUsed === 3 && cards.length === 5) { touched++; continue; }
       if (usesTrio) effKind = 'triple';
       else if (usesPair && used.length >= 2) effKind = null;         // 整对拿走
       else if (usesPair) effKind = 'pair';

@@ -2352,6 +2352,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **文案修真**：`coach/explain.js` 的 `yieldPartner` 支持 `f.reason`，对手领牌而让位给对家时输出带数字实账（对家剩几张、拆了什么整组、外面几张能压），不再张冠李戴成「桌上是对家的牌」。
 4. **防复发**：`probe-v135.mjs` 4/0（ITEM-Y1~Y4，含两个豁免边界与对家领牌旧口径保留）挂 gate.mjs；账本 A 层原则 `P-NO-WASTEFUL-SPLIT-WHEN-PARTNER-RUSHES` + 案例 `C-0135-01`；三端 1.6.10 / 145。
 
+## 十三·补十三、fix136：六连反馈（1.6.11 / 146）
+
+1. **图2 跟单不烧级牌**：`coach/brain.js` `lvTopSingle` 增加 `cheaperSingle`——中前盘（手牌>12、对家在场）有更便宜自然牌能压且手数不吃亏时记 `lvWaste` −60，残局/对家已走完仍走 fix106 封顶拿权。
+2. **图3 最小真散张进池**：`singlesForPool` 增补 `looseMin`（最小 `guard.loose` 散单）进精算池，解决散单 6 永远没被算过的问题。
+3. **图4 三带二带小对留大对**：`structuralHit`/`brokeWhat` 三张整拿另配一对不算拆；领出 `trio2` 同三头带小对（`kickerKeepBig`/`kickerAltBig`）。
+4. **图1 实战AI 开局不领级牌**：`guandan-ai.js` 开局领级牌/王单张 −70。
+5. **图6 实战AI 残局有炸先炸**：`bestLead` 对手 ≤3 张时炸弹保留在候选池。
+6. **守门**：`probe-v136.mjs` 7/0 挂 gate；账本 79 原则 / 103 例；快速闸门 58 关全绿。
+
 ## 十四、附录：关键命令
 
 ```bash

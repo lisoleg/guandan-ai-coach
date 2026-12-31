@@ -499,6 +499,13 @@
       "probes": [
         "probe-v135"
       ]
+    },
+    {
+      "id": "P-NO-WASTE-LEVEL-TOP-SMALL-LOOSE-KICKER",
+      "layer": "A",
+      "title": "跟单有便宜大牌不烧级牌；领出最小真散张进精算池；三带二带小对留大对；实战AI开局不领级牌、残局有炸先炸",
+      "rule": "① 王出完后级牌单张虽是全场最大单张（fix106），但中前盘（手牌>12张、对家还在场上）跟单张且手里有更便宜的自然牌能压、手数不吃亏时，不烧级牌——级牌留着后面稳拿牌权，这手出小的够压（lvWaste -60 取代 +50）；残局/对家已走完仍走封顶拿权。② 自由领出时把最小的真散张（guard.loose）强制送进精算池，避免顺子里的牌占满 3 个名额导致最小散单永远没被算过。③ 三带二带牌只是凑数：领出与跟牌同口径，同三头里带小对、留大对（大对能压对子/整组跑），三张整拿另配一对不算拆结构（structuralHit/brokeWhat 同口径）。④ 实战 AI guandan-ai.js：开局（手牌≥16）不把级牌/王当孤张单出；对手≤3 张时领出候选池必须保留炸弹（不许把炸弹滤掉后靠 relax 捡回被封杀的小单）。",
+      "probes": ["probe-v136"]
     }
   ],
   "cases": [
@@ -2788,6 +2795,25 @@
           "file": "test/probe-v135.mjs",
           "item": "ITEM-Y4"
         }
+      ]
+    },
+    {
+      "id": "C-0136-01",
+      "date": "2026-12-31",
+      "layer": "A",
+      "principle": "P-NO-WASTE-LEVEL-TOP-SMALL-LOOSE-KICKER",
+      "say": "明明还有AK可以打为什么打2不合理；为什么不出更小的单牌6；应该走三个10带对3留对Q；对家AI开局直接出级牌；右手AI两炸+单6对手剩1张还打单6",
+      "expect": "跟单J 有K/A → 出K 不烧级牌2（无更便宜选择时级牌封顶照常出）；自由领出有散单6 → 出6 不出9；三个10 → 带对3 留对Q 且不记 structHit；实战AI开局领出不领级牌单张；7777 5555 6 对手剩1/2张 → 先开炸不出单6；probe-v136 7 项全绿。",
+      "status": "fixed",
+      "fix": "coach/brain.js：lvTopSingle 增加 cheaperSingle（中前盘有更便宜自然牌可压时改记 lvWaste -60）；singlesForPool 增补最小真散张 looseMin 进精算池；领出 trio2 同三头带小对留大对（kickerKeepBig/kickerAltBig）。coach/hand-view.js：structuralHit/brokeWhat 三张整拿另配一对不算拆。guandan-ai.js：开局领出级牌/王单张 -70；bestLead 对手≤3张时炸弹保留在候选池。新增 test/probe-v136.mjs（ITEM-A1~E1）。",
+      "evidence": [
+        {"file": "test/probe-v136.mjs", "item": "ITEM-A1"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-A2"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-B1"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-C1"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-C2"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-D1"},
+        {"file": "test/probe-v136.mjs", "item": "ITEM-E1"}
       ]
     }
   ]

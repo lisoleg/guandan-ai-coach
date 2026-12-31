@@ -720,13 +720,21 @@ export function advise(ctx) {
      * 先按"不碰硬牌组"优先排序——最小的两张单张常都在同花顺/顺子里
      * （实例：♣3-7 同花顺 + 散5，旧写法进池的单3/单4 全是拆同花顺的，
      * 散5 根本没被算过，"单5有打有收"这条路线永远讲不出来）。 */
+    /* fix136（2026-12-31，用户图3"为什么不出更小的单牌6呢"）：进池的单张
+     * 排序保持"避开硬牌组 + 由小到大"，另外把【最小的真散张】（guard.loose，
+     * 一键理牌分出的孤张）强制送进精算池——旧版 3 个名额被顺子里的
+     * 3♠4♠5♣ 占满，手上真正的散单 6♣ 根本没进过精算池，"出最小散单"
+     * 这条路线永远算不到。只补最小那张，不把散单全塞进来（避免大孤张
+     * 靠 deadQuasiLoose 之类加分挤掉小单）。 */
     const singlesForPool = singles.slice()
       .sort((a, b) => {
         const ha = guard.hard.some(g => g.cards.some(c => a.cards.includes(c))) ? 1 : 0;
         const hb = guard.hard.some(g => g.cards.some(c => b.cards.includes(c))) ? 1 : 0;
         return (ha - hb) || (ordOf(a.cards[0], lv) - ordOf(b.cards[0], lv));
       });
-    for (const s2 of [...singlesForPool.slice(0, 3), ...pairList.slice(0, 1)]) {
+    const looseMin = singles.filter(p => guard.loose?.has(p.cards[0]))
+      .sort((a, b) => ordOf(a.cards[0], lv) - ordOf(b.cards[0], lv))[0];
+    for (const s2 of [...singlesForPool.slice(0, 3), ...pairList.slice(0, 1), ...(looseMin ? [looseMin] : [])]) {
       if (!top.includes(s2)) top.push(s2);
     }
     /* 2026-11-19（fix28，用户截图⑤"应该建议出三个2带对5才对"）：
@@ -3328,10 +3336,29 @@ export function advise(ctx) {
     const lvTopSingle = p.t === 'single' && !isJoker(p.cards[0])
       && rankOf(p.cards[0]) === lv && TIER(p) === 0
       && unseenBeaterCount(p, myHand, seen, lv) === 0;
+    /* fix136（2026-12-31，用户图2"明明还有AK可以打，为什么打2不合理"）：
+     * 王出完后级牌单张确实是全场最大单张（fix106），但"最大"不等于"该现在烧"：
+     * 跟单张时手里还有更便宜的自然牌（K/A/Q…）能压住、出完手数不比出级牌差，
+     * 且还在中前盘（手牌>12张、对家还在场上）——没必要把唯一封顶的级牌当普通
+     * 跟牌用掉，级牌留着后面稳拿牌权，这手先用小的够压。
+     * 残局（手牌≤12）/对家已走完（只剩我一个）仍走 fix106 的"+50 封顶拿权"。 */
+    const cheaperSingle = lvTopSingle && !isFree && last?.t === 'single'
+      && myHand.length > 12 && (counts?.[partnerSeat] ?? 0) > 0
+      ? plays.some(q => q !== p && q.t === 'single' && TIER(q) === 0
+          && !q.cards.some(c => isJoker(c) || isWildCard(c, lv) || rankOf(c) === lv)
+          && orderOfRank(q.rank ?? rankOf(q.cards[0]), lv) > orderOfRank(last.rank ?? 0, lv)
+          && (afterCache.get(q) ?? 99) <= after)
+      : false;
     if (lvTopSingle && !isFree) {
-      add('misc', 50);
-      why.push(`王已经出完了，${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
-      facts.push({ k: 'levelSingleTopControl', rank: lv });
+      if (cheaperSingle) {
+        add('misc', -(60));
+        why.push(`虽然王已经出完了、${rn(lv, lv)}是全场最大单张，但手里还有更便宜的牌能压住这一手——级牌留着后面稳拿牌权，这手先用小的够压`);
+        facts.push({ k: 'lvWaste', rank: lv });
+      } else {
+        add('misc', 50);
+        why.push(`王已经出完了，${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
+        facts.push({ k: 'levelSingleTopControl', rank: lv });
+      }
     }
     /* fix54-C 豁免：拆对王出一张王上去没人接得住＝必拿牌权，不算"拆大对"。 */
     /* fix91（2026-12-13，用户"这里拆双K没必要，手数没减，拿不到牌权，
@@ -3852,6 +3879,35 @@ export function advise(ctx) {
         x.facts.push({ k: 'kickerBig', pair: b2.p.pair });
         /* fix66-B：选中的那一手也要能回答"为什么不是带对A" */
         if (b2.p.pair != null && !b2.facts.some(f => f.k === 'kickerAltBig')) {
+          b2.facts.push({ k: 'kickerAltBig', pair: x.p.pair, alt: b2.p.pair, dHands: 0 });
+        }
+      }
+    }
+  }
+  /* fix136（2026-12-31，用户图4"应该走三个10带对3，留对Q还大些后面可能跑，留对3跑不了了"）：
+   * 三带二的带牌只是凑数——压不压得住全看三头。领出时同样适用 fix44-C 的
+   * "带小对、留大对"：同三头里带牌越小越好（手数不吃亏的前提下），把大对子
+   * 留着后面压对子/整组跑牌，小对子顺手清掉。旧版 fix44-C 只管跟牌，
+   * 领出时 10带对Q 277 分压过 10带对3 175 分，把能跑的对Q当凑数牌烧了。 */
+  if (isFree) {
+    /* 只比"带牌完整、不拆别的组"的三带二候选：拿另一个三张里的两张当带牌
+     * （pairFromTrio/structHit）不是正经带牌路线，不能拿它把好候选挤掉
+     * （probe-v71 S5a / probe-v80 回归教训）。 */
+    const trio2s = scored.filter(x => x.keep && x.p?.t === 'trio2' && x.p.pair != null
+      && !x.brk && !(x.facts || []).some(f => ['structHit', 'pairFromTrio', 'up', 'assetTear'].includes(f.k)));
+    const bestPair = new Map();
+    for (const x of trio2s) {
+      const key = x.p.trio;
+      const cur = bestPair.get(key);
+      if (!cur || orderOfRank(x.p.pair, lv) < orderOfRank(cur.p.pair, lv)) bestPair.set(key, x);
+    }
+    for (const x of trio2s) {
+      const b2 = bestPair.get(x.p.trio);
+      if (b2 !== x && (b2.after ?? 99) <= (x.after ?? 99)) {
+        x.keep = false;
+        x.why.push(`带对${rn(x.p.pair, lv)}是拿大对当凑数牌——对${rn(x.p.pair, lv)}留着后面压对子/整组跑牌更值钱；换带对${rn(b2.p.pair, lv)}手数一样，更稳`);
+        x.facts.push({ k: 'kickerKeepBig', pair: x.p.pair, alt: b2.p.pair, dHands: 0 });
+        if (!b2.facts.some(f => f.k === 'kickerAltBig')) {
           b2.facts.push({ k: 'kickerAltBig', pair: x.p.pair, alt: b2.p.pair, dHands: 0 });
         }
       }

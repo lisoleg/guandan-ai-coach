@@ -435,6 +435,20 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
         return orderOfRank(rankOf(c), lv);
       }));
       if (TIER(play) === 0) s += Math.max(0, 12 - mx) * (ctx.early ? 2.0 : 1.6);
+      /* fix136（2026-12-31，用户图1"对家明明还有小牌没出，为什么直接出级牌不合理"）：
+       * 开局（手牌≥16张）领出单张时，级牌/王是抢牌权、配炸的本钱，不是"孤张"——
+       * 手里还有小散单没清，直接把级牌当散张领出去＝把后面收牌权的牌提前送掉。
+       * 只有没有更小散单可清（或残局）才允许。 */
+      if (isFree && ctx.early && TIER(play) === 0 && play.t === 'single') {
+        const c0 = play.cards[0];
+        const topCard = isJoker(c0) || (!isWildCard(c0, lv) && rankOf(c0) === lv);
+        const smallerLoose = [...(ctx.guard?.loose || [])].some(c => !isJoker(c) && !isWildCard(c, lv)
+          && rankOf(c) !== lv && ordOf(c, lv) < ordOf(c0, lv));
+        if (topCard && smallerLoose) {
+          s -= 70;
+          why.push('级牌/王是抢牌权、配炸的本钱，开局别当孤张领出去——先清小散单，级牌留着后面收牌权');
+        }
+      }
       /* 2026-11-18（fix27，用户实测"我方只剩 1 张，对手 AI 居然领出小单张"）：
        * 敌方（玩家一方）快走完时，"先小后大"必须让位——领小单/小对就是
        * 把牌权白送给他走。这时领出要顶最大（王/级牌/A），让敌方接不住。
@@ -680,7 +694,15 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
     if (!plays.length) return null;
     // 手上只剩炸弹/收尾：正常出；否则领出时先不把炸弹摆出来
     const hasOther = plays.some(p => TIER(p) === 0);
-    const pool = hasOther && ctx.hand.length > 8 ? plays.filter(p => TIER(p) === 0 || p.cards.length === ctx.hand.length) : plays;
+    /* fix136（2026-12-31，用户图6"右手AI…连续两个炸出了再出小单6就赢了啊"）：
+     * 手牌 7777 5555 6、对手只剩 1~2 张时，旧版把炸弹从候选池滤掉，只剩
+     * "单6"和拆炸弹的候选——单6 被 fix133 封杀后 relax 又把它捡回来，
+     * 等于把牌权直接送给只剩 1 张的对手。对手到危险线（≤3 张）时炸弹必须
+     * 留在池里：先炸、再炸、最后出小单，两手炸都接不住就是必胜。 */
+    const oppLiveL = [oppA, oppB].map(s => (ctx.counts?.[s] ?? 27)).filter(x => x > 0);
+    const oppMinL = oppLiveL.length ? Math.min(...oppLiveL) : 99;
+    const pool = hasOther && ctx.hand.length > 8 && oppMinL > 3
+      ? plays.filter(p => TIER(p) === 0 || p.cards.length === ctx.hand.length) : plays;
     return pick(pool.length ? pool : plays, ctx);
   }
 
