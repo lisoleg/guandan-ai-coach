@@ -493,7 +493,9 @@ function sent(f, tr) {
     case 'doubleTributeNoJoker':
       return '双贡局首攻别出王——王是全场最大的控制张，先出等于把收牌权的手段交出去，改出小单张递牌';
     case 'yieldPartner':
-      return '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
+      /* fix135：对手领牌、我让位给快走完的对家时，桌上并不是对家的牌——
+       * 由调用方传带数字的 reason，避免「桌上是对家的牌」张冠李戴。 */
+      return f.reason || '桌上是对家的牌，他不缺这一手，别抢自己人的节奏';
     case 'partnerWindowBlock':
       return `对家只剩 ${f.n} 张，这一手拿全场最大的级牌/王去压，下家对手和对家都接不住——等于替对手封死对家的窗口；出最小够压的普通单张，把顶级单留着后面收牌权`;
     case 'partnerWindowKeep':

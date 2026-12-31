@@ -82,15 +82,89 @@ def read_string_pool(data, off, size):
     return strings, off + strings_start, offsets, utf8
 
 
+def rebuild_string_pool(raw, strings, utf8, old_pool_size, replace_idx, new_val):
+    """重建 AXML StringPool 以支持变长 versionName（如 1.5.0 -> 1.6.10）。
+
+    AXML 后续 chunk 只按 chunk size 顺序推进、不含绝对偏移，只引用 string index；
+    因此重建首块 StringPool 并更新文件头 total size 即可，其余 chunk 原样拼接。
+    """
+    str_count, style_count, flags, strings_start, styles_start = struct.unpack_from("<IIIII", raw, 16)
+    assert style_count == 0 and styles_start == 0, "带 style 的 AXML 不支持池重建"
+    strings = list(strings)
+    strings[replace_idx] = new_val
+    offsets, blob = [], bytearray()
+    for s in strings:
+        offsets.append(len(blob))
+        if utf8:
+            b = s.encode("utf-8")
+            assert len(s) < 128 and len(b) < 128, "字符串过长，需扩展长度编码"
+            blob += bytes([len(s), len(b)]) + b + b"\x00"
+        else:
+            b = s.encode("utf-16-le")
+            assert len(s) < 0x8000
+            blob += struct.pack("<H", len(s)) + b + b"\x00\x00"
+        while len(blob) % 4:
+            blob += b"\x00"
+    header_size = 28 + 4 * str_count
+    pool_size = header_size + len(blob)
+    pool = bytearray(struct.pack("<HHI", RES_STRING_POOL, 28, pool_size))
+    pool += struct.pack("<IIIII", str_count, style_count, flags, header_size, 0)
+    pool += struct.pack("<%dI" % str_count, *offsets)
+    pool += blob
+    out = bytearray(raw[:8]) + pool + bytearray(raw[8 + old_pool_size:])
+    struct.pack_into("<I", out, 4, len(out))
+    return bytes(out), pool_size
+
+
 def patch_axml(raw, version_code, version_name, orientation):
     """定点改写二进制 AndroidManifest.xml，保留全部 AAR 合并结果。"""
     assert struct.unpack_from("<I", raw, 0)[0] == 0x00080003, "非 AXML 文件"
     total = struct.unpack_from("<I", raw, 4)[0]
     assert total == len(raw), "AXML 长度异常"
 
-    strings, strings_start, offsets, utf8 = read_string_pool(raw, 8, struct.unpack_from("<I", raw, 12)[0])
+    pool_size = struct.unpack_from("<I", raw, 12)[0]
+    strings, strings_start, offsets, utf8 = read_string_pool(raw, 8, pool_size)
+    # 先按 resource map 精确定位 versionName 的字符串下标；若新名字更长则重建 StringPool
+    name_idx, old_name = None, None
+    off = 8 + pool_size
+    while off < len(raw):
+        typ, hdr_size, size = struct.unpack_from("<HHI", raw, off)
+        if size < 8:
+            break
+        if typ == RES_XML_RESOURCE_MAP:
+            cnt = (size - hdr_size) // 4
+            res_map = list(struct.unpack_from("<%dI" % cnt, raw, off + hdr_size))
+            break
+        off += size
+    off = 8 + pool_size
+    while off < len(raw):
+        typ, hdr_size, size = struct.unpack_from("<HHI", raw, off)
+        if size < 8:
+            break
+        if typ == RES_XML_START_ELEMENT:
+            line, comment, ns, name = struct.unpack_from("<IIII", raw, off + 8)
+            el = strings[name] if name < len(strings) else ""
+            if el == "manifest":
+                attr_start, attr_size, attr_count = struct.unpack_from("<HHH", raw, off + 24)
+                ap = off + hdr_size + attr_start
+                for i in range(attr_count):
+                    a_ns, a_name, a_raw = struct.unpack_from("<III", raw, ap)
+                    val_off = ap + 12
+                    val_size, res0, data_type, data = struct.unpack_from("<HBBI", raw, val_off)
+                    if data_type == TYPE_STRING and a_name < len(res_map) and res_map[a_name] == ATTR_VERSION_NAME:
+                        name_idx, old_name = data, strings[data]
+                        break
+                    ap += attr_size
+        off += size
+    if name_idx is not None and old_name != version_name and len(old_name) != len(version_name):
+        raw, pool_size = rebuild_string_pool(raw, strings, utf8, pool_size, name_idx, version_name)
+        strings, strings_start, offsets, utf8 = read_string_pool(raw, 8, pool_size)
+        pre_rebuilt_name = old_name
+    else:
+        pre_rebuilt_name = None
+
     res_map = []
-    off = 8 + struct.unpack_from("<I", raw, 12)[0]
+    off = 8 + pool_size
     changed = []
     out = bytearray(raw)
     strings_patched = set()
@@ -118,9 +192,10 @@ def patch_axml(raw, version_code, version_name, orientation):
                     changed.append(("versionCode", data, version_code))
                 elif attr_id == ATTR_VERSION_NAME and el == "manifest":
                     assert data_type == TYPE_STRING
-                    old = strings[data]
-                    assert old == version_name or len(old) == len(version_name), (old, version_name)
-                    if old != version_name:
+                    cur = strings[data]
+                    assert cur == version_name or len(cur) == len(version_name), (cur, version_name)
+                    old = pre_rebuilt_name or cur
+                    if cur != version_name:
                         p = strings_start + offsets[data]
                         if utf8:
                             n = raw[p + 1]

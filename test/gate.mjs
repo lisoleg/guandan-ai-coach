@@ -151,6 +151,8 @@ run('逢人配不单出/下家剩1张禁领小单/对家剩2送头游/中途恢�
 
 run('拆准炸抽单张硬拦/双王不单领/文案守卫（fix134）', 'probe-v134.mjs');
 
+run('对家剩2张不白拆整组跟单/让位文案（fix135）', 'probe-v135.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

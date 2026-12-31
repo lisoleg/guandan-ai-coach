@@ -2343,6 +2343,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 4. **fix40 守卫升级**：同点重复单张（A♠/A♣）曾绕过「我没有选X」守卫（比较的是带前缀名 vs comboText）；改为比对裸名与去前缀名；王不参与点数判重。
 5. **防复发**：probe-v134 5/0（ITEM-X1~X5，含 100 局文案随机扫描）挂 gate.mjs；账本新增 A 层原则 P-BEATEN-ACCOUNT-AND-SATURN-HOLD 与案例 C-0134-01；三端 1.6.9 / 144。
 
+## 十三·补十二、fix135：对家剩2张不白拆整组跟单 / 让位文案带数字（1.6.10 / 145）
+
+用户截图反馈：「这里把对8拆了打没价值也拿不到牌权，不要让对家走就好了」。
+
+1. **根因**：对家剩 2 张、对手领单7，我拆对子8 出单8（`brk=对子8`、`structHit`、外面几十张单牌能压，beaterCount>0）。单8 软账 `s=24` 刚好高于 ③ 搭档让牌阈值 15，漏进推荐出牌；同时 `explainDecision` 的 whyLines 把 `bombBackup` / `clearLoose` / `structHit` 三条方向相反的话术堆进同一段，与「所以这一手我出 8」自相矛盾。
+2. **硬让规则**：`coach/brain.js` ③ 通道新增 `wasteBreakFollow`——对家剩 ≤2 张、拆整组跟单张、单张外面压得住（拿不到牌权）时一律过牌让位；豁免出完就走与对手 ≤4 拦人。对家剩牌数改以 `counts[partnerSeat]` 优先（与 goalLine / fix117 同口径），消除 mem 不同步漏判。
+3. **文案修真**：`coach/explain.js` 的 `yieldPartner` 支持 `f.reason`，对手领牌而让位给对家时输出带数字实账（对家剩几张、拆了什么整组、外面几张能压），不再张冠李戴成「桌上是对家的牌」。
+4. **防复发**：`probe-v135.mjs` 4/0（ITEM-Y1~Y4，含两个豁免边界与对家领牌旧口径保留）挂 gate.mjs；账本 A 层原则 `P-NO-WASTEFUL-SPLIT-WHEN-PARTNER-RUSHES` + 案例 `C-0135-01`；三端 1.6.10 / 145。
+
 ## 十四、附录：关键命令
 
 ```bash

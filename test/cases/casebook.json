@@ -490,6 +490,15 @@
       "probes": [
         "probe-v134"
       ]
+    },
+    {
+      "id": "P-NO-WASTEFUL-SPLIT-WHEN-PARTNER-RUSHES",
+      "layer": "A",
+      "title": "对家剩≤2张时，拆现成整组去跟单张且拿不到牌权 → 一律过牌让位；让位文案须按实况带数字",
+      "rule": "① 对手领小单、对家剩≤2张，我若拆对子/顺子/三张去跟单张，且该单张外面还有牌能压（unseenBeaterCount>0），就是「白拆整组换一次不占优牌权、还挡在对家前面」——无论软账分数多高都走让位通道建议不要（wasteBreakFollow），豁免：出完这手自己直接走完、或对手≤4张必须抢牌权拦人；② 让位通道的对家剩牌数一律以 counts[partnerSeat] 优先（与 goalLine/fix117 同口径），不单靠 mem.countOf 防止不同步漏判；③ 对手领牌而让位给对家时，yieldPartner 文案不得写死「桌上是对家的牌」，须走 fact.reason 按实况给出带数字的理由（对家剩几张、拆了什么、外面几张能压）。",
+      "probes": [
+        "probe-v135"
+      ]
     }
   ],
   "cases": [
@@ -2750,6 +2759,34 @@
         {
           "file": "test/probe-v134.mjs",
           "item": "ITEM-X5"
+        }
+      ]
+    },
+    {
+      "id": "C-0135-01",
+      "date": "2026-12-31",
+      "layer": "A",
+      "principle": "P-NO-WASTEFUL-SPLIT-WHEN-PARTNER-RUSHES",
+      "say": "这里把对8拆了打没价值也拿不到牌权，不要让对家走就好了",
+      "expect": "对家剩2张、对手领单7、手上拆对8出单8且外面有牌能压 → 建议「不要」，文案给出「对家只剩2张、拆对子8、外面N张单牌能压、白拆整组拿不到牌权、让对家顺着走」的带数字理由，不再出现「所以这一手我出8」与「让对家继续走更值」同框；对手≤4张或单8外面压不住时不误拦；probe-v135 4 项全绿。",
+      "status": "fixed",
+      "fix": "coach/brain.js：③ 搭档让牌通道新增 wasteBreakFollow 硬让与 counts[partnerSeat] 优先口径，pass 文案按实况注入 yieldPartner.reason；coach/explain.js：yieldPartner 支持 f.reason 覆盖「桌上是对家的牌」硬编码。新增 test/probe-v135.mjs（ITEM-Y1~Y4）。",
+      "evidence": [
+        {
+          "file": "test/probe-v135.mjs",
+          "item": "ITEM-Y1"
+        },
+        {
+          "file": "test/probe-v135.mjs",
+          "item": "ITEM-Y2"
+        },
+        {
+          "file": "test/probe-v135.mjs",
+          "item": "ITEM-Y3"
+        },
+        {
+          "file": "test/probe-v135.mjs",
+          "item": "ITEM-Y4"
         }
       ]
     }

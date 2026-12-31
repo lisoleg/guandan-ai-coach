@@ -4659,13 +4659,33 @@ export function advise(ctx) {
   // ③ 搭档快走完时，能过就过，给他留位置
   //    （主攻时只在搭档剩 1~2 张才让——那时候让位就是赢，否则自己走完更重要）
   const partnerGap = roles.mine === 'lead' ? 2 : 3;
-  if (!isFree && lastPlayer !== partnerSeat && partner.aboutToWin
-      && partner.left <= partnerGap && best.s < 15) {
-    const n0 = narrate({ combo: null, facts: [{ k: 'yieldPartner' }], passHeadline: `让对家上手（他剩 ${partner.left} 张）` });
+  const pLeft135 = counts[partnerSeat] ?? (partner?.left ?? 27);
+  /* fix135（2026-12-31，用户"把对8拆了打没价值也拿不到牌权，不要让对家走就好了"）：
+   * 对家剩 ≤2 张、我拆现成整组（对子/顺子/三张等）去跟单张，而这张单张外面还有
+   * 牌能压（unseenBeaterCount>0）——等于白拆整组换一次不占优的牌权，还挡在对家
+   * 前面，无论软账分数多高都让位给对家。仅两种例外：出完这手自己直接走完，或
+   * 对手 ≤4 张必须抢牌权拦人。 */
+  const wasteBreakFollow = !isFree && lastPlayer !== partnerSeat
+    && pLeft135 > 0 && pLeft135 <= 2
+    && !!(best.brk || (best.facts || []).some(f =>
+      ['structHit', 'pairBreakRisky', 'pairFromTrioFollow', 'assetTear'].includes(f.k)))
+    && best.p.t === 'single' && best.p.cards.length === 1
+    && unseenBeaterCount(best.p, myHand, seen, lv) > 0
+    && best.p.cards.length !== myHand.length
+    && liveOppMin() > 4;
+  if (!isFree && lastPlayer !== partnerSeat && pLeft135 > 0
+      && pLeft135 <= partnerGap && (best.s < 15 || wasteBreakFollow)) {
+    const wasteReason = wasteBreakFollow
+      ? `对家只剩 ${pLeft135} 张，出${fmt(best.p, lv)}要拆掉手上的${best.brk || '整组'}、外面还有 ${unseenBeaterCount(best.p, myHand, seen, lv)} 张单牌能压它——白拆整组拿不到牌权，还挡在对家前面，让对家顺着走更值`
+      : '';
+    const n0 = narrate({ combo: null,
+      facts: [{ k: 'yieldPartner', ...(wasteReason ? { reason: wasteReason } : {}) }],
+      passHeadline: `让对家上手（他剩 ${pLeft135} 张）` });
     return pack({ combo: null, pass: true, window: null, yield: null, roles, myPower,
-      text: `搭档只剩 ${partner.left} 张，这手没有非出不可的理由，过——把位置留给他上手`,
+      text: wasteReason || `搭档只剩 ${pLeft135} 张，这手没有非出不可的理由，过——把位置留给他上手`,
       story: n0.story,
-      reasons: ['搭档快走完了', '省下的牌留给后面挡对手'], altText: `勉强能出${fmt(best.p, lv)}，但会挡搭档` });
+      reasons: [wasteReason || '搭档快走完了', '省下的牌留给后面挡对手'],
+      altText: `勉强能出${fmt(best.p, lv)}，但会拆整组又挡搭档` });
   }
 
   // ④ 压搭档的检查
