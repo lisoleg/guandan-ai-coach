@@ -3333,31 +3333,44 @@ export function advise(ctx) {
      * 单张是全场最大的单张（只有炸能压），拆对/拆三带二把它拿出来跟小单＝
      * 必拿一次牌权，剩下的小单跟着走——这是"拿级牌收牌权"的正当路线，
      * 不能当成"拆结构"罚死（原来 keepBigPair -180 + keep=false 直接否决）。 */
-    const lvTopSingle = p.t === 'single' && !isJoker(p.cards[0])
-      && rankOf(p.cards[0]) === lv && TIER(p) === 0
+    /* fix137（2027-01-01，用户"这里a很大，可以考虑出a啊，可能拿到牌权而且还有炸弹收"）：
+     * 封顶单张不止级牌——王和级牌都出完后，A 也是外面压不住的封顶单张（nb=0）。
+     * fix106 的"拿封顶单张收牌权"豁免只认 rankOf===lv，A 被 keepBigPair -180
+     * 直接否掉（6 张 KKKK+AA 跟单8 → 全部 keep=false → 误劝"不要"）。统一口径
+     * topSingleCtrl：非王单张、TIER 0、unseenBeaterCount===0、点数≥A（A 或级牌）。 */
+    const topSingleCtrl = p.t === 'single' && !isJoker(p.cards[0]) && TIER(p) === 0
+      && ordOf(p.cards[0], lv) >= 14
       && unseenBeaterCount(p, myHand, seen, lv) === 0;
+    const lvTopSingle = topSingleCtrl && rankOf(p.cards[0]) === lv;
+    const aceTopSingle = topSingleCtrl && !lvTopSingle;
     /* fix136（2026-12-31，用户图2"明明还有AK可以打，为什么打2不合理"）：
      * 王出完后级牌单张确实是全场最大单张（fix106），但"最大"不等于"该现在烧"：
      * 跟单张时手里还有更便宜的自然牌（K/A/Q…）能压住、出完手数不比出级牌差，
      * 且还在中前盘（手牌>12张、对家还在场上）——没必要把唯一封顶的级牌当普通
      * 跟牌用掉，级牌留着后面稳拿牌权，这手先用小的够压。
      * 残局（手牌≤12）/对家已走完（只剩我一个）仍走 fix106 的"+50 封顶拿权"。 */
-    const cheaperSingle = lvTopSingle && !isFree && last?.t === 'single'
+    const cheaperSingle = topSingleCtrl && !isFree && last?.t === 'single'
       && myHand.length > 12 && (counts?.[partnerSeat] ?? 0) > 0
       ? plays.some(q => q !== p && q.t === 'single' && TIER(q) === 0
           && !q.cards.some(c => isJoker(c) || isWildCard(c, lv) || rankOf(c) === lv)
           && orderOfRank(q.rank ?? rankOf(q.cards[0]), lv) > orderOfRank(last.rank ?? 0, lv)
           && (afterCache.get(q) ?? 99) <= after)
       : false;
-    if (lvTopSingle && !isFree) {
+    if (topSingleCtrl && !isFree) {
+      const rTop = rankOf(p.cards[0]);
       if (cheaperSingle) {
         add('misc', -(60));
-        why.push(`虽然王已经出完了、${rn(lv, lv)}是全场最大单张，但手里还有更便宜的牌能压住这一手——级牌留着后面稳拿牌权，这手先用小的够压`);
-        facts.push({ k: 'lvWaste', rank: lv });
+        why.push(`虽然${rn(rTop, lv)}是全场最大单张，但手里还有更便宜的牌能压住这一手——${rn(rTop, lv)}留着后面稳拿牌权，这手先用小的够压`);
+        facts.push({ k: 'lvWaste', rank: rTop });
       } else {
         add('misc', 50);
-        why.push(`王已经出完了，${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
-        facts.push({ k: 'levelSingleTopControl', rank: lv });
+        if (lvTopSingle) {
+          why.push(`王已经出完了，${rn(lv, lv)}是眼下最大的单张——拿它压这一手直接把牌权拿到手，小单张跟着走，比守着整组划算`);
+          facts.push({ k: 'levelSingleTopControl', rank: lv });
+        } else {
+          why.push(`王和级牌都出完了，${rn(rTop, lv)}是眼下外面压不住的单张（0 张能压）——拿它压这一手直接拿到牌权，出完还剩 ${after} 手（手上的炸跟着收），比守着对子划算`);
+          facts.push({ k: 'topSingleControl', rank: rTop });
+        }
       }
     }
     /* fix54-C 豁免：拆对王出一张王上去没人接得住＝必拿牌权，不算"拆大对"。 */
@@ -3365,7 +3378,7 @@ export function advise(ctx) {
      * 还不如等对子"）：门槛从"手数没减（after≥before）"收紧到"只赚 1 手"——
      * 一对 K/A 本身就是一手稳牌权（压对子、整组走都行），拆成单张换回来的
      * 一手多半被反压（nb≥1）就不成立。赚 2 手以上才值得拆大对。 */
-    if (p.t === 'single' && st.kind === 'pair' && !winsNow && !lvTopSingle
+    if (p.t === 'single' && st.kind === 'pair' && !winsNow && !lvTopSingle && !aceTopSingle
         && (st.group || []).length >= 2 && !(st.group || []).some(isJoker)
         && orderOfRank(rankOf(st.group[0]), lv) >= 13
         && after + 1 >= before && liveOppMin() > 5) {
@@ -3423,7 +3436,8 @@ export function advise(ctx) {
      *   而不是"清散张/拆结构"。 */
     if (p.t === 'single' && p.cards.length === 1 && !isJoker(p.cards[0])
         && ordOf(p.cards[0], lv) >= 14
-        && unseenBeaterCount(p, myHand, seen, lv) === 0) {
+        && unseenBeaterCount(p, myHand, seen, lv) === 0
+        && !facts.some(f => f.k === 'topSingleControl')) {
       facts.push({ k: 'topSingleControl', rank: rankOf(p.cards[0]) });
     }
     const accounted = parts.reduce((t, x) => t + x.d, 0);
@@ -4581,7 +4595,7 @@ export function advise(ctx) {
       && last && last.t === 'single' && orderOfRank(last.rank ?? 0, lv) <= 10
       /* fix106（图9/10/11 用户"拿 5 获得牌权，再打 6 再用 5 压"）：王出完后
        * 级牌单张是全场最大单牌，拆结构拿它压小单是稳牌权——不是"为压而压"。 */
-      && !best.facts.some(f => f.k === 'levelSingleTopControl')
+      && !best.facts.some(f => f.k === 'levelSingleTopControl' || f.k === 'topSingleControl')
       /* 王/级牌散张不算"代价更小的替代"——拿它跟小单是白烧（bigRisky 自有账） */
       && !top.some(q => q !== best.p && q.t === 'single' && (costCls.get(q) || 0) === 0
         && !q.cards.some(c => isJoker(c) || rankOf(c) === lv)))) {

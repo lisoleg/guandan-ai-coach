@@ -706,7 +706,12 @@ function goalLine(tr, cited = new Set()) {
 
 /** ③ 选这手的理由：facts 翻译成两句以内的人话（fix42：句尾挂📖技巧引用） */
 function whyLines(tr, cited = new Set()) {
-  const facts = tr.facts || [];
+  /* fix137（2027-01-01）：选中"封顶单张拿牌权"（A/级牌，王+级牌已出完）时，
+   * 拆对子是拿稳牌权的正经代价——structHit/bombBackup/clearLoose/flat 那几句
+   * 说的是"白拆整组、让对家继续走更值"，跟"我出 A"直接打架，整段滤掉。 */
+  const topCtrl = (tr.facts || []).some(f => f.k === 'topSingleControl' || f.k === 'levelSingleTopControl');
+  const facts = (tr.facts || []).filter(f => !(topCtrl
+    && ['structHit', 'bombBackup', 'clearLoose', 'flat'].includes(f.k)));
   const out = [];
   const pick = (f) => {
     let s = sent(f, tr);
@@ -753,6 +758,7 @@ function whyLines(tr, cited = new Set()) {
   /* fix106：王出完后拿级牌单张是"为什么出它"的直接答案（用户图9/10/11），
    * 不能被 down+whole 两条挤掉。 */
   const lst = facts.find(f => f.k === 'levelSingleTopControl');
+  const tsc = facts.find(f => f.k === 'topSingleControl');
   if (bb) pick(bb);
   if (rc) pick(rc);
   if (rp) pick(rp);
@@ -768,8 +774,11 @@ function whyLines(tr, cited = new Set()) {
   if (tb) pick(tb);
   if (kb) pick(kb);
   if (lst) pick(lst);
-  const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb || lst) ? 3 : 2;
+  if (tsc) pick(tsc);
+  const cap = (bb || rc || rp || rt || dt || hf || rb || ol || co || bn || rk || sb || tb || kb || lst || tsc) ? 3 : 2;
   const taken = new Set();
+  if (tsc) taken.add(tsc);
+  if (lst) taken.add(lst);
   for (const f of facts) {
     if (taken.has(f)) continue;
     pick(f);

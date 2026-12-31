@@ -2361,6 +2361,15 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 5. **图6 实战AI 残局有炸先炸**：`bestLead` 对手 ≤3 张时炸弹保留在候选池。
 6. **守门**：`probe-v136.mjs` 7/0 挂 gate；账本 79 原则 / 103 例；快速闸门 58 关全绿。
 
+## 十三·补十四、fix137：封顶单张扩A（1.6.12 / 147）
+
+用户截图：手牌 KKKK+AA 跟单8，教练让「不要」。用户：「这里a很大，可以考虑出a啊，可能拿到牌权而且还有炸弹收」。
+
+1. **根因**：王+级牌都已出完、外面 A 只剩 1 张（同点压不了），单A 是 `unseenBeaterCount=0` 的封顶单张；fix106 的豁免只认级牌（`rankOf===lv`），单A 被 `keepBigPair -180 keep=false` 否掉（`s=-177`），全部候选 `keep=false` → 误走「只有炸弹压得住」通道。
+2. **口径扩为 `topSingleCtrl`**：非王单张、TIER 0、`nb=0`、点数≥A（A 或级牌）；跟单张时 +50 记 `topSingleControl`，豁免 `keepBigPair` 与 fix57-I；fix136 的 `cheaperSingle` 沿用同口径。
+3. **文案**：`explain.js` `whyLines` 在选中封顶单张拿牌权时滤掉 `structHit`/`bombBackup`/`clearLoose`/`flat` 的反向句，并优先渲染 `topSingleControl`。
+4. **守门**：`probe-v137.mjs` 4/0 挂 gate；账本 80 原则 / 104 例；快速闸门 59 关全绿。
+
 ## 十四、附录：关键命令
 
 ```bash

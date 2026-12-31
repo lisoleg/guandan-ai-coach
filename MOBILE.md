@@ -295,3 +295,11 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **图1 对家AI开局直接领级牌2**：`guandan-ai.js` 开局（手牌 ≥16）领级牌/王单张 −70（级牌是抢牌权、配炸的本钱，不是孤张）。
 - **图6 右手AI 7777 5555 6 对手剩1/2张先出单6**：`bestLead` 在对手 ≤3 张时不再把炸弹从候选池滤掉（旧版滤掉炸弹 → 单6 被 fix133 封杀后 relax 又捡回来）；先炸、再炸、最后出小单即必胜。
 - **守门**：新增 `test/probe-v136.mjs` 7/0（ITEM-A1~E1）挂 gate.mjs；账本新增 A 层原则 `P-NO-WASTE-LEVEL-TOP-SMALL-LOOSE-KICKER` 与案例 `C-0136-01`。三端版本统一 1.6.11 / 146。
+
+## 二十八、fix137：封顶单张扩A——拆对A拿牌权/文案不打架（1.6.12 / 147）
+
+- **用户反馈**：「这里a很大，可以考虑出a啊，可能拿到牌权而且还有炸弹收」（手牌 KKKK+AA，跟单8）。
+- **根因**：王+级牌都已出完、外面 A 只剩 1 张（同点压不了），单A 是 `unseenBeaterCount=0` 的封顶单张；但 fix106 的「封顶单张拿牌权」豁免只认 `rankOf===lv`（级牌），单A 被 `keepBigPair -180 keep=false` 直接否掉（+ `structHit -30` → `s=-177`），全部候选 `keep=false` → 误走「只有炸弹压得住」的不要通道。
+- **修复**：`coach/brain.js` 把口径扩为 `topSingleCtrl`（非王单张、TIER 0、`nb=0`、点数≥A）；A 封顶跟单张时同样 +50 记 `topSingleControl` 并豁免 `keepBigPair` 与 fix57-I；fix136 的 `cheaperSingle` 沿用同口径（中前盘手牌>12 有更便宜牌才降为 `lvWaste −60`，残局拿封顶单张收牌权）。
+- **文案**：`coach/explain.js` `whyLines` 在选中封顶单张拿牌权时滤掉 `structHit`/`bombBackup`/`clearLoose`/`flat` 那几句「白拆整组、让对家继续走更值」，并优先渲染 `topSingleControl`（去重），不再出现「我出 A」与「放过去更值」同框。
+- **守门**：新增 `test/probe-v137.mjs` 4/0（ITEM-X1~X4：图1 精确复现、文案无矛盾句、王还在外面/级牌还在外面两个边界不误判）挂 gate.mjs；账本新增 A 层原则 `P-TOP-SINGLE-CONTROL-EXTENDS-A` 与案例 `C-0137-01`。三端版本统一 1.6.12 / 147。
