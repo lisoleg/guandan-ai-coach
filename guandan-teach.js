@@ -434,8 +434,8 @@ export function memoryTip(combo, seen, myHand, level) {
       if (orderOfRank(r, level) <= r0) continue;
       if (outsideOf(r) >= 2) canBeBigger++;
     }
-    // 级牌对（rank=level，序16）比除了王的都大
-    if (r0 < 16 && outsideOf(level) >= 2) canBeBigger++;
+    // 级牌对（rank=level，序16）已由上面循环的 r===level 计入（orderOfRank(lv)=16>r0）
+    // ——fix139：旧版这里又单独加一次，级牌对子重复计数（与 unseenBeaterCount fix138 同源）。
     if (r0 < 17 && jokerLeft(seen, myHand, false) >= 2) canBeBigger++;
     if (r0 < 18 && jokerLeft(seen, myHand, true) >= 2) canBeBigger++;
     if (canBeBigger === 0) {

@@ -520,6 +520,13 @@
       "title": "级牌比较一律 orderOfRank（打2时 2 是级牌不是最小牌）；残局能接判断排除自己手牌；pass 推断级牌走比较序、顺牌用 high",
       "rule": "① 禁止手写 `o === 15 ? 2 : (o === lv ? 16 : o)`——打2(level=15) 时先命中 15→2 把级牌当最小牌；级牌比较一律 orderOfRank(o, level)（guandan-ai.js controlOf/leftoverContestable、coach/brain.js unseenBeaterCount）。② 残局两手链 leftoverContestable 判断外面能否组出更大对子/三张/炸时必须传 restCards（自己剩下的牌），旧版传 [] 把自己手里的牌也算成外面能接的。③ unseenBeaterCount 对子分支：循环 rr=3..15 已含级牌（orderOfRank=16），须跳过 rr===lv，否则与下方 if(r<16) 单独段重复计一次级牌对子。④ 不要过推断（AI 层 cannotBeatRecorded 与教练层 cannotBeat）：单/对/三/三带二比较级牌走 orderOfRank；顺子/连对/钢板用 high（passLog 已记 high）；顺子无 len 字段须按 (r.len??null)===(play.len??null) 比较，旧版 null!==undefined 恒 false 使顺子推断整段失效。⑤ 复盘 _betterPlay bigCost 的自然2（打非2时）给 0.5，与实战 AI powerCost 同口径。",
       "probes": ["probe-v138"]
+    },
+    {
+      "id": "P-MEMLEFT-RANGE-AND-OPPMIN-LIVE",
+      "layer": "A",
+      "title": "mem.left 越界 rank 返回 0；残局炸弹封顶比点数；已走完的对手不算 oppMin；文案/花色与 core 同口径",
+      "rule": "① guandan-ai.js buildMemory.left 对不在 3..15 的 rank（0/1/2）一律返回 0——旧版算成 8-0-0=8，leftoverContestable 的炸弹分支 [...Array(16).keys()].some(r => mem.left(r) >= c.len) 因 r=0 恒 8 把任何炸都判「接得住」，残局两手链对炸弹的封顶判断整段失效。② 炸弹接得住必须比点数：外面同张数更大点数（n>=len 且 orderOfRank(r)>orderOfRank(c.rank)）或多一张的更大炸（n>=len+1），外面 4 张 3 的小炸压不了 4 张 5 的炸。③ controlOf 顺牌窗口低端扫到 r=2 时须映射回真实 rank 15（23456/223344 的 2 编码是 15），否则窗口永远凑得齐/判不封顶。④ guandan-game.js 所有 oppMin 计算必须排除已走完（0 张）的对手：oppMinOf(hands) 过滤 >0 后取 min、全走完给 99——旧版 Math.min(hands[1].length, hands[3].length) 在对手头游后给 0，让牌判定误判「对手快走完了必须压」(must)、复盘 _betterPlay 误判「这炸必须开」。⑤ 文案错字「这一型都接过不」→「都接不住」（coach/brain.js、guandan-ai.js 两处）；coach/tracker.js 花色名与 core SUIT 对齐（2=方块、3=梅花）。⑥ guandan-teach.js memoryTip 对子分支级牌对子由循环 r===level 计入，不得再单独 if(r0<16) 重复计一次（与 fix138 unseenBeaterCount 同源）。",
+      "probes": ["probe-v139"]
     }
   ],
   "cases": [
@@ -2862,6 +2869,25 @@
         {"file": "test/probe-v138.mjs", "item": "ITEM-Z4"},
         {"file": "test/probe-v138.mjs", "item": "ITEM-Z5"},
         {"file": "test/probe-v138.mjs", "item": "ITEM-Z6"}
+      ]
+    },
+    {
+      "id": "C-0139-01",
+      "date": "2027-01-01",
+      "layer": "A",
+      "principle": "P-MEMLEFT-RANGE-AND-OPPMIN-LIVE",
+      "say": "仔细审查代码，修复Bug和进一步完善AI",
+      "expect": "mem.left(0/1/2)=0（旧版 8）；4张5炸外面全空→leftoverContestable=false、外面只有小炸3→false、有更大炸6→true；controlOf A2345 外面无牌→封顶 true；oppMinOf 排除 0 张对手（一家走完看另一家、全走完 99）；源码不含「接过不」；方块同花顺威胁显示「方块」不是「梅花」；memoryTip 对5 外面剩对级牌3→不误报没有更大的对子、级牌出光才报；probe-v139 7 项全绿。",
+      "status": "fixed",
+      "fix": "guandan-ai.js：buildMemory.left 越界返回 0；新增 RANKS_3_15 常量；leftoverContestable 对子/三张/炸弹分支用 RANKS_3_15 且炸弹按同张数比点数/多一张判更大；controlOf 顺牌窗口 r<3 映射 15；错字「接过不」→「接不住」。guandan-game.js：新增 oppMinOf(hands) 排除 0 张对手，替换让牌判定两处与 _betterPlay/_judgeStep 共三处 Math.min；导出 __test.oppMinOf。coach/brain.js 错字；coach/tracker.js 花色名 2=方块 3=梅花；guandan-teach.js memoryTip 删去级牌对子重复计数行。新增 test/probe-v139.mjs（ITEM-Z1~Z7）。",
+      "evidence": [
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z1"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z2"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z3"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z4"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z5"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z6"},
+        {"file": "test/probe-v139.mjs", "item": "ITEM-Z7"}
       ]
     }
   ]

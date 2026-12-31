@@ -47,6 +47,8 @@ const ordOf = (c, level) => {
   if (r === level) return 16;
   return r === 15 ? 2 : r;
 };
+/** 合法点数枚举（3..15）——rank 0/1/2 不是牌点，绝不进点数循环（fix139） */
+const RANKS_3_15 = Array.from({ length: 13 }, (_, i) => i + 3);
 
 /* ── 残局"两手链"（v0.18）──────────────────────────────────────────
  * 出完这手只剩一手时，剩的那手能不能被外面接住，决定收官打法：
@@ -71,9 +73,19 @@ function leftoverContestable(restCards, lv, mem, oppSeats, counts) {
   return combos.every((c) => {
     const high = ordOf(c.cards.reduce((a, b) => (ordOf(b, lv) > ordOf(a, lv) ? b : a)), lv);
     if (c.t === 'single') return biggerThan(high) > 0;
-    if (c.t === 'pair') return biggerThan(high) >= 2 || [...Array(16).keys()].some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 2);
-    if (c.t === 'triple' || c.t === 'trio2') return biggerThan(high) >= 3 || [...Array(16).keys()].some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 3);
-    if (c.t === 'bomb') return [...Array(16).keys()].some(r => mem.left(r, restCards) >= c.len) || biggerThan(0) >= c.len + 1;
+    if (c.t === 'pair') return biggerThan(high) >= 2 || RANKS_3_15.some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 2);
+    if (c.t === 'triple' || c.t === 'trio2') return biggerThan(high) >= 3 || RANKS_3_15.some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 3);
+    if (c.t === 'bomb') {
+      /* fix139：旧版 `[...Array(16).keys()].some(r => mem.left(r) >= c.len)` 含
+       * r=0/1/2——不存在的点数 mem.left 返回 8 → 任何炸都恒判"接得住"；
+       * 且没比点数：外面 4 张 3 的小炸也会被当成能压 4 张 5 的炸。
+       * 正确口径：同张数比点数更大，或多一张的更大炸。 */
+      const myOrd = orderOfRank(c.rank, lv);
+      return RANKS_3_15.some(r => {
+        const n = mem.left(r, restCards);
+        return n >= c.len + 1 || (n >= c.len && orderOfRank(r, lv) > myOrd);
+      });
+    }
     /* 顺子/连对/钢板/同花顺：外面只要有更大的散牌就可能接得住（宽松估计） */
     return biggerThan(high) > 0;
   });
@@ -84,6 +96,11 @@ export function buildMemory(history, level) {
   const seen = new Array(196).fill(0);
   for (const h of history) for (const c of h.cards || []) seen[c] = (seen[c] || 0) + 1;
   const left = (rank, myCards) => {
+    /* fix139（2027-01-01）：rank 越界（0/1/2 不是任何牌的点数）旧版算成 8-0-0=8，
+     * 把"不存在的点数"当成 8 张牌在外面——leftoverContestable 的炸弹分支
+     * `[...Array(16).keys()].some(r => mem.left(r) >= c.len)` 因 r=0 恒 8 而
+     * 永远判"接得住"，残局两手链对炸弹的封顶判断整段失效。越界一律 0。 */
+    if (!(rank >= 3 && rank <= 15)) return 0;
     const mine = myCards.filter(c => !isJoker(c) && rankOf(c) === rank).length;
     const out = seen.reduce((n, k, c) => n + (k && !isJoker(c) && rankOf(c) === rank ? 1 : 0), 0);
     return Math.max(0, 8 - mine - out);
@@ -224,7 +241,11 @@ function controlOf(play, ctx) {
       for (let hi = (play.high ?? 0) + 1; hi <= 14; hi++) {
         let live = true;
         for (let r = hi - len + 1; r <= hi; r++) {
-          if (mem.left(r, hand) < per) { live = false; break; }
+          /* fix139：窗口低端会扫到 r=2（23456 / 223344 的 2 在编码里是 rank 15）——
+           * 旧版 mem.left(2) 返回 8（越界默认值），把 2 当成永远凑得齐；
+           * 修后越界返回 0，这里必须把 2 映射回真实 rank 15。 */
+          const rr = r < 3 ? 15 : r;
+          if (mem.left(rr, hand) < per) { live = false; break; }
         }
         if (live) return false;                 // 外面还能凑出同长更高的窗口
       }
@@ -592,7 +613,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       if (weak.length) {
         s += weak.length * 12;
         why.push(weak.length === alive.length
-          ? `${alive.map(s => seatName(s)).join('、')}这一型都接过不，这手白拿牌权`
+          ? `${alive.map(s => seatName(s)).join('、')}这一型都接不住，这手白拿牌权`
           : `${weak.map(s => seatName(s)).join('、')}不要过这一型，出它最省`);
       }
     }

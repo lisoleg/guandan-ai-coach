@@ -2572,7 +2572,7 @@ export function advise(ctx) {
       // 读牌避实击虚：两个还在场的对手都"不要过"这一型 → 白拿牌权，还顺手清掉自己最弱的一门
       if (oppSeats.length && oppSeats.every(s2 => cannotBeat(s2, p))) {
         add('misc', 26);
-        why.push(`${oppSeats.map(seatCn).join('、')}这一型都接过不（前面都不要过），出它最省、牌权也留得住`);
+        why.push(`${oppSeats.map(seatCn).join('、')}这一型都接不住（前面都不要过），出它最省、牌权也留得住`);
         facts.push({ k: 'readVoid', seats: oppSeats.map(seatCn).join('、'), t: typeCn(p.t) });
         /* fix119：卡下家比只压上家值钱——下家（下一手先动的人）接不住这一型，
          * 牌权才真正留在自己手里（技巧页《卡下家比压上家更值钱》）。 */

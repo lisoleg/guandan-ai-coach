@@ -159,6 +159,8 @@ run('封顶单张扩A：拆对A拿牌权/文案不打架（fix137）', 'probe-v1
 
 run('级牌比较口径/顺牌pass推断/残局两手链（fix138）', 'probe-v138.mjs');
 
+run('mem.left越界/炸弹封顶/oppMin排除已走完/文案错字/花色映射（fix139）', 'probe-v139.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

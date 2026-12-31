@@ -34,6 +34,12 @@ const sameCards = (a, b) => {
 };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+/* fix139（2027-01-01）：对手最少剩几张——已走完（0 张）的对手不是威胁，必须排除。
+ * 旧版三处直接 Math.min(hands[1].length, hands[3].length)：一家头游后 oppMin=0，
+ * 让牌判定当成"对手快走完了，这手必须压"（must），复盘 _betterPlay 当成
+ * "对手快走完，这炸必须开"——已走完的人被反复当成威胁。全部活对手走完给 99。 */
+const oppMinOf = (hands) => Math.min(...[hands[1].length, hands[3].length].filter(x => x > 0).concat([99]));
+
 /** 可复现的伪随机（基准测试配对用：两版 AI 打完全相同的牌） */
 function mulberry32(a) {
   return function () {
@@ -518,7 +524,7 @@ export class GuandanGame {
         table: { owner: 2 }, partnerSeat: 2,
         partnerLeft: this.hands[2].length,
         partnerRole: this._partnerRole(),
-        oppMin: Math.min(this.hands[1].length, this.hands[3].length),
+        oppMin: oppMinOf(this.hands),
         myRest: this.hands[0].length - combo.cards.length,
         myPlay: { breaks: brk },
         myHandCount: minHands(this.hands[0], this.level, { budget: 80 }),
@@ -561,7 +567,7 @@ export class GuandanGame {
         table: { owner: 2 }, partnerSeat: 2,
         partnerLeft: this.hands[2].length,
         partnerRole: this._partnerRole(),
-        oppMin: Math.min(this.hands[1].length, this.hands[3].length),
+        oppMin: oppMinOf(this.hands),
         myRest: null, myPlay: null,
         myHandCount: minHands(this.hands[0], this.level, { budget: 80 }),
       }, 'pass'));
@@ -955,7 +961,7 @@ export class GuandanGame {
     const brk = this._brokeOf(handBefore, st.cards);
     if (brk) {
       // 拆牌不一定不合理——看拆完换来了什么（口诀：防守阶段对A对K该拆就拆，拆牌换牌权是合理的）
-      const oppMinB = Math.min(...[prev.hands[1].length, prev.hands[3].length].filter(x => x > 0).concat([99]));
+      const oppMinB = oppMinOf(prev.hands);
       const pressedOpp = owner != null && owner % 2 === 1;
       if (pressedOpp && (oppMinB <= 4 || gain >= 0)) {
         better();
@@ -1157,7 +1163,7 @@ export class GuandanGame {
     const plays = legalPlays(handBefore, last, lv);
     if (!plays.length) return null;
     const before = minHands(handBefore, lv, { budget: 12 });
-    const oppMin = Math.min(prev.hands[1].length, prev.hands[3].length);
+    const oppMin = oppMinOf(prev.hands);
     const partnerLeft = prev.hands[2].length;
     const totalLeft = (prev.rest || handBefore.map(() => 1)).reduce((a, b) => a + b, 0);
     const tier = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
@@ -1355,3 +1361,6 @@ function groupsOf(hand, level) {
   if (wilds.length) groups.push({ kind: 'wild', cards: wilds });
   return groups;
 }
+
+/** 单元测试入口（test/probe-v139.mjs）：对手最少张数口径（已走完的对手不算威胁） */
+export const __test = { oppMinOf };

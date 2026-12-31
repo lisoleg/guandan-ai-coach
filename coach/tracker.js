@@ -124,7 +124,8 @@ export function trackerLines(t, level) {
   lines.push(`王：大王 ${t.jokers.big}/2 · 小王 ${t.jokers.small}/2${t.saturnThreat ? '　⚠ 四大天王可能仍在场' : ''}`);
   if (t.tonghuaThreat) {
     const w = t.tonghuaThreat;
-    const suitName = { 0: '黑桃', 1: '红桃', 2: '梅花', 3: '方块' }[w.suit] ?? '';
+    /* fix139：与 core SUIT 常量对齐（2=方块、3=梅花）——旧版写反，同花顺威胁花色显示错。 */
+    const suitName = { 0: '黑桃', 1: '红桃', 2: '方块', 3: '梅花' }[w.suit] ?? '';
     const seg = w.need === 0 ? '一张不缺' : `只缺 ${w.need} 张（★/级牌可补）`;
     /* fix89：同花顺是顺牌语境，级牌在这里按自然点数下放（打7 的 56789 就是"5→9"，
      * 不能显示成"级牌"）——rankName 的"级牌"只用于单/对/三/炸这类真级牌。 */
