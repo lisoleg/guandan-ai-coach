@@ -303,3 +303,16 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **修复**：`coach/brain.js` 把口径扩为 `topSingleCtrl`（非王单张、TIER 0、`nb=0`、点数≥A）；A 封顶跟单张时同样 +50 记 `topSingleControl` 并豁免 `keepBigPair` 与 fix57-I；fix136 的 `cheaperSingle` 沿用同口径（中前盘手牌>12 有更便宜牌才降为 `lvWaste −60`，残局拿封顶单张收牌权）。
 - **文案**：`coach/explain.js` `whyLines` 在选中封顶单张拿牌权时滤掉 `structHit`/`bombBackup`/`clearLoose`/`flat` 那几句「白拆整组、让对家继续走更值」，并优先渲染 `topSingleControl`（去重），不再出现「我出 A」与「放过去更值」同框。
 - **守门**：新增 `test/probe-v137.mjs` 4/0（ITEM-X1~X4：图1 精确复现、文案无矛盾句、王还在外面/级牌还在外面两个边界不误判）挂 gate.mjs；账本新增 A 层原则 `P-TOP-SINGLE-CONTROL-EXTENDS-A` 与案例 `C-0137-01`。三端版本统一 1.6.12 / 147。
+
+## 二十九、fix138：全面代码审查——级牌比较口径 / 顺牌 pass 推断 / 残局两手链（1.6.13 / 148）
+
+用户：「仔细审查代码，修复Bug和进一步完善AI」。逐模块审计后发现 5 类真实 bug（旧代码对照全部复现）：
+
+- **打2时级牌被当最小牌**：`guandan-ai.js` 手写 `o === 15 ? 2 : (o === lv ? 16 : o)` 先命中 15→2，`controlOf` / `leftoverContestable` 漏算级牌 2 → 单A 被误判封顶。全部改走 `orderOfRank(o, level)`。
+- **残局两手链把自己手里的牌算成外面能接**：`leftoverContestable` 组对/组三/炸检查用 `mem.left(r, [])` → 改传 `restCards`（剩对A 外面只有单牌被误判"接得住"）。
+- **对子级牌重复计数**：`unseenBeaterCount` 对子分支循环 `rr=lv` 已计一次级牌，`if (r<16)` 又计一次 → 循环跳过 `rr===lv`。
+- **pass 推断级牌裸 rank**：AI 层 `cannotBeatRecorded` 与教练层 `cannotBeat` 比较级牌用原始 rank（打5 时级牌=5，对手不要过 A 被误推"我的级牌他也接不住"→ 误加 readVoid +26）→ 级牌走 `orderOfRank`。
+- **顺子 pass 推断整段失效**：教练层 `cannotBeat` 读 `rank`（顺子为 null）且 `r.len === play.len` 对顺子 `null !== undefined` 恒 false → 改用 `high` 与 `(r.len??null)===(play.len??null)`。
+- **复盘 bigCost 自然2 权重**：`guandan-game.js _betterPlay` 打非2时自然2 给 6 分比 A 还贵 → 0.5，与实战 AI `powerCost` 同口径。
+
+守门：新增 `test/probe-v138.mjs` 6/0（ITEM-Z1~Z6）挂 gate；账本 81 原则 / 105 例；快速闸门 60 关、全量闸门 183 关全绿；三端 1.6.13 / 148。

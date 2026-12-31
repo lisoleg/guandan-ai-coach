@@ -1163,7 +1163,9 @@ export class GuandanGame {
     const tier = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
     const bigCost = (p) => { let n = 0; for (const c of p.cards) {
       if (isJoker(c)) n += 9;
-      else { const r = rankOf(c); if (r === lv) n += 7; else if (r === 15) n += 6; else if (r === 14) n += 4; }
+      /* fix138：自然2（打非2时）是全场最小的牌，旧版给 6 分比 A(4) 还贵，复盘候选排序
+       * 把 2 排到大牌后面；与 guandan-ai.js powerCost 同口径给 0.5。 */
+      else { const r = rankOf(c); if (r === lv) n += 7; else if (r === 15) n += 0.5; else if (r === 14) n += 4; }
     } return n; };
     // 候选去重 + 粗排（大牌代价小的在前），只精算前 12 个
     const seenKey = new Set();

@@ -2370,6 +2370,18 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 3. **文案**：`explain.js` `whyLines` 在选中封顶单张拿牌权时滤掉 `structHit`/`bombBackup`/`clearLoose`/`flat` 的反向句，并优先渲染 `topSingleControl`。
 4. **守门**：`probe-v137.mjs` 4/0 挂 gate；账本 80 原则 / 104 例；快速闸门 59 关全绿。
 
+## 十三·补十五、fix138：全面代码审查（1.6.13 / 148）
+
+用户：「仔细审查代码，修复Bug和进一步完善AI」。逐模块审计发现 5 类真实 bug（旧代码对照复现）：
+
+1. **打2时级牌 ord 错**：`guandan-ai.js` 手写公式先判 15→2，把级牌 2 当最小牌 → 改 `orderOfRank`（controlOf / leftoverContestable）。
+2. **残局两手链**：`mem.left(r, [])` 把自己手里的牌算成外面能接 → 传 `restCards`。
+3. **对子级牌重复计数**：`unseenBeaterCount` 对子分支循环跳过 `rr===lv`。
+4. **pass 推断级牌裸 rank**：AI/教练两层级牌比较改 `orderOfRank`。
+5. **顺子 pass 推断失效**：教练层改用 `high` + len null 归一；复盘 `bigCost` 自然2 权重 6→0.5。
+
+守门：`probe-v138.mjs` 6/0 挂 gate；账本 81 原则 / 105 例；快速闸门 60 关全绿。
+
 ## 十四、附录：关键命令
 
 ```bash

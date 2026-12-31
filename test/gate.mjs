@@ -157,6 +157,8 @@ run('跟单不烧级牌/最小散单进池/三带二带小对/实战AI不领级�
 
 run('封顶单张扩A：拆对A拿牌权/文案不打架（fix137）', 'probe-v137.mjs');
 
+run('级牌比较口径/顺牌pass推断/残局两手链（fix138）', 'probe-v138.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

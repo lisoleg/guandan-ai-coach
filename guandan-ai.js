@@ -61,7 +61,7 @@ function leftoverContestable(restCards, lv, mem, oppSeats, counts) {
   const biggerThan = (ord) => {
     let n = 0;
     for (let o = 3; o <= 15; o++) {
-      const vo = o === 15 ? 2 : (o === lv ? 16 : o);
+      const vo = orderOfRank(o, lv);   // fix138: 打2时 2 是级牌(16)，旧手写公式先判 15->2
       /* fix109：手里的牌不是"外面"的牌——旧版传 [] 把自己剩下的牌也算成对手能接的，
        * 明明自己捏着唯一的大牌，还判"接得住"而抢着先出大牌。 */
       if (vo > ord) n += mem.left(o, restCards);
@@ -71,9 +71,9 @@ function leftoverContestable(restCards, lv, mem, oppSeats, counts) {
   return combos.every((c) => {
     const high = ordOf(c.cards.reduce((a, b) => (ordOf(b, lv) > ordOf(a, lv) ? b : a)), lv);
     if (c.t === 'single') return biggerThan(high) > 0;
-    if (c.t === 'pair') return biggerThan(high) >= 2 || [...Array(16).keys()].some(r => (r === 15 ? 2 : r === lv ? 16 : r) > high && mem.left(r, []) >= 2);
-    if (c.t === 'triple' || c.t === 'trio2') return biggerThan(high) >= 3 || [...Array(16).keys()].some(r => (r === 15 ? 2 : r === lv ? 16 : r) > high && mem.left(r, []) >= 3);
-    if (c.t === 'bomb') return [...Array(16).keys()].some(r => mem.left(r, []) >= c.len) || biggerThan(0) >= c.len + 1;
+    if (c.t === 'pair') return biggerThan(high) >= 2 || [...Array(16).keys()].some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 2);
+    if (c.t === 'triple' || c.t === 'trio2') return biggerThan(high) >= 3 || [...Array(16).keys()].some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 3);
+    if (c.t === 'bomb') return [...Array(16).keys()].some(r => mem.left(r, restCards) >= c.len) || biggerThan(0) >= c.len + 1;
     /* 顺子/连对/钢板/同花顺：外面只要有更大的散牌就可能接得住（宽松估计） */
     return biggerThan(high) > 0;
   });
@@ -246,10 +246,10 @@ function controlOf(play, ctx) {
   const opps = ctx.opps || [1, 3];
   const alive = opps.filter(s => (ctx.counts?.[s] ?? 27) > 0);
   const oneLeftDanger = alive.some(s => (ctx.counts?.[s] ?? 27) === 1);
-  if (!oneLeftDanger && alive.length && alive.every(s => cannotBeatRecorded(ctx.pm, s, play))) return true;
+  if (!oneLeftDanger && alive.length && alive.every(s => cannotBeatRecorded(ctx.pm, s, play, level))) return true;
   let bigger = 0;
   for (let o = 3; o <= 15; o++) {
-    const ord = o === 15 ? 2 : (o === level ? 16 : o);
+    const ord = orderOfRank(o, level);   // fix138: 同上，level=15(打2) 时级牌 2 的 ord 必须是 16
     if (ord <= myOrd) continue;
     bigger += mem.left(o, hand);
   }
@@ -273,7 +273,7 @@ function passMemory(passes) {
 }
 
 /** 这一家是否已被记录为"这一型这一档压不住" */
-function cannotBeatRecorded(pm, seat, play) {
+function cannotBeatRecorded(pm, seat, play, level) {
   if (!pm) return false;
   const recs = pm.get(seat);
   if (!recs || !recs.length) return false;
@@ -289,11 +289,15 @@ function cannotBeatRecorded(pm, seat, play) {
    * liandui/gangban 的 len 是"几连/几组"（3/2），有 cards 时绝不能用 len 当张数。 */
   const totalOf = (x) => x.total ?? (x.cards ? x.cards.length : (x.len ?? defaultTotal(x.t)));
   const myTotal = totalOf(play);
+  /* fix138（2027-01-01）：级牌比较必须走 orderOfRank——旧版裸比 rank，打非2级牌时
+   * 级牌原始 rank 很小（如打5时级牌=5），对手不要过 A 会被误推成"我的级牌5他也不要"
+   * → 错误加分/送牌判断。顺牌（high）保持自然点比较（顺子不按级牌大小）。 */
+  const ordOfRank = (x) => seq ? x : orderOfRank(x, level ?? 15);
   for (const r of recs) {
     if (r.t !== play.t) continue;
     if (seq && totalOf(r) !== myTotal) continue;
     const theirRank = r.t === 'trio2' ? (r.trio ?? -1) : (r.rank ?? r.high ?? -1);
-    if (theirRank >= myRank) return true;   // 他连更大的都没要 → 这手更接不住
+    if (ordOfRank(theirRank) >= ordOfRank(myRank)) return true;   // 他连更大的都没要 → 这手更接不住
   }
   return false;
 }
@@ -544,7 +548,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       if (pLeft > 0 && pLeft <= 5 && TIER(play) === 0 && PARTNER_TABLE[pLeft]?.send.includes(play.t)) {
         /* 但"送"要送他能接的（v0.13）：他前面已经不要过这一型这一档，说明这型他接不住，
          * 再送一次就是把自己的一手白扔给对手——这条路读书比口诀硬 */
-        if (cannotBeatRecorded(ctx.pm, partner, play)) {
+        if (cannotBeatRecorded(ctx.pm, partner, play, lv)) {
           s -= 18;
           why.push(`对家前面这一型都没要过，再送同型就是白扔一手`);
         } else {
@@ -558,7 +562,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       const nextLeft = counts[nextSeat] ?? 27;
       if (nextSeat !== partner && nextLeft > 0 && nextLeft <= 5 && !ctx.control
           && ['single', 'pair', 'triple'].includes(play.t)
-          && !cannotBeatRecorded(ctx.pm, nextSeat, play)) {
+          && !cannotBeatRecorded(ctx.pm, nextSeat, play, lv)) {
         s -= nextLeft <= 3 ? 26 : 12;
         why.push(`下家只剩 ${nextLeft} 张，这型他一手就接走`);
       }
@@ -584,7 +588,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
      *    两个对手都接不住的型 = 白拿牌权，还顺手清掉自己最弱的一门 */
     if (isFree && TIER(play) === 0) {
       const alive = [oppA, oppB].filter(s => (counts[s] ?? 27) > 0);
-      const weak = alive.filter(s => cannotBeatRecorded(ctx.pm, s, play));
+      const weak = alive.filter(s => cannotBeatRecorded(ctx.pm, s, play, lv));
       if (weak.length) {
         s += weak.length * 12;
         why.push(weak.length === alive.length
@@ -859,4 +863,4 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
 export default { createAI, buildMemory, SKILLS, SKILL_CN };
 
 /** 单元测试入口（test-ai-strength.mjs 用）：读牌推断是纯函数，单独可测 */
-export const __test = { passMemory, cannotBeatRecorded, analyzeShape, analyzeStruct, breakCost, controlOf };
+export const __test = { passMemory, cannotBeatRecorded, analyzeShape, analyzeStruct, breakCost, controlOf, leftoverContestable };

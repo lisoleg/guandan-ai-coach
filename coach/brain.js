@@ -160,6 +160,7 @@ export function unseenBeaterCount(combo, myHand, seen, lv) {
   if (t === 'pair') {
     let n = 0;
     for (let rr = 3; rr <= 15; rr++) {
+      if (rr === lv) continue;   // fix138: 级牌由下方单独段计，避免 rr=lv 被循环和 if(r<16) 重复算一次
       if (orderOfRank(rr, lv) <= r) continue;
       const mine = myHand.filter(c => !isJoker(c) && rankOf(c) === rr).length;
       const out = seenCount(c => !isJoker(c) && rankOf(c) === rr);
@@ -257,9 +258,17 @@ export function advise(ctx) {
     if (!recs || !recs.length) return false;
     if (['saturn', 'bomb', 'tonghua'].includes(play.t)) return false;
     const seq = ['shunzi', 'liandui', 'gangban'].includes(play.t);
-    const myRank = play.t === 'trio2' ? (play.trio ?? -1) : (play.rank ?? -1);
-    return recs.some(r => r.t === play.t && (!seq || r.len === play.len)
-      && ((r.t === 'trio2' ? (r.trio ?? -1) : (r.rank ?? -1)) >= myRank));
+    /* fix138（2027-01-01）：① 级牌比较走 orderOfRank（裸 rank 在打非2级牌时把级牌当小牌，
+     * 对手不要过 A 会被误推成"我的级牌他也接不住"）；② 顺牌比较用 high（passLog fix109
+     * 已记 high），旧版读 rank=null 恒 -1 → 只要同型同长就判"接不住"。 */
+    const rankOfPlay = (x) => x.t === 'trio2' ? (x.trio ?? -1)
+      : seq ? (x.high ?? -1) : (x.rank ?? -1);
+    const myRank = rankOfPlay(play);
+    const ord = (v) => seq ? v : orderOfRank(v, lv);
+    /* fix138：顺子 combo 没有 len 字段（passLog 记 null、play 为 undefined），
+     * 旧版 `r.len === play.len` 对顺子恒 false → 顺子"不要过"推断整段失效。 */
+    return recs.some(r => r.t === play.t && (!seq || (r.len ?? null) === (play.len ?? null))
+      && ord(rankOfPlay(r)) >= ord(myRank));
   };
   const seatCn = (s) => (s === 1 ? '右手AI' : s === 3 ? '左手AI' : s === 2 ? '对家' : '你');
   if (!plays.length) {
