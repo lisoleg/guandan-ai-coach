@@ -20,6 +20,7 @@ import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './protect.j
 import { handPower, decideRoles, endgameAdjust, endgameRule, isPartnerHardPlay, whyNotBeatPartner, natRunUsage, wildLockedByTonghua, tonghuaAssets, bombLedger, PARTNER_TABLE } from './tactics.js';
 import { outsideCount } from './tracker.js';
 import { lookahead } from './lookahead.js';
+import { raceState, forecastPlay } from './forecast.js';
 import { polishZeroCards, polishZeroIn } from './zero-text.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5 : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1) : c.t === 'tonghua' ? 3 : 0;
@@ -3601,6 +3602,42 @@ export function advise(ctx) {
       tornHard: la.tornHard, planGap: la.planGap });
   }
   scored.sort((a, b) => b.s - a.s);
+  /* fix140：牌权赛跑推演——出完这手后我离走完还差几次牌权（gapAfter）、
+   * 外面还有几张能压（beaters）、谁先走完（ahead）。
+   * 纪律与 lookahead 一致：全部 keep 候选一视同仁、相对归一化只做小幅加减
+   * （不整体下移绝对分基准），每笔入账保证决策证书恒等。
+   * 只在中残局（≤14 张）启用：>14 张时 handsOf 走 estimateHands 估算、
+   * 分组误差大（probe-v54/v78 实测会被误伤），残局才是精确推演的战场。 */
+  if (myHand.length <= 14) {
+    let fcBefore = null;
+    try { fcBefore = raceState(myHand, lv, { seen, oppMin: liveOppMin() }); } catch { fcBefore = null; }
+    const fcVals = new Map();
+    for (const x of laPool) {
+      try {
+        fcVals.set(x, forecastPlay(myHand, x.p, lv, {
+          seen, oppMin: liveOppMin(), before: fcBefore,
+        }));
+      } catch { fcVals.set(x, null); }
+    }
+    const gaps = [...fcVals.values()].filter(Boolean).map(f => f.gapAfter);
+    const minGap = gaps.length ? Math.min(...gaps) : 0;
+    for (const x of laPool) {
+      const f = fcVals.get(x);
+      if (!f) continue;
+      const d = -Math.max(0, f.gapAfter - minGap) * 3;   // 只罚落后于最优缺口的候选（gap 越大越落后）
+      if (d) {
+        x.s += d;
+        (x.parts || (x.parts = [])).push({ k: 'forecast', d });
+        x.restScore = +(x.s - x.parts.reduce((t, y) => t + y.d, 0)).toFixed(3);
+      }
+      /* 每个候选都带一条推演事实：不论走 best / 喂对家窗口 / relax 哪条分支，
+       * 玩家看到的都不只是「少一手」，而是「出完这手还差几次牌权、外面几张能压」。 */
+      if (!(x.facts || []).some(q => q.k === 'forecast')) {
+        x.facts.push({ k: 'forecast', gap: f.gapAfter, delta: f.delta, beaters: f.beaters, ahead: f.ahead });
+      }
+    }
+    scored.sort((a, b) => b.s - a.s);
+  }
   /* ===== fix73（2026-12-08）结构不变量：把"拆/烧硬资产"从软罚分升级成硬否决 =====
    * 用户三张截图 + 一句"不断测 bug 修规则无穷无尽，没法收敛"：
    *   img1 拆 5 张炸出单 A、还在拆同花顺；img2 抽癞子出单张、同花顺散了手数大增；

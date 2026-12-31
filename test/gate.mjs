@@ -161,6 +161,8 @@ run('级牌比较口径/顺牌pass推断/残局两手链（fix138）', 'probe-v1
 
 run('mem.left越界/炸弹封顶/oppMin排除已走完/文案错字/花色映射（fix139）', 'probe-v139.mjs');
 
+run('牌权赛跑推演——缺口/控制牌/外面几张能压/推演文案（fix140）', 'probe-v140.mjs');
+
 /* ⑤ 全量 */
 if (FULL) {
   const probes = readdirSync(HERE).filter(f => f.startsWith('probe-') && f.endsWith('.mjs')

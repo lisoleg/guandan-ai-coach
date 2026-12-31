@@ -527,6 +527,13 @@
       "title": "mem.left 越界 rank 返回 0；残局炸弹封顶比点数；已走完的对手不算 oppMin；文案/花色与 core 同口径",
       "rule": "① guandan-ai.js buildMemory.left 对不在 3..15 的 rank（0/1/2）一律返回 0——旧版算成 8-0-0=8，leftoverContestable 的炸弹分支 [...Array(16).keys()].some(r => mem.left(r) >= c.len) 因 r=0 恒 8 把任何炸都判「接得住」，残局两手链对炸弹的封顶判断整段失效。② 炸弹接得住必须比点数：外面同张数更大点数（n>=len 且 orderOfRank(r)>orderOfRank(c.rank)）或多一张的更大炸（n>=len+1），外面 4 张 3 的小炸压不了 4 张 5 的炸。③ controlOf 顺牌窗口低端扫到 r=2 时须映射回真实 rank 15（23456/223344 的 2 编码是 15），否则窗口永远凑得齐/判不封顶。④ guandan-game.js 所有 oppMin 计算必须排除已走完（0 张）的对手：oppMinOf(hands) 过滤 >0 后取 min、全走完给 99——旧版 Math.min(hands[1].length, hands[3].length) 在对手头游后给 0，让牌判定误判「对手快走完了必须压」(must)、复盘 _betterPlay 误判「这炸必须开」。⑤ 文案错字「这一型都接过不」→「都接不住」（coach/brain.js、guandan-ai.js 两处）；coach/tracker.js 花色名与 core SUIT 对齐（2=方块、3=梅花）。⑥ guandan-teach.js memoryTip 对子分支级牌对子由循环 r===level 计入，不得再单独 if(r0<16) 重复计一次（与 fix138 unseenBeaterCount 同源）。",
       "probes": ["probe-v139"]
+    },
+    {
+      "id": "P-RACE-FORECAST-CONTROL-GAP",
+      "layer": "A",
+      "title": "牌权赛跑推演：缺口=手数-1-控制牌；出完这手缺口更小才推进，保留控制牌优先；外面能压几张/谁先走完",
+      "rule": "① 一局牌是两条赛跑线：我 = 剩余手数 N − 1 − 控制牌 C（gap，还差几次牌权才能走完）；对手 = 剩余张数 oppN 换算手数 ceil(oppN/2.6)。② 控制牌=按最佳组牌分组后「封顶能拿回牌权」的组：炸弹/同花顺/天王 + 外面已无更大同类的单张/对子/三张（如级牌王出完后的对A）；外面还有级牌/王时对A 不算控制。③ 候选打分：gapAfter 越小越好，相对归一化后只罚「落后于最优缺口」的候选（-3×差值），入账 parts.k='forecast' 保证决策证书恒等；≤14 张残局启用（>14 张 estimateHands 估算误差大，会误伤 probe-v54/v78）。④ 预测输出：beaters（外面未见牌里还能压这手的张数，0=封顶拿牌权）、ahead（oppHands − (hands − ctrl)，>0 我领先）、winNow。⑤ 文案：explain.js 末尾独立增量行「往后推演：出完这手还差 X 次牌权才能走完，外面还有 Y 张能压它」，620 护栏从尾部 pop 时它先让位。⑥ 两条纪律：全部 keep 候选一视同仁；只做小幅相对加减，不整体下移绝对分基准。",
+      "probes": ["probe-v140"]
     }
   ],
   "cases": [
@@ -2888,6 +2895,23 @@
         {"file": "test/probe-v139.mjs", "item": "ITEM-Z5"},
         {"file": "test/probe-v139.mjs", "item": "ITEM-Z6"},
         {"file": "test/probe-v139.mjs", "item": "ITEM-Z7"}
+      ]
+    },
+    {
+      "id": "C-0140-01",
+      "date": "2027-01-01",
+      "layer": "A",
+      "principle": "P-RACE-FORECAST-CONTROL-GAP",
+      "say": "我觉得ai还得太笨，没有推理和预测的能力啊",
+      "expect": "gapAfter：8张（对A+对3+散）打2外面级牌王全出完→出对3 缺口4→3（delta=1）、出对A 缺口4→4（delta=0 烧控制牌）；controlTally 未见级牌时对A 不算控制(0)、出完后=1；beaters 大王单张=0、封顶对A=0、小对3>0；残局领出首选对3（保留对A 控制牌）、story 含「往后推演」且带「还差 N 次牌权」、forecast 扣分入账且证书恒等；源码锁 brain 引用 forecast.js / explain 有 case 'forecast' / KNOWN 登记。",
+      "status": "fixed",
+      "fix": "新增 coach/forecast.js（raceState/forecastPlay/controlTally/unseenPool/handsOf）：按最佳组牌数封顶控制牌、算缺口与外面能压张数、推演对手手数与领先手数。coach/brain.js 在 lookahead 之后接入 forecast（仅 ≤14 张残局；全部 keep 候选相对归一化，gapAfter 落后最优 -3/差，入账 parts + facts，证书 KNOWN 加 forecast）。coach/explain.js 加 case 'forecast' 文案并在 explainDecision 末尾作为独立增量行（620 护栏先让位）；TIP_REF 加 forecast→hand-count-thinking。test/test-certificate.mjs KNOWN 加 forecast。新增 test/probe-v140.mjs（ITEM-Z1~Z5）。",
+      "evidence": [
+        {"file": "test/probe-v140.mjs", "item": "ITEM-Z1"},
+        {"file": "test/probe-v140.mjs", "item": "ITEM-Z2"},
+        {"file": "test/probe-v140.mjs", "item": "ITEM-Z3"},
+        {"file": "test/probe-v140.mjs", "item": "ITEM-Z4"},
+        {"file": "test/probe-v140.mjs", "item": "ITEM-Z5"}
       ]
     }
   ]

@@ -96,6 +96,7 @@ export const TIP_REF = {
   assetTear: 'break-never-three',                 // 不为一手单张/对子拆真炸、同花顺
   bombTearNoNeed: 'bomb-three-places',            // fix108：无必要不拆真炸（唯一例外才放行）
   lookahead: 'hand-count-thinking',               // fix108：按最佳组牌往后推演 N 步，不只看当下手数
+  forecast: 'hand-count-thinking',                 // fix140：牌权赛跑推演——缺口/对手手数
   emptyBombEnd: 'bomb-three-places',              // 残局空炸只买一次牌权
   /* fix76（2026-12-09）：手数真实涨幅 + 拆资产的两条 */
   paybackBigPair: 'play-and-recapture',           // 拆结构涨手，但剩下的硬对能收回来
@@ -436,6 +437,8 @@ function sent(f, tr) {
       return f.score < 0
         ? `往后推演 ${f.steps?.length || 3} 步：${f.tornHard ? `要拆 ${f.tornHard} 门硬牌、` : ''}${f.planGap ? `最佳组牌变差 ${f.planGap} 手、` : ''}后续容易丢牌权——不只看当下少走几手`
         : `往后推演 ${f.steps?.length || 3} 步：按最佳组牌能顺下去，硬资产留得住`;
+    case 'forecast':
+      return `往后推演：出完这手还差 ${f.gap} 次牌权才能走完${f.beaters ? `，外面还有 ${f.beaters} 张能压它` : '，外面压不住、能拿到牌权'}${f.ahead > 0 ? `，比对手快 ${f.ahead} 手` : ''}`;
     case 'emptyBombEnd':
       return `残局先空放${f.what}不划算——炸只买回一次牌权，而剩下的 ${f.rest} 张还要 ${f.after} 手才走得完：先把小牌打出去（被压也不亏），${f.what}留着压回来、或者留作最后一手收官`;
     case 'closeOut':
@@ -1240,8 +1243,15 @@ export function explainDecision(tr) {
   /* fix68：反事实账本作为独立一行，句数上限相应 +1（长度护栏另有 620 把关） */
   /* fix73：账本行 / 第二张单牌的账都算"增量"，句数上限必须把它们算进去——
    * 否则账本行排在第 6 位被 cap=5 直接截掉（probe-v68 C1 凭空消失）。 */
+  /* fix140：牌权赛跑推演（出完这手还差几次牌权/外面几张能压）——独立一行放在
+   * 叙事末尾当增量信息：620 护栏从尾部 pop 时它先让位，不挤掉核心理由/炸弹账。 */
+  const fcf = (tr.facts || []).find(f => f.k === 'forecast');
+  if (fcf) {
+    const fsF = sent(fcf, tr);
+    if (fsF) lines.push(cite(fsF, 'hand-count-thinking', cited));
+  }
   const cap = (tr.altSingle || tr.altBomb || tr.altBombPass || tr.altKeepTonghua || tr.structKeep
-    || tr.altPairKeep || tr.ledger || tr.altAsk) ? 7 : 5;
+    || tr.altPairKeep || tr.ledger || tr.altAsk || fcf) ? 7 : 5;
   let out = lines.filter(Boolean).slice(0, cap);
   /* fix68：620 是硬护栏。先撤反事实账本（增量信息），仍超则从尾部撤增量行
    * ——叙事顺序是"数牌→角色→出牌理由→备选→增量"，前 3 句核心账任何情况下
