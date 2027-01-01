@@ -18,8 +18,8 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 #memline{color:#9fc4e8;font-size:11px;flex:1;min-width:48px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(10,25,45,.55);border-radius:14px;padding:3px 10px}
 .lv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;box-shadow:0 0 5px currentColor}
 /* ── 牌桌（深夜蓝 + 圆桌金环 + 水印；fix143 加暗角聚光，视线更聚焦中央） ── */
-#table{flex:1;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(255,166,88,.14),rgba(255,166,88,0) 34%),radial-gradient(ellipse 62% 56% at 50% 38%,rgba(20,10,0,0) 42%,rgba(30,16,4,.42) 100%),radial-gradient(ellipse 68% 62% at 50% 40%,#4d9684 0%,#35786c 45%,#1f544b 78%,#153d37 100%);box-shadow:inset 0 0 90px rgba(8,24,20,.55)}
-#table::before{content:'';position:absolute;left:50%;top:42%;width:82%;height:74%;transform:translate(-50%,-50%);border:3px solid rgba(255,206,110,.42);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 46px rgba(10,30,24,.4),0 0 30px rgba(20,10,0,.35),0 0 52px rgba(255,190,90,.18)}
+#table{flex:1;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(255,138,60,.24),rgba(255,150,70,.08) 42%,rgba(255,150,70,0) 58%),radial-gradient(ellipse 62% 56% at 50% 40%,rgba(50,20,0,0) 40%,rgba(70,32,6,.5) 100%),radial-gradient(ellipse 68% 62% at 50% 42%,#5fb29a 0%,#3f9481 45%,#26695c 78%,#17473f 100%);box-shadow:inset 0 0 90px rgba(30,14,4,.5)}
+#table::before{content:'';position:absolute;left:50%;top:42%;width:82%;height:74%;transform:translate(-50%,-50%);border:4px solid rgba(255,204,102,.6);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 52px rgba(20,40,32,.42),0 0 34px rgba(30,14,2,.4),0 0 70px rgba(255,180,80,.3)}
 #table::after{content:'掼';position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:130px;font-weight:900;color:rgba(255,240,205,.08);pointer-events:none}
 .zone{position:absolute;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:3}
 .zone.p2{top:14px;left:50%;transform:translateX(-50%)}
