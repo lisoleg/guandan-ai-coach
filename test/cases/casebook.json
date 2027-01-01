@@ -541,6 +541,13 @@
       "title": "实战 AI 也接推演层（≤14 张，-3×缺口差值）；复盘「大牌早用」级牌单张按 orderOfRank≥16 判、自然2 不算",
       "rule": "① 推演不是教练引擎专属：实战 AI guandan-ai.js 的 pick() 在残局（手牌 ≤14 张）对全部非 blocked 候选跑同一套 coach/forecast.js（raceState/forecastPlay），gapAfter 落后最优的按 -3×差值 扣分（口径与 brain.js 一致），并附数字 why「往后推演：这手出完还差 N 次牌权才能走完（外面还有 M 张能压），比最优候选多差 K 次」；中盘（>14 张）estimateHands 误差大不启用。推演明细放 __dbg.last.forecast（oppMin/minGap/items[{label,gapAfter,delta,beaters,ahead,penalty}]）供探针验证。② 复盘 _judgeStep「大牌早用」：单张 rank 对级牌就是自然点数（打5→5、打2→15），旧判据 rank>=16 只认王（17/18），级牌单张永远漏判；改 orderOfRank(rank, level)>=16 与全仓库同口径（级牌=16、王=17/18）；自然2 在非打2 局 orderOfRank=2，不得报大牌。③ 两套 AI 的推演必须同源同口径，禁止各写一份。",
       "probes": ["probe-v141"]
+    },
+    {
+      "id": "P-DEAD-QUASI-NOT-OVERRIDE-SMALLER-LOOSE",
+      "layer": "A",
+      "title": "死准炸孤张不得倒挂更小真散张：+72 仅当≥2张更小散张；解释层必须回答最小散单与死准炸",
+      "rule": "① 三张同点里两张压在连对/顺子/三带二里、第三张散着、唯一逢人配已锁在最佳组牌同花顺/炸弹里时，这张是「死准炸散张」（三个9凑不成准炸）——fix111 的 +72 分只允许在手上还有 ≥2 张比它更小的真散张时给（图6 的 3/4 两张小散 + 死准炸10 仍领单10）；只有一张更小散张（8）时按「散牌越小越先走」，不给 72 分，只留 facts.deadQuasiLoose 账本。② deadQuasiLoose 与 quasiLater 必须在 coach/explain.js 有文案（旧版只加分不落文案＝77 分黑箱，玩家只看到「9 是最散的孤张」）。③ 首选不是单张（如对3）时，trace 必须带 looseAsk：最小的真散张单张、出完手数、外面能压张数、同手死准炸 rank、首选是否含全场最小牌——explain 渲染为「为什么不先走最小的散单8？单8 出完也是 9 手，外面还有 45 张比它大；三个9凑不成准炸（逢人配已锁在同花顺里）也是散张，要清也先清8——这不冲突：对3 是现成整组、还含全场最小的牌，先走它探路」；looseAsk 已渲染时拆三张的 altAsk 让位（620 护栏）。④ forecastPlay 的 after 态必须把刚打出去的牌计入 seenAfter 再算 raceState——旧版把打出的牌留作「外面的牌」，7 张 K 打掉一对 K 后误判对 Q 仍被对 K 压，少算一个控制牌（ctrlAfter 1 gapAfter 1 → 应为 2 / 0）。",
+      "probes": ["probe-v142"]
     }
   ],
   "cases": [
@@ -2937,6 +2944,24 @@
         {"file": "test/probe-v141.mjs", "item": "ITEM-Z4"},
         {"file": "test/probe-v141.mjs", "item": "ITEM-Z5"},
         {"file": "test/probe-v141.mjs", "item": "ITEM-Z6"}
+      ]
+    },
+    {
+      "id": "C-0142-01",
+      "date": "2027-01-01",
+      "layer": "A",
+      "principle": "P-DEAD-QUASI-NOT-OVERRIDE-SMALLER-LOOSE",
+      "say": "不理解为什么不出最小的单张8，也没解释",
+      "expect": "截图手（27 张：同花顺JQKA配、5555炸、连对99TTJJ、三带二66644、对33、散8/9/Q/A/级牌2、三张9）：首选 对3（不是单9）；单9 分数(81) < 单8(84)（旧版 9 因 +72 为 153 排第一）；单9 无 +72、仍带 deadQuasiLoose；story 含「为什么不先走最小的散单8」「单8 出完也是 9 手」「外面还有 45 张比它大」「三个9凑不成准炸」「现成整组」「含全场最小的牌」且 ≤620；图6 仍领单10且带+72；sent(deadQuasiLoose/quasiLater) 非空带数字；forecast 7K 场景 ctrlAfter=2 gapAfter=0（旧版 1/1）；去掉8后仍优先对3、单9 无+72。",
+      "status": "fixed",
+      "fix": "coach/brain.js：deadQuasiLoose 的 +72 改为较小散张数 smallerLoose>=2 才给；trace 新增 looseAsk（最小真散张单张/外面能压张数/死准炸 rank/首选是否含最小牌）。coach/explain.js：sent 加 deadQuasiLoose、quasiLater 文案；explainDecision 新增 looseAsk 行；looseAsk 存在时拆三张的 altAsk 让位。coach/forecast.js：forecastPlay 的 after 态用 seenAfter（含刚打出的牌）重算 raceState。新增 test/probe-v142.mjs（ITEM-Z1~Z6）。",
+      "evidence": [
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z1"},
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z2"},
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z3"},
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z4"},
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z5"},
+        {"file": "test/probe-v142.mjs", "item": "ITEM-Z6"}
       ]
     }
   ]

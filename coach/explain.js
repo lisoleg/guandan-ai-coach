@@ -250,6 +250,13 @@ function sent(f, tr) {
         : null;
     case 'leadSmallest':
       return `开局先用最小的${f.t === 'pair' ? '对子' : '单张'}探路——信息比这张牌值钱，成把的和大牌都留着`;
+    /* fix142（2027-01-01）：deadQuasiLoose 旧版只加分不落文案——77 分被藏起来，
+     * 玩家只看到"9 是最散的孤张"。这里补上它的真实理由；quasiLater 是同手的
+     * 更小散张被选中时，交代"三个9也是散张，但先清更小的"。 */
+    case 'deadQuasiLoose':
+      return `三个${rn(f.rank)}凑不成准炸——逢人配已经用在最佳组牌的同花顺里，这张${rn(f.rank)}就是真散张，早清不心疼`;
+    case 'quasiLater':
+      return `三个${rn(f.rank)}凑不成准炸（逢人配已锁在同花顺里）也是散张——但${rn(f.mine)}比它更小，散牌按小的先走，先清${rn(f.mine)}`;
     case 'earlyComboHold':
       return '开局不成把地甩牌——小单张/小对子先清，组合等有牌权时整着走更稳';
     case 'teamDouble':
@@ -1069,6 +1076,20 @@ export function explainDecision(tr) {
       && tr.altAsk.cards.some(c => (tr.runnerUp.cards || []).includes(c)));
     const alt = altSameTiles ? null : altLine(tr, cited);
     if (alt) lines.push(alt);
+    /* fix142（2027-01-01，用户截图"为什么不先出最小的单张8，也没解释"）：
+     * 首选不是单张时，玩家最容易问的就是"手上最小的散单为什么不出"——按真实账
+     * 回答：它出完同样是 after 手、外面几张能压，以及同手的死准炸散张（三个9
+     * 凑不成准炸）也是散张、要清也先清更小的那张。 */
+    if (tr.looseAsk) {
+      const la = tr.looseAsk;
+      const deadBit = la.dead
+        ? `；三个${rn(la.dead)}凑不成准炸（逢人配已锁在同花顺里）也是散张，要清也先清${rn(la.rank)}`
+        : '';
+      const whyChosen = la.chosenHasMin
+        ? `${name}是现成整组、还含全场最小的牌，先走它探路`
+        : `${name}是现成整组，先走它更稳`;
+      lines.push(cite(`为什么不先走最小的散单${rn(la.rank)}？单${rn(la.rank)} 出完也是 ${la.after} 手，外面还有 ${la.nb} 张比它大${deadBit}——这不冲突：${whyChosen}。`, 'order-clear-junk', cited));
+    }
     /* v100 图3："另一个选择明明是444555，为什么不出"——另一个同手数的整组
      * 被按住时，把它的账也亮出来：手数一样，但对手快走完必须先出大的挡住，
      * 或这手含级牌更适合留着后手收牌权。不写这条，玩家以为引擎没算过那手。 */
@@ -1126,7 +1147,10 @@ export function explainDecision(tr) {
       lines.push(cite(`单${rn(sk.rank)}我没有让你先走——${skWhy}；真散张才先走。`, 'order-clear-junk', cited));
     }
     const aq = tr.altAsk;
-    if (aq) {
+    /* fix142：looseAsk 已经直接回答"最小的散单为什么不出"，拆三张的备选问句
+     * 就让位（否则同屏两条问句叠在一起，620 护栏还会把后面更重要的账挤掉）。 */
+    const showAq = aq && !(tr.looseAsk && aq.trio);
+    if (showAq) {
       /* fix77：措辞压到 ~50 字（620 护栏下，长句会把这条自己挤掉）。
        * 手数差按真实值写——"多花一手"在 9 vs 6 的局面上是假话。 */
       const cmp = aq.trio
@@ -1156,7 +1180,7 @@ export function explainDecision(tr) {
     }
     /* fix77：同花顺账和备选单张账都是增量信息，同屏只留一条时优先回答玩家
      * 会问的那条——"为什么不出这张小牌"比"同花顺没动"更近。 */
-    if (tr.altKeepTonghua && !aq) {
+    if (tr.altKeepTonghua && !showAq) {
       /* fix49-C：兜底只认 tonghuaKeepEarly 自己的事实——候选的其它 fact
        *（如 down/clearLoose）渲染出来会张冠李戴（S3 实测出现"同花顺没有动
        * ——出完这手手数从 9 压到 8"这种错位文案）。 */

@@ -134,7 +134,14 @@ export function forecastPlay(hand, play, lv, ctx = {}) {
   const cards = play.cards || [];
   const rest = hand.filter(c => !cards.includes(c));
   const before = ctx.before ?? raceState(hand, lv, ctx);
-  const after = raceState(rest, lv, ctx);
+  /* fix142：出完这手之后，这几张牌已经进了弃牌堆，不能再当成"外面的牌"。
+   * 旧版直接拿原 seen 算 after 态，unseenPool(rest, seen) 会把刚打出去的牌
+   * 重新算回外面——例如手里 7 张 K 打掉一对 K，剩 5 张 K + 对 Q 时，旧版
+   * 把打掉的 2 张 K 计入 K 的外部张数（3 张 ≥2），误判对 Q 还能被对 K 压，
+   * 少算一个控制牌、缺口虚高。 */
+  const seenAfter = ctx.seen ? ctx.seen.slice() : new Array(196).fill(0);
+  for (const c of cards) seenAfter[c] = 1;
+  const after = raceState(rest, lv, { seen: seenAfter, oppMin: ctx.oppMin });
   const pool = unseenPool(hand, ctx.seen);
   const beaters = beatersCount(play.t, cards, pool, lv);
   const winNow = rest.length === 0;

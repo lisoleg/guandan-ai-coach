@@ -336,3 +336,10 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - `guandan-ai.js` `pick()` 在 ≤14 张残局对全部非 blocked 候选跑 `forecastPlay`，gapAfter 落后最优 -3×差值，附数字 why；`__dbg.last.forecast` 暴露明细。
 - `guandan-game.js _judgeStep` 「大牌早用」判据 `rank>=16` → `orderOfRank(rank, level)>=16`（级牌单张不再漏判、自然2 不误报）。
 - 守门：`probe-v141.mjs` 6/0；账本 84 原则 / 108 例。
+
+## 三十三、fix142：死准炸孤张不再倒挂最小散单 / explain 回答「为什么不先走单8」/ forecast after 态（1.6.17 / 152）
+
+- `coach/brain.js`：`deadQuasiLoose` +72 只在手上有 ≥2 张更小真散张时才给；trace 新增 `looseAsk`。
+- `coach/explain.js`：`deadQuasiLoose` / `quasiLater` 文案；`looseAsk` 行直接回答「为什么不先走最小的散单8」；拆三张 altAsk 让位。
+- `coach/forecast.js`：after 态 `seenAfter` 计入刚打出的牌（7K 打对 K → ctrlAfter 2 / gapAfter 0）。
+- 守门：`probe-v142.mjs` 6/0；casebook 109 例 / 85 原则。

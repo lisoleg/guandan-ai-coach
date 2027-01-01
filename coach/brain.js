@@ -1894,8 +1894,17 @@ export function advise(ctx) {
           && g.cards.some(c => !isJoker(c) && !isWildCard(c, lv) && rankOf(c) === r0));
         if (!isJoker(c0) && !isWildCard(c0, lv) && rankNatCnt.get(r0) === 3
             && g0 && g0.kind === 'single' && wildLockedHard && peersInStruct) {
-          add('misc', 72);
-          why.push(`三个${rn(r0, lv)}凑不成准炸——逢人配已经用在最佳组牌的同花顺里，这张${rn(r0, lv)}是散在外面的孤张，先清掉，别把它当炸弹坯子留着`);
+          /* fix142（2027-01-01，用户截图"不理解为什么不出最小的单张8，也没解释"）：
+           * 旧版无条件 +72 分，把比它更小的真散张（8）和现成整组（对3）一起压过去——
+           * 散牌"越小越先走"被倒挂，且 explain 没有 deadQuasiLoose 的文案，玩家
+           * 看不到那 72 分，只看到一句"9 是最散的孤张"。现在只有手上还压着 ≥2 张
+           * 比它更小的真散张（清小散要排队，先把这个假炸坯清掉，probe-v111 图6：
+           * 3/4 两张小散 + 死准炸10）才给这 72 分；只有一张更小散张（8）时按大小
+           * 顺序先清小的，不给分，只留账本与解释。 */
+          const smallerLoose = [...(guard.loose || [])].filter(c => !isJoker(c) && !isWildCard(c, lv)
+            && orderOfRank(rankOf(c), lv) < orderOfRank(r0, lv)).length;
+          if (smallerLoose >= 2) add('misc', 72);
+          why.push(`三个${rn(r0, lv)}凑不成准炸——逢人配已经用在最佳组牌的同花顺里，这张${rn(r0, lv)}是散在外面的孤张，按真散张尽早清掉，别把它当炸弹坯子留着`);
           facts.push({ k: 'deadQuasiLoose', rank: r0 });
         }
       }
@@ -4261,6 +4270,44 @@ export function advise(ctx) {
       altSingle: altSingle
         ? { rank: rankOf(altSingle.p.cards[0]), after: altSingle.after }
         : null,
+      /* fix142：首选不是单张时，玩家最容易问的就是"为什么不先走手上最小的散单"
+       * （用户截图：出了单9，问为什么不出最小的单8）。把最小的真散张单张、
+       * 外面几张能压、以及同手的死准炸散张（三个9凑不成准炸）一起带给解释层。 */
+      looseAsk: (() => {
+        if (!(isFree && early && o.combo && o.combo.t === 'pair')) return null;
+        if (!guard.loose || !guard.loose.size) return null;
+        const cands2 = [...guard.loose].filter(c => !isJoker(c) && !isWildCard(c, lv)
+          && !(o.combo.cards || []).includes(c));
+        if (!cands2.length) return null;
+        cands2.sort((a, b) => ordOf(a, lv) - ordOf(b, lv));
+        const mc = cands2[0];
+        const rMin = rankOf(mc);
+        const xm = usable.find(x => x.p && x.p.t === 'single' && x.p.cards[0] === mc)
+          || scored.find(x => x.p && x.p.t === 'single' && x.p.cards[0] === mc) || null;
+        let dead = 0;
+        if (wildCnt > 0 && (guard.hard || []).some(g => ['tonghua', 'saturn', 'bomb'].includes(g.kind)
+            && g.cards.some(c => isWildCard(c, lv)))) {
+          for (const c of cands2) {
+            const rr = rankOf(c);
+            if ((rankNatCnt.get(rr) || 0) !== 3) continue;
+            const inStruct = (guard.groups || []).some(g => g.kind !== 'single'
+              && g.cards.some(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rr));
+            if (inStruct) { dead = rr; break; }
+          }
+        }
+        /* 首选这手是否含全场最小牌（3）——决定"为什么先走它"这句话怎么说 */
+        const minOrdAll = Math.min(...myHand.filter(c => !isJoker(c) && !isWildCard(c, lv))
+          .map(c => ordOf(c, lv)), 99);
+        const chosenHasMin = (o.combo.cards || []).some(c => !isJoker(c) && !isWildCard(c, lv)
+          && ordOf(c, lv) === minOrdAll);
+        return {
+          rank: rMin,
+          after: xm ? xm.after : (o.after ?? 0),
+          nb: unseenBeaterCount({ t: 'single', cards: [mc], rank: rMin }, myHand, seen, lv),
+          dead: dead && dead !== rMin ? dead : 0,
+          chosenHasMin,
+        };
+      })(),
       /* fix72-B/C：玩家会追问的第二张单牌——账由 explain 渲染（手数 + 被压张数） */
       altAsk: (altAsk || altTrioAsk)
         ? (() => {
