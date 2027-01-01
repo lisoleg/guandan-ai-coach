@@ -316,3 +316,23 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - **复盘 bigCost 自然2 权重**：`guandan-game.js _betterPlay` 打非2时自然2 给 6 分比 A 还贵 → 0.5，与实战 AI `powerCost` 同口径。
 
 守门：新增 `test/probe-v138.mjs` 6/0（ITEM-Z1~Z6）挂 gate；账本 81 原则 / 105 例；快速闸门 60 关、全量闸门 183 关全绿；三端 1.6.13 / 148。
+
+## 三十、fix139：审查补漏——mem.left 越界 / 炸弹封顶比点 / oppMin 排除已走完（1.6.14 / 149）
+
+- `guandan-ai.js` `buildMemory.left` 越界 rank（0/1/2）返回 0（旧版 8-0-0=8 让 `leftoverContestable` 炸弹分支恒判接得住）；`RANKS_3_15` 常量；对子/三张/炸弹分支用 `RANKS_3_15`，炸弹按同张数比点数/多一张。
+- `guandan-game.js` 新增 `oppMinOf(hands)` 过滤已走完（0张）的对手，替换三处 `Math.min`；导出 `__test.oppMinOf`。
+- `coach/tracker.js` 花色名 2=方块、3=梅花；`guandan-teach.js` memoryTip 删级牌对子重复计数；两处错字「接过不」→「接不住」。
+- 守门：`probe-v139.mjs` 7/0。
+
+## 三十一、fix140：牌权赛跑推演——缺口 / 控制牌 / 外面能压 / 推演文案（1.6.15 / 150）
+
+- 新增 `coach/forecast.js`：`raceState` / `forecastPlay` / `controlTally` / `unseenPool`；缺口 `gap=max(0, N-1-C)`。
+- `coach/brain.js` 仅 ≤14 张残局接入，keep 候选相对归一化 `-3×差值`，入账 `parts.k='forecast'`；证书 KNOWN 加 forecast。
+- `coach/explain.js` `case 'forecast'` + 末尾独立增量行（620 护栏先让位）。
+- 守门：`probe-v140.mjs` 5/0；全量 185 关全绿。
+
+## 三十二、fix141：实战 AI 接推演层 + 复盘「大牌早用」级牌口径（1.6.16 / 151）
+
+- `guandan-ai.js` `pick()` 在 ≤14 张残局对全部非 blocked 候选跑 `forecastPlay`，gapAfter 落后最优 -3×差值，附数字 why；`__dbg.last.forecast` 暴露明细。
+- `guandan-game.js _judgeStep` 「大牌早用」判据 `rank>=16` → `orderOfRank(rank, level)>=16`（级牌单张不再漏判、自然2 不误报）。
+- 守门：`probe-v141.mjs` 6/0；账本 84 原则 / 108 例。

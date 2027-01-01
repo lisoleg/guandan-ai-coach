@@ -534,6 +534,13 @@
       "title": "牌权赛跑推演：缺口=手数-1-控制牌；出完这手缺口更小才推进，保留控制牌优先；外面能压几张/谁先走完",
       "rule": "① 一局牌是两条赛跑线：我 = 剩余手数 N − 1 − 控制牌 C（gap，还差几次牌权才能走完）；对手 = 剩余张数 oppN 换算手数 ceil(oppN/2.6)。② 控制牌=按最佳组牌分组后「封顶能拿回牌权」的组：炸弹/同花顺/天王 + 外面已无更大同类的单张/对子/三张（如级牌王出完后的对A）；外面还有级牌/王时对A 不算控制。③ 候选打分：gapAfter 越小越好，相对归一化后只罚「落后于最优缺口」的候选（-3×差值），入账 parts.k='forecast' 保证决策证书恒等；≤14 张残局启用（>14 张 estimateHands 估算误差大，会误伤 probe-v54/v78）。④ 预测输出：beaters（外面未见牌里还能压这手的张数，0=封顶拿牌权）、ahead（oppHands − (hands − ctrl)，>0 我领先）、winNow。⑤ 文案：explain.js 末尾独立增量行「往后推演：出完这手还差 X 次牌权才能走完，外面还有 Y 张能压它」，620 护栏从尾部 pop 时它先让位。⑥ 两条纪律：全部 keep 候选一视同仁；只做小幅相对加减，不整体下移绝对分基准。",
       "probes": ["probe-v140"]
+    },
+    {
+      "id": "P-REAL-AI-FORECAST-AND-LARGE-CARD-REVIEW",
+      "layer": "A",
+      "title": "实战 AI 也接推演层（≤14 张，-3×缺口差值）；复盘「大牌早用」级牌单张按 orderOfRank≥16 判、自然2 不算",
+      "rule": "① 推演不是教练引擎专属：实战 AI guandan-ai.js 的 pick() 在残局（手牌 ≤14 张）对全部非 blocked 候选跑同一套 coach/forecast.js（raceState/forecastPlay），gapAfter 落后最优的按 -3×差值 扣分（口径与 brain.js 一致），并附数字 why「往后推演：这手出完还差 N 次牌权才能走完（外面还有 M 张能压），比最优候选多差 K 次」；中盘（>14 张）estimateHands 误差大不启用。推演明细放 __dbg.last.forecast（oppMin/minGap/items[{label,gapAfter,delta,beaters,ahead,penalty}]）供探针验证。② 复盘 _judgeStep「大牌早用」：单张 rank 对级牌就是自然点数（打5→5、打2→15），旧判据 rank>=16 只认王（17/18），级牌单张永远漏判；改 orderOfRank(rank, level)>=16 与全仓库同口径（级牌=16、王=17/18）；自然2 在非打2 局 orderOfRank=2，不得报大牌。③ 两套 AI 的推演必须同源同口径，禁止各写一份。",
+      "probes": ["probe-v141"]
     }
   ],
   "cases": [
@@ -2912,6 +2919,24 @@
         {"file": "test/probe-v140.mjs", "item": "ITEM-Z3"},
         {"file": "test/probe-v140.mjs", "item": "ITEM-Z4"},
         {"file": "test/probe-v140.mjs", "item": "ITEM-Z5"}
+      ]
+    },
+    {
+      "id": "C-0141-01",
+      "date": "2027-01-01",
+      "layer": "A",
+      "principle": "P-REAL-AI-FORECAST-AND-LARGE-CARD-REVIEW",
+      "say": "继续，修复Bug和进一步完善AI",
+      "expect": "实战 AI 残局 8 张（对A 封顶 + 对3 + 散）领出：__dbg.last.forecast 非 null 且 minGap=3、出对A gapAfter=4 罚 -3、存在 0 罚候选，首选不是对A；受罚候选 why 含「往后推演」；15 张中盘 forecast=null 不启用；源码 guandan-ai.js import ./coach/forecast.js 且 ≤14 张门控、-3×差值；复盘打2 时单张级牌2 早出触发「牌还很早」warn，打4 时自然2 不触发；probe-v141 6 项全绿。",
+      "status": "fixed",
+      "fix": "guandan-ai.js：import { raceState, forecastPlay } from './coach/forecast.js'；pick() 在 ≤14 张对非 blocked 候选跑 forecastPlay，gapAfter 落后最优 -3×差值并附数字 why；__dbg.last.forecast 暴露推演明细。guandan-game.js：_judgeStep 「大牌早用」判据 rank>=16 改 orderOfRank(st.combo.rank, this.level)>=16（级牌单张不再漏判、自然2 不误报）。新增 test/probe-v141.mjs（ITEM-Z1~Z6）。",
+      "evidence": [
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z1"},
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z2"},
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z3"},
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z4"},
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z5"},
+        {"file": "test/probe-v141.mjs", "item": "ITEM-Z6"}
       ]
     }
   ]

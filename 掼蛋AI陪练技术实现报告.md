@@ -2382,6 +2382,37 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 
 守门：`probe-v138.mjs` 6/0 挂 gate；账本 81 原则 / 105 例；快速闸门 60 关全绿。
 
+## 十三·补十六、fix139：审查补漏——mem.left 越界 / 炸弹封顶比点 / oppMin 排除已走完（1.6.14 / 149）
+
+用户：「仔细审查代码，修复Bug和进一步完善AI」。全码扫描后补修：
+
+1. **mem.left 越界返回 8**：`guandan-ai.js` `buildMemory.left(rank)` 对 0/1/2 算成 8-0-0=8，`leftoverContestable` 炸弹分支 `[...Array(16).keys()].some(r => mem.left(r)>=len)` 因 r=0 恒 8 把任何炸都判「接得住」——越界一律返回 0。
+2. **炸弹封顶必须比点数**：外面同时有 4 张 3 的小炸，4 张 5 炸仍接不住；旧判只比张数。改「同张数 orderOfRank 更大 或 多一张」。
+3. **oppMin 排除已走完的对手**：`guandan-game.js` 三处 `Math.min(hands[1].length, hands[3].length)` 在一家头游后给 0，让牌判定误判 must、复盘误判开炸。新增 `oppMinOf(hands)` 过滤 >0、全走完给 99，并导出 `__test.oppMinOf`。
+4. **controlOf 顺牌窗口低端 r<3 映射回 15**（2 的编码），避免 A2345 顺子窗口错算。
+5. **文案/花色**：`接过不` → `接不住` 两处；`coach/tracker.js` 花色名 2=方块、3=梅花；`guandan-teach.js` memoryTip 级牌对子重复计数删一行。
+
+守门：`probe-v139.mjs` 7/0 挂 gate；账本 82 原则 / 106 例。
+
+## 十三·补十七、fix140：牌权赛跑推演——缺口 / 控制牌 / 外面能压 / 推演文案（1.6.15 / 150）
+
+用户：「AI 还是太笨，没有推理和预测的能力啊」。新增 `coach/forecast.js`：
+
+- `raceState(hand, lv, ctx)`：手数 N、控制牌 C、缺口 `gap=max(0, N-1-C)`、对手手数 `ceil(oppN/2.6)`。
+- `forecastPlay(hand, play, lv, ctx)`：`gapAfter / delta / beaters / ahead / winNow`。
+- `controlTally`：按 `arrangeHand` 分组数「封顶能拿回牌权」的组（炸/同花顺/天王 + 外面无更大同类的单/对/三张，如级牌王出完后的对A）。
+- `coach/brain.js` 在 lookahead 之后接入：**仅 ≤14 张残局启用**（>14 张 estimateHands 误差大会误伤 probe-v54/v78）；全部 keep 候选相对归一化，gapAfter 落后最优 `-3×差值`；入账 `parts.k='forecast'` 保证决策证书恒等（KNOWN 加 forecast）。
+- `coach/explain.js`：`case 'forecast'` 文案 + `explainDecision` 末尾独立增量行「往后推演：出完这手还差 X 次牌权才能走完，外面还有 Y 张能压它」，620 护栏从尾 pop 先让位（否则挤掉 altBomb 致 probe-v45b 回归）。
+
+守门：`probe-v140.mjs` 5/0；全量闸门 185 关全绿。
+
+## 十三·补十八、fix141：实战 AI 接推演层 + 复盘「大牌早用」级牌口径（1.6.16 / 151）
+
+1. **实战 AI 接推演**：`guandan-ai.js` 的 `pick()` 在 ≤14 张残局对全部非 blocked 候选跑同一套 `coach/forecast.js`（与 brain.js 同源同口径），gapAfter 落后最优 `-3×差值` 扣分，附数字 why「往后推演：这手出完还差 N 次牌权才能走完（外面还有 M 张能压），比最优候选多差 K 次」；`__dbg.last.forecast` 暴露推演明细（minGap/items）。中盘 >14 张不启用。
+2. **复盘「大牌早用」漏判级牌**：`guandan-game.js _judgeStep` 判据 `st.combo.rank >= 16` 只认王（17/18）——级牌单张 rank 就是自然点数（打5→5、打2→15），永远漏判。改 `orderOfRank(st.combo.rank, this.level) >= 16`（级牌16/王17-18），自然 2 在非打2 局 order=2 不误报。
+
+守门：`probe-v141.mjs` 6/0（含旧码对照 3+1 项可复现失败）；账本 84 原则 / 108 例；全量闸门 187 关全绿。
+
 ## 十四、附录：关键命令
 
 ```bash

@@ -21,6 +21,7 @@ import {
 import { minHands, deduceOppHand, solveEndgameExact } from './guandan-teach.js';
 import { isPartnerHardPlay, endgameRule, PARTNER_TABLE } from './coach/tactics.js';
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './coach/protect.js';
+import { raceState, forecastPlay } from './coach/forecast.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5
   : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1)
@@ -680,11 +681,53 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
 
   function pick(cands, ctx, opts = {}) {
     if (!cands.length && !opts.allowPass) return null;
+    let fcDbg = null;
     let scored = cands.map(p => {
       const c2 = { ...ctx, control: controlOf(p, ctx) };
       const { s, why, blocked } = scorePlay(p, c2);
       return { p, s, why, blocked };
     }).sort((a, b) => b.s - a.s);
+    /* fix141（2027-01-01）：把教练引擎的牌权赛跑推演（coach/forecast.js）接进实战 AI。
+     * 口径与 coach/brain.js 一致：只在中残局（手牌 ≤14 张）启用——中盘 estimateHands
+     * 误差大；全部非 blocked 候选算 gapAfter，落后最优缺口的按 -3×差值 扣分，
+     * 并附一条带数字的 why（推演不是黑箱，玩家看得出「还差几次牌权/外面几张能压」）。 */
+    if (ctx.hand.length <= 14) {
+      const seen = ctx.mem?.seen || [];
+      const liveOpps = [oppA, oppB].map(x => ctx.counts?.[x] ?? 27).filter(v => v > 0);
+      const oppMinF = liveOpps.length ? Math.min(...liveOpps) : 99;
+      const fcPool = scored.filter(x => x.p && !x.blocked);
+      if (fcPool.length > 1) {
+        let before = null;
+        try { before = raceState(ctx.hand, lv, { seen, oppMin: oppMinF }); } catch { before = null; }
+        const fcVals = new Map();
+        for (const x of fcPool) {
+          try { fcVals.set(x, forecastPlay(ctx.hand, x.p, lv, { seen, oppMin: oppMinF, before })); }
+          catch { fcVals.set(x, null); }
+        }
+        const gaps = [...fcVals.values()].filter(Boolean).map(f => f.gapAfter);
+        const minGap = gaps.length ? Math.min(...gaps) : 0;
+        for (const x of fcPool) {
+          const f = fcVals.get(x);
+          if (!f) continue;
+          const d = -Math.max(0, f.gapAfter - minGap) * 3;
+          if (d) {
+            x.s += d;
+            x.why = [...(x.why || []), `往后推演：这手出完还差 ${f.gapAfter} 次牌权才能走完（外面还有 ${f.beaters} 张能压），比最优候选多差 ${f.gapAfter - minGap} 次`];
+          }
+        }
+        fcDbg = {
+          oppMin: oppMinF, minGap,
+          items: fcPool.map(x => {
+            const f = fcVals.get(x);
+            return f ? {
+              label: `${x.p.t}:${x.p.cards.length}`, gapAfter: f.gapAfter, delta: f.delta,
+              beaters: f.beaters, ahead: f.ahead, penalty: -Math.max(0, f.gapAfter - minGap) * 3,
+            } : null;
+          }).filter(Boolean),
+        };
+        scored.sort((a, b) => b.s - a.s);
+      }
+    }
     /* 2026-11-14 新增"主动过牌"候选：旧版只要压得住就必压——这是低手的通病。
      * 一手小牌压上去要付 12 分的底分，而 A/级牌/王 的火力成本是 4×点数，
      * 压一张小单张常常是净负分；可分数再负也没"过"这个选项，只能硬压。
@@ -707,7 +750,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       return wrap(scored[Math.floor(Math.random() * k)]);
     }
     if (skill === 'normal' && scored.length > 1 && Math.random() < 0.12) return wrap(scored[1]);
-    __dbg.last = { seat, scored: scored.slice(0, 10).map(x => ({
+    __dbg.last = { seat, forecast: fcDbg, scored: scored.slice(0, 10).map(x => ({
       label: x.p ? `${x.p.t}${x.p.cards ? ':' + x.p.cards.length + '张' : ''}` : 'pass',
       s: Math.round(x.s), blocked: x.blocked, why: (x.why || []).slice(0, 3) })) };
     return wrap(scored[0]);

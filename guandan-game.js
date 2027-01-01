@@ -1072,7 +1072,10 @@ export class GuandanGame {
 
     // ④ 大牌早用：全场还剩一大半牌就把王/级牌砸出去
     const leftTotal = prev.rest.reduce((a, b) => a + b, 0);
-    if (leftTotal > 24 && st.combo.t === 'single' && (st.combo.rank >= 16)) {
+    /* fix141：单张 rank 对级牌就是它的自然点数（打 5 → 5、打 2 → 15），
+     * 旧判据 rank >= 16 只认王，级牌单张永远漏判（注释写着"王/级牌"）。
+     * 按比较序 orderOfRank ≥ 16 = 级牌(16)/王(17,18)，与全仓库同一口径。 */
+    if (leftTotal > 24 && st.combo.t === 'single' && orderOfRank(st.combo.rank, this.level) >= 16) {
       worse('warn'); lines.push({ g: 'warn', t: '牌还很早，这张大牌现在出，后面就少一张控场的牌' });
     }
     // ⑤ 与 AI 当时建议一致：不判"不合理"（2026-11-15）
