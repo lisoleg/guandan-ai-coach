@@ -2432,6 +2432,23 @@ fix102 核对技巧页时结论是「主流技巧已落地、不改打分」，�
 
 守门：`test/probe-v142.mjs` Z1~Z6 6/0；gate --full 全绿。
 
+## 十三·补二十、fix143：残局两手链「外面接得住」口径修正 / 同花顺 beater 基准 / 炸弹在外问号（1.6.18 / 153）
+
+用户指令：「继续push代码和改进ai 修复bug 美化UI」。代码审查轮，定位三处真实逻辑 bug + 一处解释层诚实性：
+
+1. **`leftoverContestable` 对子/三张口径虚报风险**：旧版 `biggerThan(high)>=2` 把外面的散单 K♠+A♦ 相加凑成「2 张能接对子」、单张小王也按 +1 计入——散牌永远凑不成对/三张。trio2 的比较基准还取全部实体牌最大（555+QQ 被当 Q 大小），外面 666 带什么都判不了。
+2. **漏算双王火箭**：火箭能压一切非炸牌型、也能压炸弹——旧版各分支都不计，对手双王一压就翻盘的两手链被误判「接不住」而随便走（危险方向的漏判）。
+3. **同花顺 beater 基准用错**：`beatersCount` 对 bomb/tonghua 用 `rankOf(cards[0])`——同花顺的 cards[0] 是最低张，我方 9-K 同花顺（大小应为 K）被 10×5 的炸误判「能压」（beaters 5，应为 0）。
+4. **「外面压不住、能拿到牌权」说过头**：外面还有炸弹时，领出封顶牌也只是逼对手交炸，不是稳拿。
+
+修复：
+- `guandan-ai.js`：对子/三张改 `higherRankLeft(need, ord)`（同点成组口径）；trio2 用 `c.trio` 作比较基准；全分支补 `rocketOut()`（双王火箭在外）。
+- `coach/forecast.js`：`beatersCount` 改收 play 对象，bomb 用 `play.rank`、tonghua 用 `play.high`；新增 `bombsOutCount`（外面可能还有几组炸弹）；`forecastPlay` 返回 `bombsOut`。
+- `coach/brain.js`：forecast fact 带 `bombsOut`；`coach/explain.js`：压不住但有炸时补「（不过外面还有 N 组炸弹可能在外，未必稳拿）」。
+- **UI 美化（index.html，全部遵守 fix117 老内核字面量兜底）**：卡面加顶部高光层 + 内侧亮边、rank 白描边；选中态回弹曲线 cubic-bezier + 聚光金环；出牌入场微旋转；逢人配呼吸光晕；牌桌加暗角聚光、金环加微光；提示条主句加金色左边条；手牌区顶部金线高光；花色筛选钮悬浮位移；「提示」按钮加蓝光；中央牌型标签加投影；「不要」气泡改立体渐变。
+
+守门：`test/probe-v143.mjs` Z1~Z6 6/0，旧码证伪 6 项全挂（含 Z1 修正后复验）；casebook 110 例 / 86 原则。
+
 ## 十四、附录：关键命令
 
 ```bash

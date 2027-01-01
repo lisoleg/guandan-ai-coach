@@ -343,3 +343,10 @@ Mate7 横屏 CSS 视口约 640×360，系统 WebView 通常停在 Chromium 51~80
 - `coach/explain.js`：`deadQuasiLoose` / `quasiLater` 文案；`looseAsk` 行直接回答「为什么不先走最小的散单8」；拆三张 altAsk 让位。
 - `coach/forecast.js`：after 态 `seenAfter` 计入刚打出的牌（7K 打对 K → ctrlAfter 2 / gapAfter 0）。
 - 守门：`probe-v142.mjs` 6/0；casebook 109 例 / 85 原则。
+## 三十四、fix143：残局两手链口径修正 / 同花顺 beater 基准 / 炸弹在外问号 + UI 美化（1.6.18 / 153）
+
+- `guandan-ai.js`：`leftoverContestable` 对子/三张同点成组口径 + trio2 三头基准 + 双王火箭全分支计入。
+- `coach/forecast.js`：同花顺 beater 基准用 `high`；新增 `bombsOut`。
+- `coach/explain.js`：压不住但有炸时补「N 组炸弹可能在外，未必稳拿」。
+- UI：卡面高光/亮边、选中回弹、出牌微旋转、逢人配呼吸光晕、牌桌暗角聚光、提示条金色边条等（老内核字面量兜底不变）。
+- 守门：`probe-v143.mjs` 6/0（旧码证伪全挂）；casebook 110 例 / 86 原则。

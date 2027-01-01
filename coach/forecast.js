@@ -48,7 +48,13 @@ export function unseenPool(hand, seen) {
 }
 
 /** 外面还能压住这组牌的「张数」（0 = 封顶）；顺子/连对/钢板保守返回 1 */
-function beatersCount(t, cards, pool, lv) {
+/* fix143：bomb/tonghua 的大小基准改用 combo 的 rank/high——旧版拿 cards[0]，
+ * 同花顺的 cards[0] 是顺子最低张，比如我方 9-K 同花顺（大小应为 K），
+ * 外面一张 10×5 的炸会被误算成"能压"（10>低张9），其实 K 大它压不了；
+ * 反过来 5-9 同花顺外面 6×5 的炸也被误算。比较必须用同花顺的 high。 */
+function beatersCount(play, pool, lv) {
+  const t = play.t;
+  const cards = play.cards || [];
   const n = cards.length;
   if (t === 'saturn') return 0;
   if (t === 'single') {
@@ -79,7 +85,9 @@ function beatersCount(t, cards, pool, lv) {
     return k;
   }
   if (t === 'bomb' || t === 'tonghua') {
-    const me = orderOfRank(rankOf(cards[0]), lv);
+    const me = t === 'tonghua'
+      ? orderOfRank(play.high ?? Math.max(...cards.filter(c => !isWildCard(c, lv)).map(c => rankOf(c))), lv)
+      : orderOfRank(play.rank ?? rankOf(cards[0]), lv);
     const cnt = new Map();
     for (const c of pool) {
       if (isJoker(c)) continue;
@@ -95,6 +103,23 @@ function beatersCount(t, cards, pool, lv) {
   return 1;
 }
 
+/** 外面还可能有几组炸弹（自然 4+ 张同点 + 双王火箭；公开信息保守估计）。
+ * fix143：新增——单/对/三张"外面压不住=拿牌权"的说法要打个问号，
+ * 外面有炸时领出封顶牌也只是"逼对手交炸"，不是稳拿。 */
+export function bombsOutCount(pool, lv) {
+  const cnt = new Map();
+  let js = 0;
+  for (const c of pool) {
+    if (isJoker(c)) { js++; continue; }
+    const r = rankOf(c);
+    cnt.set(r, (cnt.get(r) || 0) + 1);
+  }
+  let n = 0;
+  for (const [, v] of cnt) if (v >= 4) n++;
+  if (js >= 2) n++;
+  return n;
+}
+
 /** 控制牌：按最佳组牌分组，数「封顶能拿回牌权」的组（炸/同花顺/天王 记 1，天王 2） */
 export function controlTally(hand, lv, seen) {
   if (!hand || !hand.length) return 0;
@@ -107,7 +132,7 @@ export function controlTally(hand, lv, seen) {
     if (!cs.length) continue;
     if (HARD.has(g.kind)) { c += g.kind === 'saturn' ? 2 : 1; continue; }
     if (g.kind === 'single' || g.kind === 'pair' || g.kind === 'triple') {
-      if (beatersCount(g.kind, cs, pool, lv) === 0) c++;
+      if (beatersCount({ t: g.kind, cards: cs, rank: g.rank, high: g.high }, pool, lv) === 0) c++;
     }
   }
   return c;
@@ -143,7 +168,8 @@ export function forecastPlay(hand, play, lv, ctx = {}) {
   for (const c of cards) seenAfter[c] = 1;
   const after = raceState(rest, lv, { seen: seenAfter, oppMin: ctx.oppMin });
   const pool = unseenPool(hand, ctx.seen);
-  const beaters = beatersCount(play.t, cards, pool, lv);
+  const beaters = beatersCount(play, pool, lv);
+  const bombsOut = bombsOutCount(pool, lv);
   const winNow = rest.length === 0;
   const delta = before.gap - after.gap;        // 正 = 推进（缺口缩小）
   const ahead = after.oppHands - (after.hands - after.ctrl);  // >0 我领先对手
@@ -151,9 +177,9 @@ export function forecastPlay(hand, play, lv, ctx = {}) {
     handsBefore: before.hands, handsAfter: after.hands,
     ctrlBefore: before.ctrl, ctrlAfter: after.ctrl,
     gapBefore: before.gap, gapAfter: after.gap,
-    delta, beaters, winNow, oppHands: after.oppHands, ahead,
+    delta, beaters, bombsOut, winNow, oppHands: after.oppHands, ahead,
     myTurns: after.hands, oppTurns: after.oppHands,
   };
 }
 
-export default { forecastPlay, raceState, controlTally, handsOf, unseenPool };
+export default { forecastPlay, raceState, controlTally, handsOf, unseenPool, bombsOutCount };

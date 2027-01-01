@@ -548,6 +548,13 @@
       "title": "死准炸孤张不得倒挂更小真散张：+72 仅当≥2张更小散张；解释层必须回答最小散单与死准炸",
       "rule": "① 三张同点里两张压在连对/顺子/三带二里、第三张散着、唯一逢人配已锁在最佳组牌同花顺/炸弹里时，这张是「死准炸散张」（三个9凑不成准炸）——fix111 的 +72 分只允许在手上还有 ≥2 张比它更小的真散张时给（图6 的 3/4 两张小散 + 死准炸10 仍领单10）；只有一张更小散张（8）时按「散牌越小越先走」，不给 72 分，只留 facts.deadQuasiLoose 账本。② deadQuasiLoose 与 quasiLater 必须在 coach/explain.js 有文案（旧版只加分不落文案＝77 分黑箱，玩家只看到「9 是最散的孤张」）。③ 首选不是单张（如对3）时，trace 必须带 looseAsk：最小的真散张单张、出完手数、外面能压张数、同手死准炸 rank、首选是否含全场最小牌——explain 渲染为「为什么不先走最小的散单8？单8 出完也是 9 手，外面还有 45 张比它大；三个9凑不成准炸（逢人配已锁在同花顺里）也是散张，要清也先清8——这不冲突：对3 是现成整组、还含全场最小的牌，先走它探路」；looseAsk 已渲染时拆三张的 altAsk 让位（620 护栏）。④ forecastPlay 的 after 态必须把刚打出去的牌计入 seenAfter 再算 raceState——旧版把打出的牌留作「外面的牌」，7 张 K 打掉一对 K 后误判对 Q 仍被对 K 压，少算一个控制牌（ctrlAfter 1 gapAfter 1 → 应为 2 / 0）。",
       "probes": ["probe-v142"]
+    },
+    {
+      "id": "P-ENDGAME-CHAIN-CONTESTABLE-TYPE",
+      "layer": "A",
+      "title": "残局两手链「外面接得住」必须按牌型真实口径判：对子/三张要同点成组、三带二按三头点比、双王火箭能压一切",
+      "rule": "① leftoverContestable 的对子分支必须「外面真有 ≥2 张同点且点更大」（或双王火箭在外）——旧版把散单 K+A 相加凑 ≥2、单张小王也计入对子的 ≥2，虚报风险导致白丢大牌；三张同理 ≥3 张同点。② trio2 的比较基准用三头点（c.trio），不取全部实体牌最大——555+QQ 被当 Q 大小后，外面 666 带什么都判不了。③ 双王火箭能压一切非炸牌型、也能压炸弹——对子/三张/顺子/炸弹各分支都要计入，漏算会把对手双王一压就翻盘的两手链误判「接不住」而随便走。④ forecast 的同花顺大小基准用 combo.high（旧版用 cards[0]=顺子最低张，9-K 同花顺被 10×5 的炸误判「能压」）；forecastPlay 新增 bombsOut（外面可能还有几组炸弹），「外面压不住、能拿到牌权」在有炸时必须补「N 组炸弹可能在外，未必稳拿」。",
+      "probes": ["probe-v143"]
     }
   ],
   "cases": [
@@ -2962,6 +2969,24 @@
         {"file": "test/probe-v142.mjs", "item": "ITEM-Z4"},
         {"file": "test/probe-v142.mjs", "item": "ITEM-Z5"},
         {"file": "test/probe-v142.mjs", "item": "ITEM-Z6"}
+      ]
+    },
+    {
+      "id": "C-0143-01",
+      "date": "2027-01-01",
+      "layer": "A",
+      "principle": "P-ENDGAME-CHAIN-CONTESTABLE-TYPE",
+      "say": "继续push代码和改进ai 修复bug 美化UI（代码审查轮）",
+      "expect": "对Q两手链外面散单K+A → false（旧版 true）；外面有对K → true；trio2 555+66 外面散单7/8/9 → false（旧版 true）、外面三张7 → true；炸弹两手链外面只有双王 → true（旧版 false）；9-K同花顺外面10×5炸 beaters=0（旧版 5）且 bombsOut=1；sent(forecast, bombsOut=2) 含「2 组炸弹可能在外」，无炸不加；旧码证伪 probe-v143 6 项全挂、新码全过。",
+      "status": "fixed",
+      "fix": "guandan-ai.js：leftoverContestable 对子/三张改 higherRankLeft(need, ord)（同点成组口径）、trio2 用 c.trio 作比较基准、全分支补 rocketOut（双王火箭）。coach/forecast.js：beatersCount 改收 play 对象，bomb 用 play.rank、tonghua 用 play.high 作大小基准；新增 bombsOutCount；forecastPlay 返回 bombsOut。coach/brain.js：forecast fact 带 bombsOut。coach/explain.js：forecast 句在压不住但有炸时补「N 组炸弹可能在外，未必稳拿」。新增 test/probe-v143.mjs（ITEM-Z1~Z6，旧码证伪 5→6 项失败）。",
+      "evidence": [
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z1"},
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z2"},
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z3"},
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z4"},
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z5"},
+        {"file": "test/probe-v143.mjs", "item": "ITEM-Z6"}
       ]
     }
   ]

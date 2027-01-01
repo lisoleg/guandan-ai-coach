@@ -445,7 +445,8 @@ function sent(f, tr) {
         ? `往后推演 ${f.steps?.length || 3} 步：${f.tornHard ? `要拆 ${f.tornHard} 门硬牌、` : ''}${f.planGap ? `最佳组牌变差 ${f.planGap} 手、` : ''}后续容易丢牌权——不只看当下少走几手`
         : `往后推演 ${f.steps?.length || 3} 步：按最佳组牌能顺下去，硬资产留得住`;
     case 'forecast':
-      return `往后推演：出完这手还差 ${f.gap} 次牌权才能走完${f.beaters ? `，外面还有 ${f.beaters} 张能压它` : '，外面压不住、能拿到牌权'}${f.ahead > 0 ? `，比对手快 ${f.ahead} 手` : ''}`;
+      /* fix143：外面有炸弹时"压不住=拿牌权"要打问号——领出封顶牌也只是逼对手交炸 */
+      return `往后推演：出完这手还差 ${f.gap} 次牌权才能走完${f.beaters ? `，外面还有 ${f.beaters} 张能压它` : `，外面压不住、能拿到牌权${f.bombsOut ? `（不过外面还有 ${f.bombsOut} 组炸弹可能在外，未必稳拿）` : ''}`}${f.ahead > 0 ? `，比对手快 ${f.ahead} 手` : ''}`;
     case 'emptyBombEnd':
       return `残局先空放${f.what}不划算——炸只买回一次牌权，而剩下的 ${f.rest} 张还要 ${f.after} 手才走得完：先把小牌打出去（被压也不亏），${f.what}留着压回来、或者留作最后一手收官`;
     case 'closeOut':

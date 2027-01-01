@@ -3642,7 +3642,7 @@ export function advise(ctx) {
       /* 每个候选都带一条推演事实：不论走 best / 喂对家窗口 / relax 哪条分支，
        * 玩家看到的都不只是「少一手」，而是「出完这手还差几次牌权、外面几张能压」。 */
       if (!(x.facts || []).some(q => q.k === 'forecast')) {
-        x.facts.push({ k: 'forecast', gap: f.gapAfter, delta: f.delta, beaters: f.beaters, ahead: f.ahead });
+        x.facts.push({ k: 'forecast', gap: f.gapAfter, delta: f.delta, beaters: f.beaters, bombsOut: f.bombsOut, ahead: f.ahead });
       }
     }
     scored.sort((a, b) => b.s - a.s);

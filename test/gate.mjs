@@ -166,6 +166,7 @@ run('牌权赛跑推演——缺口/控制牌/外面几张能压/推演文案（
 run('实战AI接推演层/复盘大牌早用级牌口径（fix141）', 'probe-v141.mjs');
 
 run('死准炸孤张不再倒挂最小散单/looseAsk解释/forecast after态（fix142）', 'probe-v142.mjs');
+run('残局两手链口径/同花顺beater基准/炸弹在外问号（fix143）', 'probe-v143.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

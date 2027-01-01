@@ -71,24 +71,36 @@ function leftoverContestable(restCards, lv, mem, oppSeats, counts) {
     }
     return n + mem.jokerLeft(restCards, false) + mem.jokerLeft(restCards, true);
   };
+  /* fix143：对子/三张"外面能接"的口径修正——
+   * ① 对子必须外面真有 ≥2 张同点（旧版把两张散单 K♠+A♦ 加起来也算"凑成一对能接"，
+   *    单张小王更不可能接对子，却按 +1 计入 ≥2）；三张同理要 ≥3 张同点。
+   * ② trio2 的比较基准用三头的点（c.trio），旧版从全部实体牌取最大——555+QQ 会被
+   *    当成"Q 大小"，外面 666 带什么都接不住它却误判"接得住"。
+   * ③ 双王火箭能压一切非炸牌型、也能压炸弹——各分支补上这条（旧版漏算，炸弹
+   *    两手链会被误判"外面接不住"而随便走，其实对手双王一压就翻盘）。 */
+  const higherRankLeft = (need, ord) =>
+    RANKS_3_15.some(r => orderOfRank(r, lv) > ord && mem.left(r, restCards) >= need);
+  const rocketOut = () =>
+    mem.jokerLeft(restCards, false) + mem.jokerLeft(restCards, true) >= 2;
   return combos.every((c) => {
     const high = ordOf(c.cards.reduce((a, b) => (ordOf(b, lv) > ordOf(a, lv) ? b : a)), lv);
     if (c.t === 'single') return biggerThan(high) > 0;
-    if (c.t === 'pair') return biggerThan(high) >= 2 || RANKS_3_15.some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 2);
-    if (c.t === 'triple' || c.t === 'trio2') return biggerThan(high) >= 3 || RANKS_3_15.some(r => orderOfRank(r, lv) > high && mem.left(r, restCards) >= 3);
+    if (c.t === 'pair') return higherRankLeft(2, high) || rocketOut();
+    if (c.t === 'triple') return higherRankLeft(3, high) || rocketOut();
+    if (c.t === 'trio2') return higherRankLeft(3, orderOfRank(c.trio ?? c.rank ?? 0, lv)) || rocketOut();
     if (c.t === 'bomb') {
       /* fix139：旧版 `[...Array(16).keys()].some(r => mem.left(r) >= c.len)` 含
        * r=0/1/2——不存在的点数 mem.left 返回 8 → 任何炸都恒判"接得住"；
        * 且没比点数：外面 4 张 3 的小炸也会被当成能压 4 张 5 的炸。
-       * 正确口径：同张数比点数更大，或多一张的更大炸。 */
+       * 正确口径：同张数比点数更大，或多一张的更大炸；fix143 补双王火箭。 */
       const myOrd = orderOfRank(c.rank, lv);
       return RANKS_3_15.some(r => {
         const n = mem.left(r, restCards);
         return n >= c.len + 1 || (n >= c.len && orderOfRank(r, lv) > myOrd);
-      });
+      }) || rocketOut();
     }
-    /* 顺子/连对/钢板/同花顺：外面只要有更大的散牌就可能接得住（宽松估计） */
-    return biggerThan(high) > 0;
+    /* 顺子/连对/钢板/同花顺：外面只要有更大的散牌就可能接得住（宽松估计）；fix143 补火箭 */
+    return biggerThan(high) > 0 || rocketOut();
   });
 }
 

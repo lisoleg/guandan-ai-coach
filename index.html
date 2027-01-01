@@ -17,9 +17,9 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 .badge small{font-weight:600;color:#c9a44a;font-size:11px}
 #memline{color:#9fc4e8;font-size:11px;flex:1;min-width:48px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(10,25,45,.55);border-radius:14px;padding:3px 10px}
 .lv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;box-shadow:0 0 5px currentColor}
-/* ── 牌桌（深夜蓝 + 圆桌金环 + 水印） ── */
-#table{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse 68% 62% at 50% 40%,#2c4d78 0%,#1e3c62 42%,#0b1220 78%);box-shadow:inset 0 0 80px rgba(0,0,0,.5)}
-#table::before{content:'';position:absolute;left:50%;top:42%;width:82%;height:74%;transform:translate(-50%,-50%);border:3px solid rgba(212,175,55,.28);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 0 30px rgba(0,0,0,.4)}
+/* ── 牌桌（深夜蓝 + 圆桌金环 + 水印；fix143 加暗角聚光，视线更聚焦中央） ── */
+#table{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse 62% 56% at 50% 38%,rgba(0,0,0,0) 42%,rgba(0,0,0,.45) 100%),radial-gradient(ellipse 68% 62% at 50% 40%,#2c4d78 0%,#1e3c62 42%,#0b1220 78%);box-shadow:inset 0 0 80px rgba(0,0,0,.5)}
+#table::before{content:'';position:absolute;left:50%;top:42%;width:82%;height:74%;transform:translate(-50%,-50%);border:3px solid rgba(212,175,55,.28);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 0 30px rgba(0,0,0,.4),0 0 46px rgba(212,175,55,.14)}
 #table::after{content:'掼';position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:130px;font-weight:900;color:rgba(255,255,255,.05);pointer-events:none}
 .zone{position:absolute;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:3}
 .zone.p2{top:14px;left:50%;transform:translateX(-50%)}
@@ -43,28 +43,30 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 @keyframes blink{50%{opacity:.55}}
 /* ── 出牌区 ── */
 .played{min-height:62px;display:flex;align-items:center;min-width:120px;justify-content:center;flex-wrap:wrap;max-width:340px;background:transparent;border:0;pointer-events:none}
-.played .card{animation:playIn .22s ease-out}
-@keyframes playIn{from{transform:translateY(-16px) scale(.72);opacity:0}to{transform:none;opacity:1}}
-.pass-bubble{background:rgba(180,30,30,.85);border:1px solid rgba(255,205,210,.6);color:#fff;font-size:13px;font-weight:700;padding:6px 18px;border-radius:16px;letter-spacing:3px;animation:playIn .2s ease-out}
+.played .card{animation:playIn .24s cubic-bezier(.22,1.2,.36,1)}
+@keyframes playIn{from{transform:translateY(-18px) scale(.7) rotate(-6deg);opacity:0}to{transform:none;opacity:1}}
+.pass-bubble{background:linear-gradient(180deg,rgba(190,30,30,.92),rgba(150,20,20,.92));border:1px solid rgba(255,205,210,.6);color:#fff;font-size:13px;font-weight:700;padding:6px 18px;border-radius:16px;letter-spacing:3px;box-shadow:0 3px 10px rgba(0,0,0,.5);animation:playIn .2s ease-out}
 .win-flag{font-size:24px;filter:drop-shadow(0 0 8px #ffd54f)}
 /* ── 中央牌型标签 ── */
 #center{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;z-index:1;pointer-events:none}
-#lastCombo{display:inline-block;font-size:16px;font-weight:800;color:#ffe082;background:rgba(6,16,30,.6);border:1px solid rgba(212,175,55,.35);padding:5px 18px;border-radius:18px;min-height:32px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#lastCombo{display:inline-block;font-size:16px;font-weight:800;color:#ffe082;background:rgba(6,16,30,.6);border:1px solid rgba(212,175,55,.35);padding:5px 18px;border-radius:18px;min-height:32px;text-shadow:0 1px 3px rgba(0,0,0,.7);box-shadow:0 2px 14px rgba(0,0,0,.4)}
 #lastBy{font-size:12px;color:#a9c6e4;text-shadow:0 1px 4px rgba(0,0,0,.8);margin-top:4px}
 /* ── 提示条（本手建议 + 配合对家，可分多行） ── */
 #tip{background:rgba(5,12,24,.9);color:#ffe082;font-size:13px;padding:6px 14px;min-height:29px;max-height:138px;overflow:auto;border-top:1px solid rgba(212,175,55,.15);line-height:1.45}
-#tip .tip-main{font-weight:700;margin-bottom:3px}
+/* fix143：主建议句加金色左边条，一眼分清「建议」和「推演思路」 */
+#tip .tip-main{font-weight:700;margin-bottom:3px;padding-left:9px;border-left:3px solid #ffd54f}
 #tip .think{display:flex;flex-direction:column;gap:3px;margin:3px 0 4px}
 #tip .think .step{display:flex;gap:7px;font-size:12px;color:#a8d8ff;line-height:1.5}
 #tip .think .step i{flex:0 0 auto;width:15px;height:15px;border-radius:50%;background:rgba(63,157,255,.22);border:1px solid rgba(63,157,255,.45);color:#8fd6ff;font-style:normal;font-size:10px;text-align:center;line-height:14px;margin-top:2px}
 #tip .coop{color:#8fd6ff;font-size:12px;display:block}
 #tip .coop::before{content:'配合 · ';color:#4c9be0;font-weight:800}
 /* ── 手牌（大牌直线排列，边锋式） ── */
-#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:72px 6px 4px;padding:var(--hwpad);padding-bottom:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4)}
+#handwrap{position:relative;background:linear-gradient(180deg,#101d33,#0b1220);padding:72px 6px 4px;padding:var(--hwpad);padding-bottom:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));border-top:1px solid rgba(212,175,55,.15);box-shadow:inset 0 8px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(212,175,55,.28)}
 #hand{display:flex;justify-content:center;align-items:flex-end;min-height:112px;min-height:var(--handmin)}
-.card{width:64px;width:var(--cw);height:88px;height:var(--ch);border-radius:8px;background:linear-gradient(160deg,#ffffff 0%,#f4f6f9 55%,#e7ecf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #93a5b3;box-shadow:0 2px 6px rgba(0,0,0,.5);margin-left:-24px;margin-left:var(--cov);cursor:pointer;transition:transform .13s}
+/* fix143：卡面质感——顶部高光层 + 内侧亮边 + 回弹选中动效（老内核字面量兜底不变） */
+.card{width:64px;width:var(--cw);height:88px;height:var(--ch);border-radius:8px;background:linear-gradient(155deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,0) 42%),linear-gradient(160deg,#ffffff 0%,#f6f8fb 50%,#e6ebf2 100%);color:#1d1d1d;font-weight:800;position:relative;flex-shrink:0;border:1px solid #9fb0bf;box-shadow:0 3px 7px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.85);margin-left:-24px;margin-left:var(--cov);cursor:pointer;transition:transform .16s cubic-bezier(.34,1.5,.64,1)}
 #hand .card:first-child{margin-left:0}
-.card .rk{position:absolute;top:3px;left:6px;font-size:25px;font-size:var(--crk);line-height:1;font-family:Georgia,'Times New Roman',serif}
+.card .rk{position:absolute;top:3px;left:6px;font-size:25px;font-size:var(--crk);line-height:1;font-family:Georgia,'Times New Roman',serif;text-shadow:0 1px 0 rgba(255,255,255,.7)}
 .card .st{position:absolute;top:10px;left:34px;left:var(--cstl);font-size:16px;font-size:var(--cst);line-height:1}
 .card .mid{position:absolute;bottom:12px;right:9px;font-size:27px;font-size:var(--cmid);opacity:.85}
 .card.red{color:#d5312c}
@@ -75,9 +77,10 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 .card.jk.big .jk-b{color:#d5312c}
 .card.jk.big{background:linear-gradient(160deg,#fff,#f6e7e7)}
 .card.lv{border-color:#d4a017;background:linear-gradient(160deg,#fffdf0,#ffedb0)}
-.card.wild{border-color:#d4a017;background:linear-gradient(160deg,#fffbe2,#ffe784);box-shadow:0 0 10px rgba(255,213,79,.9)}
+.card.wild{border-color:#d4a017;background:linear-gradient(160deg,#fffbe2,#ffe784);box-shadow:0 0 10px rgba(255,213,79,.9);animation:wildBreath 2.4s ease-in-out infinite}
+@keyframes wildBreath{0%,100%{box-shadow:0 0 10px rgba(255,213,79,.9)}50%{box-shadow:0 0 20px rgba(255,213,79,.5)}}
 .card.wild::after{content:'★ 逢人配';position:absolute;bottom:2px;left:0;width:100%;text-align:center;font-size:9px;font-weight:800;color:#a87808}
-.card.sel{transform:translateY(-22px);border-color:#ffd54f;box-shadow:0 8px 14px rgba(0,0,0,.55),0 0 12px rgba(255,213,79,.7);z-index:5;opacity:.86}
+.card.sel{transform:translateY(-22px);border-color:#ffd54f;box-shadow:0 10px 16px rgba(0,0,0,.55),0 0 14px rgba(255,213,79,.75),inset 0 0 0 1px rgba(255,213,79,.35);z-index:5;opacity:.86}
 /* fix113：选中的牌略微透明，下面被压住的手牌仍看得清（用户"出牌会遮挡下面的牌"） */
 #hand .card.sel:hover{opacity:1}
 /* fix57-K：还贡建议牌高亮（金框上浮，不与选中态冲突） */
@@ -100,7 +103,7 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 #bar button:not(:disabled):hover{filter:brightness(1.08)}
 #btnPlay{background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c,0 6px 14px rgba(0,0,0,.45)}
 #btnPlay:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
-#btnHint{background:linear-gradient(180deg,#3f9dff,#1668dc);color:#fff;border:1px solid #0f57c0;box-shadow:0 4px 0 #0d49a0,0 6px 14px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(0,0,0,.3)}
+#btnHint{background:linear-gradient(180deg,#3f9dff,#1668dc);color:#fff;border:1px solid #0f57c0;box-shadow:0 4px 0 #0d49a0,0 6px 14px rgba(0,0,0,.45),0 0 18px rgba(63,157,255,.3);text-shadow:0 1px 2px rgba(0,0,0,.3)}
 #btnHint:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #0d49a0}
 #btnPass{min-width:96px;background:linear-gradient(180deg,#fdfdfd,#cfd6dd);color:#2a2a2a;border:1px solid #8fa0ae;box-shadow:0 4px 0 #7d8e9c}
 #btnPass:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #7d8e9c}
@@ -108,9 +111,9 @@ header{padding:6px 12px;background:rgba(4,10,20,.6);display:flex;flex-wrap:wrap;
 /* ── 理牌工具行（花色排序 + ⚡一键理牌） ── */
 #suitbar{display:flex;align-items:center;justify-content:space-between;padding:3px 14px 2px}
 #suitL{display:flex;gap:8px}
-.suitbtn{width:30px;height:30px;border-radius:50%;border:1px solid #3d5a80;background:linear-gradient(180deg,#1c3355,#12233d);color:#e8eef5;font-size:16px;font-weight:800;cursor:pointer;line-height:1;padding:0}
+.suitbtn{width:30px;height:30px;border-radius:50%;border:1px solid #3d5a80;background:linear-gradient(180deg,#1c3355,#12233d);color:#e8eef5;font-size:16px;font-weight:800;cursor:pointer;line-height:1;padding:0;transition:border-color .15s,transform .15s,box-shadow .15s}
 .suitbtn.red{color:#ff7b74}
-.suitbtn:hover{border-color:#d4af37}
+.suitbtn:hover{border-color:#d4af37;transform:translateY(-1px)}
 .suitbtn.on{border-color:#ffd54f;box-shadow:0 0 8px rgba(255,213,79,.5)}
 #btnSort{padding:6px 16px;border:0;border-radius:18px;font-size:14px;font-weight:800;cursor:pointer;background:linear-gradient(180deg,#43c978,#2b9d58);color:#fff;box-shadow:0 3px 0 #1d6a3c;letter-spacing:1px}
 #btnSort:active{transform:translateY(2px);box-shadow:0 1px 0 #1d6a3c}
