@@ -22,6 +22,7 @@ import { minHands, deduceOppHand, solveEndgameExact } from './guandan-teach.js';
 import { isPartnerHardPlay, endgameRule, PARTNER_TABLE } from './coach/tactics.js';
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './coach/protect.js';
 import { raceState, forecastPlay } from './coach/forecast.js';
+import { lookahead } from './coach/lookahead.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5
   : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1)
@@ -346,6 +347,9 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
   /* fix109：火力成本的早期权重可调（默认沿用 4，A/B 标定用）；
    * 通过 opts 传入而非全局状态，保证同进程对比不串味。 */
   const powerEarly = Number.isFinite(opts.powerEarly) ? opts.powerEarly : 4;
+  /* Phase 2：多步前瞻接进主决策的增益系数，默认 0（现役出牌完全不变），
+   * 由候选 AI 通过 opts.lookaheadGain > 0 启用做 A/B 标定。 */
+  const lookaheadGain = Number.isFinite(opts.lookaheadGain) ? opts.lookaheadGain : 0;
   const partner = (seat + 2) % 4;
   const oppA = (seat + 1) % 4, oppB = (seat + 3) % 4;
   const lv = level;
@@ -785,6 +789,33 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
             } : null;
           }).filter(Boolean),
         };
+        scored.sort((a, b) => b.s - a.s);
+      }
+    }
+    /* Phase 2：3 步 beam 前瞻（复用 coach/lookahead.js，与教练引擎同口径）。
+     * 相对归一化——最优候选归零，只按长期牌损/控制资产差扣分，不整体下移绝对分，
+     * 避免改变 pass 与出牌之间的既有权衡。opts.lookaheadGain 默认 0。 */
+    if (lookaheadGain > 0 && ctx.hand.length <= 14) {
+      const laPool = scored.filter(x => x.p && !x.blocked);
+      if (laPool.length > 1) {
+        const liveOpps = [oppA, oppB].map(x => ctx.counts?.[x] ?? 27).filter(v => v > 0);
+        const oppMinL = liveOpps.length ? Math.min(...liveOpps) : 99;
+        const laVals = new Map();
+        for (const x of laPool) {
+          try {
+            laVals.set(x, lookahead(ctx.hand, x.p, lv,
+              { depth: 3, beam: 4, budget: 4, oppMin: oppMinL, seen: ctx.mem?.seen || [] }).score);
+          } catch { laVals.set(x, 0); }
+        }
+        const laBest = Math.max(...laVals.values());
+        for (const x of laPool) {
+          const diff = (laVals.get(x) ?? 0) - laBest;
+          if (diff) {
+            x.s += diff * lookaheadGain;
+            if (diff <= -6) x.why = [...(x.why || []),
+              `往后推演 3 步：这条路比最优路线多损 ${-diff} 分（含硬资产与后续手数）`];
+          }
+        }
         scored.sort((a, b) => b.s - a.s);
       }
     }

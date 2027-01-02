@@ -172,6 +172,8 @@ run('教练引擎与实战AI三教义同口径（fix148）', 'probe-v148.mjs');
 run('头游级炸弹/同花顺炸完只剩一手必炸（fix149）', 'probe-v149.mjs');
 run('收官零拆接住即一手走完（fix150）', 'probe-v150.mjs');
 run('双逢人配不许凑普通对子/对手握硬牌禁过时配炸进池（fix151）', 'probe-v151.mjs');
+run('统一特征账本不变量与数字账（fix152）', 'probe-value.mjs');
+run('多步前瞻接入护栏与默认零回归（fix152）', 'probe-v152.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {
