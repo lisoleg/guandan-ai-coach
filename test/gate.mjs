@@ -170,6 +170,7 @@ run('残局两手链口径/同花顺beater基准/炸弹在外问号（fix143）'
 run('R1喂头游领单/便宜必治/防截胡三靶（fix147）', 'probe-v147.mjs');
 run('教练引擎与实战AI三教义同口径（fix148）', 'probe-v148.mjs');
 run('头游级炸弹/同花顺炸完只剩一手必炸（fix149）', 'probe-v149.mjs');
+run('收官零拆接住即一手走完（fix150）', 'probe-v150.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

@@ -922,6 +922,28 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
 
     const best = pick(pool, ctx, passOpts);
 
+    /* fix150（收官错失纠正）：feed-breakdown「能接没接 46.3%」经上下文拆解，
+     * 绝大多数是按教义本就该让的牌（队友剩 7+ 不抢牌权、队友剩 ≤2 让头游、
+     * 对手还深时拆结构/烧大牌不值）；真正的病灶是收官阶段「零拆非火力普通牌
+     * 接住后只剩 ≤2 张、minHands===1（下一手直接收官）」却被火力成本压成负分
+     * 而 pass（实测对手领对3、我剩3张握对14，压完剩1张却 -2 vs pass 0）。
+     * 只在 best===null（本来已决定过）时兜底纠正，不改任何原本会跟牌的决策；
+     * 且必须零拆、不烧王/级牌、对手不处于 ≤3 张（那条已有专门兜底）、
+     * 队友剩 ≥3 张（≤2 必须让位给他头游）。 */
+    if (!best && ctx.hand.length <= 7 && oppMin > 3
+        && !(ctx.lastPlayer === partner && (ctx.counts[partner] ?? 27) <= 2)) {
+      const cheapFinish = plays.filter(p => TIER(p) === 0
+          && breakCost(ctx.struct.cardGroup, p.cards) === 0
+          && !p.cards.some(c => isJoker(c) || (!isWildCard(c, lv) && rankOf(c) === lv))
+          && ctx.hand.length - p.cards.length <= 2
+          && minHands(ctx.hand.filter(c => !p.cards.includes(c)), lv, { budget: 8 }) === 1)
+        .sort((a, b) => powerCost(a, lv) - powerCost(b, lv))[0];
+      if (cheapFinish) {
+        const left = ctx.hand.length - cheapFinish.cards.length;
+        return { ...cheapFinish, why: [`这手零拆接住，我只剩 ${left} 张就是一手硬牌——下一手直接收官；不拆结构也不烧王/级牌`] };
+      }
+    }
+
     // 对手只剩 1~3 张：只要能压就压（宁可拆结构/开炸，也别放他走）
     if (oppMin <= 3) {
       // "最小代价"要算上拆牌（v0.13）：同样能压住，先挑不拆结构的——

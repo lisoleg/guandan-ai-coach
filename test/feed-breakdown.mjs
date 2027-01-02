@@ -8,7 +8,12 @@
  */
 import { GuandanGame } from '../guandan-game.js';
 import { legalPlays, orderOfRank, rankOf, isJoker, isWildCard } from '../guandan-core.js';
-import { createAI } from '../guandan-ai.js';
+import { createAI, __test } from '../guandan-ai.js';
+import { minHands } from '../guandan-teach.js';
+const { breakCost, analyzeStruct } = __test;
+const TIER = (c) => c.t === 'saturn' ? 5
+  : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1)
+  : c.t === 'tonghua' ? 3 : 0;
 
 const N = Number(process.argv[2]) || 200;
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -45,9 +50,21 @@ function analyze(tl, lv) {
           const ords = (combo.cards || s.cards).map(c => orderOfRank(rankOf(c), lv));
           const top = Math.max(...ords);
           const canBeat = legalPlays(s.hands[partner], combo, lv).length > 0;
+          /* fix150：把粗口径「能接没接」再拆一层——
+           * 零拆便宜牌（TIER=0 + breakCost=0 + 非王/级牌火力）可用吗？
+           * 接住后剩 ≤2 张且 minHands===1（下一手直接收官）吗？
+           * 避免把「按教义本就该让」的牌误算成对家侧病灶。 */
+          const pPlays = canBeat ? legalPlays(s.hands[partner], combo, lv) : [];
+          const struct = canBeat ? analyzeStruct(s.hands[partner], lv) : null;
+          const cheap = canBeat ? pPlays.filter(p => TIER(p) === 0
+            && breakCost(struct.cardGroup, p.cards) === 0
+            && !p.cards.some(c => isJoker(c) || (!isWildCard(c, lv) && rankOf(c) === lv))) : [];
+          const cheapFinish = cheap.some(p => s.hands[partner].length - p.cards.length <= 2
+            && minHands(s.hands[partner].filter(c => !p.cards.includes(c)), lv, { budget: 8 }) === 1);
           rows.push({
             idx: s.i, leadSeat: seat, t: combo.t, top, size: sizeBucket(top),
             pRest, pBucket: restBucket(pRest), canBeat,
+            cheap: cheap.length > 0, cheapFinish,
           });
         }
         trickPlays.push({ seat, idx: s.i, refIdx: s.i });
@@ -114,6 +131,11 @@ const totalCanBeat = cnt(r => r.canBeat), totalTook = cnt(r => r.partnerTook);
 console.log(`对家能接住（上帝视角）：${pct(totalCanBeat, rows.length)}`);
 console.log(`对家实际接手：${pct(totalTook, rows.length)}；接手中赢下该墩：${pct(cnt(r => r.partnerTook && r.winTeam === r.leadSeat % 2), totalTook)}`);
 console.log(`能接但没接（对家侧病灶）：${pct(cnt(r => r.canBeat && !r.partnerTook), totalCanBeat || 1)}（占全部 ${pct(cnt(r => r.canBeat && !r.partnerTook), rows.length)}）`);
+/* fix150：粗口径里绝大多数是按教义本就该让的牌——拆出真正可低成本接住的漏接 */
+const cheapMiss = cnt(r => r.canBeat && r.cheap && !r.partnerTook);
+const finishMiss = cnt(r => r.canBeat && r.cheapFinish && !r.partnerTook);
+console.log(`  ├─ 零拆非火力便宜牌却没接：${cheapMiss} 次（占能接没接 ${pct(cheapMiss, cnt(r => r.canBeat && !r.partnerTook))}）`);
+console.log(`  └─ 其中收官错失（接后剩≤2且一手走完）：${finishMiss} 次（fix150 主靶）`);
 show('按牌型', group(r => [r.t]), (a, b) => b[1].n - a[1].n);
 show('按大小', group(r => [r.size]), (a, b) => b[1].n - a[1].n);
 show('按对家剩牌档', group(r => [r.pBucket]), (a, b) => b[1].n - a[1].n);
