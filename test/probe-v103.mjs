@@ -72,10 +72,12 @@ check('S3 慎接对家：对家剩8张出三个7，我手握8炸 → 开炸率�
   assert(bomb === 0, `压对家普通牌：开炸 ${bomb} 次`);
 });
 
-check('S4 源码锁：passScore 门槛 >=5（fix104 已对齐到 6）且注释含 fix103/fix104 口径', () => {
+check('S4 源码锁：passScore 门槛 >=5（fix104 已对齐到 6，fix151 抽 mustContest）且注释含 fix103/fix104 口径', () => {
   const src = readFileSync(new URL('../guandan-ai.js', import.meta.url), 'utf8');
-  /* fix104：门槛从 <=5 对齐到口诀下一句"六必治"的 <=6，探针同步——只许往上、不许回退到 <=4 */
-  assert(/passScore:\s*\(oppMin <= [56] \|\|/.test(src), 'passScore 门槛不是 <=5/<=6');
+  /* fix104：门槛从 <=5 对齐到口诀下一句"六必治"的 <=6，探针同步——只许往上、不许回退到 <=4；
+   * fix151 把禁过条件抽成 mustContest，不变量仍是 oppMin <= 5 || guard.hard。 */
+  assert(/const mustContest = oppMin <= 5 \|\| !!ctx\.guard\?\.hard\?\.length;/.test(src)
+    && /passScore: mustContest \? -999/.test(src), 'passScore 门槛不是 <=5/<=6');
   assert(/fix103/.test(src) && /五要管/.test(src), 'fix103 注释缺失');
   assert(!/passScore:\s*\(oppMin <= 4 \|\|/.test(src), '旧门槛 <=4 仍在');
 });

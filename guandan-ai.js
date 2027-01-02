@@ -16,7 +16,7 @@
  */
 import {
   legalPlays, comboText, suitOf, rankOf, isWildCard, isJoker, estimateHands, orderOfRank,
-  enumerateCombos, canBeat,
+  enumerateCombos, canBeat, RANK_NAME,
 } from './guandan-core.js';
 import { minHands, deduceOppHand, solveEndgameExact } from './guandan-teach.js';
 import { isPartnerHardPlay, endgameRule, PARTNER_TABLE } from './coach/tactics.js';
@@ -435,7 +435,13 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       else {
         const pen = (play.t === 'bomb' && play.len <= 4) ? 150 : ctx.firstShun ? 60 : 260;
         s -= pen;
-        if (play.t === 'bomb' && play.len <= 4 && !ctx.firstShun) why.push('小炸留着抢关键牌权用，别一次就交出去');
+        if (play.t === 'bomb' && play.len <= 4 && !ctx.firstShun) {
+          /* fix151：手里有硬牌被禁止过牌（passScore=-999）时才把炸弹放进候选池，
+           * 此时 4 张炸是"不能白让这墩"的正当解法，别再挂"小炸留着别交出去"。 */
+          why.push(oppMin > 5 && ctx.guard?.hard?.length
+            ? `手里有硬牌，这墩不能白让：这手配成 4 张炸直接压住，手数 ${handsBefore}→${after}`
+            : '小炸留着抢关键牌权用，别一次就交出去');
+        }
         else if (ctx.firstShun) why.push('枪打第一顺：对手第一手顺子值得拦');
         else why.push('炸弹先留着——现在开了只是换一张牌权，收不回来');
       }
@@ -661,16 +667,39 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
        * 外面压不住的封顶大单救急。
        * 用 blocked 硬红线而不只是扣分：残局 relax 兜底时也不能把它选回来。 */
       const loneWildSingle = play.t === 'single' && wildN === 1 && play.cards.length === 1;
-      const canPairBomb = hand.some(c => !isJoker(c) && !isWildCard(c, lv)
-        && hand.filter(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rankOf(c)).length >= 3);
+      /* fix151（2027-01-03，用户图"左手AI两张逢人配对级牌不合理，还不如和对9或对7凑成
+       * 炸弹炸了还多走一对子"）：两张逢人配凑"对级牌/普通对子"同样是挥霍——手里
+       * 有成对的自然牌（如 ♦9♠9 / ♦7♠7）时，双配配上去就是 4 张炸，既稳拿牌权
+       * 又顺手多走一对；双配当对子既丢了必拿的一墩，又把手里的对子多留一手。
+       * 与 fix133 单张逢人配同口径硬封，只在"出完就走完"或"对手只剩 1 张
+       * 必须封顶顶住"时放行。 */
+      const wildPair = play.t === 'pair' && wildN >= 2 && play.cards.length === 2;
+      const canPairBombFrom = (need) => hand.some(c => !isJoker(c) && !isWildCard(c, lv)
+        && !play.cards.includes(c)
+        && hand.filter(x => !isJoker(x) && !isWildCard(x, lv)
+          && !play.cards.includes(x) && rankOf(x) === rankOf(c)).length >= need
+        && hand.filter(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rankOf(c)).length === need);
+      const canPairBomb = canPairBombFrom(3);
+      const canWildPairBomb = wildPair && canPairBombFrom(2);
       const legitWildSingle = loneWildSingle
         && (rest.length === 0 || (oppMin === 1 && controlOf(play, ctx)));
-      if (loneWildSingle && !legitWildSingle) {
+      const legitWildPair = wildPair
+        && (rest.length === 0 || (oppMin === 1 && controlOf(play, ctx)));
+      if ((loneWildSingle && !legitWildSingle) || (canWildPairBomb && !legitWildPair)) {
         s -= 260;
         blocked = true;
-        why.push(canPairBomb
-          ? '逢人配是配炸弹的本钱——手里有现成三张同点，拿它配就是炸弹，绝不能当单级牌清出去'
-          : '逢人配是配炸弹/同花顺的本钱，不能当单级牌单出');
+        const bombRank = wildPair ? (() => {
+          const r = hand.find(c => !isJoker(c) && !isWildCard(c, lv) && !play.cards.includes(c)
+            && hand.filter(x => !isJoker(x) && !isWildCard(x, lv)
+              && !play.cards.includes(x) && rankOf(x) === rankOf(c)).length === 2
+            && hand.filter(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) === rankOf(c)).length === 2);
+          return r != null ? RANK_NAME[rankOf(r)] : '';
+        })() : '';
+        why.push(wildPair
+          ? `两张逢人配配上对${bombRank}就是 4 张炸——拿去凑普通对子既丢了必拿的一墩，还多留一手对子，绝不能这么用`
+          : canPairBomb
+            ? '逢人配是配炸弹的本钱——手里有现成三张同点，拿它配就是炸弹，绝不能当单级牌清出去'
+            : '逢人配是配炸弹/同花顺的本钱，不能当单级牌单出');
       } else {
         s -= wildN * (play.t === 'single' || play.t === 'pair' ? 30 : 20);
         why.push('癞子留着配炸弹/同花顺，普通牌型别动用它');
@@ -888,7 +917,18 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
     /* fix104：旧版只有小炸口径 `t==='bomb' && len===4 && oppMin<=5` 能进池，导致对手
      * 剩5张领顺子、只有同花顺能压时 100% pass（实测 200/200，教练同场景 100% 同花顺→8）。
      * 现在 ≤6 张一律放开炸候选；是否真开炸交给打分（passScore 仍保持五要管的 <=5）。 */
-    const canBomb = bombs.length && (counter || oppMin <= 6 || ctx.hand.length <= 6);
+    const mustContest = oppMin <= 5 || !!ctx.guard?.hard?.length;
+    /* fix151：手里有 ≥2 张逢人配、且能用其中至少 1 张配出 4 张炸时，
+     * 配炸必须在被禁过（passScore=-999）时一起进候选池——旧版 oppMin>6 且
+     * 手牌>6 就把炸弹挡在池外，逼着 AI 把两张逢人配凑"对级牌"去顶对K/对A
+     * （截图实测），明明三张5+1张配就是 4 张炸、稳拿牌权还剩一张配可再配
+     * 对9/对7。只放开【双配手里用配补成的 4 张炸】：单配贴在天然 8888 上
+     * 的 5 张炸不算（probe-v104 S3：天然炸不许乱开/拆）。 */
+    const builtWildBomb = ctx.hand.filter(c => isWildCard(c, lv)).length >= 2
+      && bombs.some(p => p.t === 'bomb' && p.len === 4
+        && p.cards.some(c => isWildCard(c, lv)));
+    const canBomb = bombs.length && (counter || oppMin <= 6 || ctx.hand.length <= 6
+      || (mustContest && builtWildBomb));
     let pool = normal.length ? normal : (canBomb ? bombs : []);
     if (bombs.length && canBomb && normal.length) pool = [...normal, ...bombs];
 
@@ -916,8 +956,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
           && !p.cards.some(c => isJoker(c) || (!isWildCard(c, lv) && rankOf(c) === lv)));
     const passOpts = {
       allowPass: true,
-      passScore: (oppMin <= 5 || ctx.guard?.hard?.length) ? -999
-        : (cheapFollow6 ? -30 : PASS_SCORE),
+      passScore: mustContest ? -999 : (cheapFollow6 ? -30 : PASS_SCORE),
     };
 
     const best = pick(pool, ctx, passOpts);

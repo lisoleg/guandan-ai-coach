@@ -77,12 +77,14 @@ check('S3 硬牌红线：blocked 真生效 → 对手剩7张领三张、仅拆 8
   assert(passCnt === tot, `应全部过牌（不拆炸），实际过 ${passCnt}/${tot}`);
 });
 
-check('S4 源码锁：blocked 返回 / canBomb<=6 / passScore 保持<=5 禁过+fix147 便宜必治（六必治不放宽到强制跟贵牌）+ fix104 注释', () => {
+check('S4 源码锁：blocked 返回 / canBomb<=6 / passScore 保持<=5 禁过+fix147 便宜必治（六必治不放宽到强制跟贵牌）+ fix151 双配配炸开口 + fix104 注释', () => {
   const src = readFileSync(new URL('../guandan-ai.js', import.meta.url), 'utf8');
   assert(/return \{ s, why, blocked \};/.test(src), 'scorePlay 未返回 blocked');
-  assert(/const canBomb = bombs\.length && \(counter \|\| oppMin <= 6 \|\| ctx\.hand\.length <= 6\);/.test(src), 'canBomb 未放开到 <=6');
-  /* fix147：≤5/留炸禁过的不变量保留，只把「六必治」的强制跟收窄为廉价跟牌 -30 */
-  assert(/passScore: \(oppMin <= 5 \|\| ctx\.guard\?\.hard\?\.length\) \? -999\s*\n?\s*: \(cheapFollow6 \? -30 : PASS_SCORE\),/.test(src), 'passScore 门槛不是 <=5 或便宜必治结构缺失');
+  assert(/const canBomb = bombs\.length && \(counter \|\| oppMin <= 6 \|\| ctx\.hand\.length <= 6\s*\|\| \(mustContest && builtWildBomb\)\);/.test(src), 'canBomb 未放开到 <=6 或 fix151 双配配炸开口缺失');
+  /* fix147/151：≤5/留炸禁过的不变量保留，只把「六必治」的强制跟收窄为廉价跟牌 -30 */
+  assert(/passScore: mustContest \? -999\s*\n?\s*: \(cheapFollow6 \? -30 : PASS_SCORE\),/.test(src), 'passScore 门槛不是 <=5 或便宜必治结构缺失');
+  assert(/const mustContest = oppMin <= 5 \|\| !!ctx\.guard\?\.hard\?\.length;/.test(src), 'mustContest 不变量缺失');
+  assert(/const builtWildBomb = ctx\.hand\.filter\(c => isWildCard\(c, lv\)\)\.length >= 2/.test(src), 'fix151 builtWildBomb 门控缺失');
   assert(/const cheapFollow6 = oppMin === 6/.test(src), 'fix147 cheapFollow6 缺失');
   assert(/fix104/.test(src), '缺 fix104 注释');
 });
