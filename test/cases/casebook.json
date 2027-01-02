@@ -597,6 +597,13 @@
       "title": "26 维线性特征账不能替代 400 条条件特判：蒸馏一致率≠决策水平，收敛须靠结果真值与搜索",
       "rule": "① Phase 2 第一步把 400+ 特判收敛为 coach/value.js 的 6 硬线 + 20 维软特征（每维带数字账、parts 恒等总分），test/value-fit.mjs 40 局 2788 步自博弈蒸馏拟合权重：一致率仅 73.7%→76.6%，说明约 1/4 决策靠条件交互而非线性权重。② 三组 200 局竞技场判决（现役=46.0%±6.9pp / 喂牌接住 8.5%）：叠加统一账复议 45.0%/7.6%、叠加 3 步 beam 前瞻 45.5%/8.4%（均在噪声内，叠加层与旧特判互相打架）；完全绕过 scorePlay 用纯 26 维账打则 30.5%±6.4pp、压对家 12.2%（现役 1.8%）、让牌率 74.0%（现役 95.9%）——落后 15.5pp，配合指标大幅退化。③ 结论：配合/收官等决定胜负的关键决策是条件交互密集处，线性化此路证伪；大幅提升须转向结果真值 + PIMC/自博弈搜索，不许再以线性权重替换特判堆，也不许靠叠加通用层宣称提升。④ 基础设施保留可复现：lookaheadGain 默认 0 保证现役零回归，硬红线 6 条不参与权重拟合。",
       "probes": ["probe-value", "probe-v152"]
+    },
+    {
+      "id": "P-PIMC-ROLLOUT-QUALITY",
+      "layer": "A",
+      "title": "残局 PIMC 粗策略 rollout 直接接入证伪：瓶颈在推演策略强度与采样噪声，不在搜索框架",
+      "rule": "① 结果真值口径：未知牌池 = 全牌堆 − 我的手牌 − 已出牌，按 counts 校验（对不上即放弃），mulberry32 局面哈希种子采样世界，贪心铺牌推演到有人走完，同世界集合 paired 比较候选（含过）头游率。② 600 局 A/B（三组 200 局：16样本/权重60/手牌≤7、24/150/≤8、32/150/≤8）候选头游 45.0%/46.5%/45.5%，合并 45.7%±4.0pp 略低于平手线（50%）。③ 根因量化：60 局 951 次「手牌≤7」决策仅改写 10 次（1.1%）；贪心铺牌队 vs master 队 60 局头游 10/60=16.7%，rollout 策略远弱于现役 AI，其胜率偏差大于候选间差；16~32 样本二项噪声 ±0.09~0.13 与分数差同量级。④ 默认 pimcSamples=0 现役零回归；不许把本形态 PIMC 设为默认，下一步须换强 rollout（现役 AI 低预算档）或做离线错着挖掘器。",
+      "probes": ["probe-v153"]
     }
   ],
   "cases": [
@@ -3048,6 +3055,20 @@
         {"file": "test/probe-v147.mjs", "item": "ITEM-5"},
         {"file": "test/probe-v147.mjs", "item": "ITEM-6"},
         {"file": "test/probe-v147.mjs", "item": "ITEM-7"}
+      ]
+    },
+    {
+      "id": "C-0153-01",
+      "date": "2027-01-03",
+      "layer": "A",
+      "principle": "P-PIMC-ROLLOUT-QUALITY",
+      "say": "继续啊（fix153：接 fix152 证伪结论，结果真值 + PIMC 搜索原型与 A/B 判决）",
+      "expect": "源码锁 pimcSamples 默认 0 且门控 >0；牌池张数 == 其他三家剩余总数、不含手牌/已出牌，计数对不上→放弃（dealWorlds 空）；5 个采样世界逐家张数吻合、互斥、同种子可复现；夹具（打2，我 J♠10♥J♥Q♥Q♥7♣，counts 6/5/4/4，余 89 张已出）默认出单7→PIMC 启用出对J 且 wr[对J] > wr[单7]+0.2、同局面两次一致；默认引擎不写 pimc 账、改写后仍合法、simulate 终止。旧码证伪 3/5（ITEM-1/ITEM-4 必挂）；新码 5/5。A/B 600 局 45.7%±4.0pp；贪心 rollout 策略自检 16.7%。",
+      "status": "fixed",
+      "fix": "新建 coach/pimc.js（hiddenPool/dealWorlds/greedyMove/simulate/pimcWinRates/mulberry32/stateSeed）；guandan-ai.js 加 opts.pimcSamples/pimcWeight/pimcMaxHands（默认 0/60/7 零回归）并在 pick 残局对前 4 非 blocked 候选加 (wr-0.5)*权重；新建 ai-pimc-cand.js、test/probe-v153.mjs；gate 注册 probe-v153。",
+      "evidence": [
+        {"file": "test/probe-v153.mjs", "item": "ITEM-1"},
+        {"file": "test/probe-v153.mjs", "item": "ITEM-4"}
       ]
     }
   ]

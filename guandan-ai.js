@@ -23,6 +23,7 @@ import { isPartnerHardPlay, endgameRule, PARTNER_TABLE } from './coach/tactics.j
 import { analyzeGuard, splitHard, looseUsed, clearLooseValue } from './coach/protect.js';
 import { raceState, forecastPlay } from './coach/forecast.js';
 import { lookahead } from './coach/lookahead.js';
+import { pimcWinRates } from './coach/pimc.js';
 
 const TIER = (c) => c.t === 'saturn' ? 5
   : c.t === 'bomb' ? (c.len >= 6 ? 4 : c.len === 5 ? 2 : 1)
@@ -350,6 +351,11 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
   /* Phase 2：多步前瞻接进主决策的增益系数，默认 0（现役出牌完全不变），
    * 由候选 AI 通过 opts.lookaheadGain > 0 启用做 A/B 标定。 */
   const lookaheadGain = Number.isFinite(opts.lookaheadGain) ? opts.lookaheadGain : 0;
+  /* fix153：结果真值采样搜索（coach/pimc.js）。默认 0 = 完全关闭，现役决策零回归；
+   * 由候选 AI 通过 opts.pimcSamples > 0 启用做 A/B 判决。 */
+  const pimcSamples = Number.isFinite(opts.pimcSamples) ? opts.pimcSamples : 0;
+  const pimcWeight = Number.isFinite(opts.pimcWeight) ? opts.pimcWeight : 60;
+  const pimcMaxHands = Number.isFinite(opts.pimcMaxHands) ? opts.pimcMaxHands : 7;
   const partner = (seat + 2) % 4;
   const oppA = (seat + 1) % 4, oppB = (seat + 3) % 4;
   const lv = level;
@@ -825,6 +831,27 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
      * 现在把"过"当成 0 分的候选一起排序：分高的压、分负的过，自然权衡。 */
     if (opts.allowPass) scored.push({ p: null, s: opts.passScore ?? 0, why: ['这手不值得压'], blocked: false });
     scored.sort((a, b) => b.s - a.s);
+    /* fix153：结果真值采样搜索（PIMC）——只在残局（手牌 ≤ pimcMaxHands）启用，
+     * 对当前得分前 4 的候选（含"过"）在同一个采样世界集合里走到底，
+     * 用胜率差 ±pimcWeight 修正分数。默认 pimcSamples=0 完全不执行。 */
+    if (pimcSamples > 0 && ctx.hand.length <= pimcMaxHands) {
+      const pPool = scored.filter(x => !x.blocked).slice(0, 4);
+      if (pPool.length > 1) {
+        try {
+          const wrs = pimcWinRates({
+            hand: ctx.hand, ctx, level: lv, seat,
+            cands: pPool.map(x => ({ play: x.p || null })), samples: pimcSamples,
+          });
+          if (wrs) {
+            pPool.forEach((x, i) => {
+              x.pimc = wrs[i];
+              x.s += (wrs[i] - 0.5) * pimcWeight;
+            });
+            scored.sort((a, b) => b.s - a.s);
+          }
+        } catch { /* 推演失败不影响既有打分 */ }
+      }
+    }
     /* 硬牌红线：默认不拆炸弹/同花顺；只有所有候选都被挡住时，
      * 才退一步"允许动一点结构"，绝不放行拆炸弹。 */
     const ok = scored.filter(x => !x.blocked);
@@ -843,7 +870,7 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
     if (skill === 'normal' && scored.length > 1 && Math.random() < 0.12) return wrap(scored[1]);
     __dbg.last = { seat, forecast: fcDbg, scored: scored.slice(0, 10).map(x => ({
       label: x.p ? `${x.p.t}${x.p.cards ? ':' + x.p.cards.length + '张' : ''}` : 'pass',
-      s: Math.round(x.s), blocked: x.blocked, why: (x.why || []).slice(0, 3) })) };
+      s: Math.round(x.s), pimc: x.pimc ?? null, blocked: x.blocked, why: (x.why || []).slice(0, 3) })) };
     return wrap(scored[0]);
   }
 
