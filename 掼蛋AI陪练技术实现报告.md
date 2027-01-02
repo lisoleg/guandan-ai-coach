@@ -2530,6 +2530,8 @@ fix148/149 收尾把「对家侧能接没接 46.3%」定为下轮靶子。本轮
 
 验证：`probe-v150.mjs` 5/0（旧码 ITEM-1 必挂：应出对A 实际 pass）；casebook 111 例 / 90 原则（新原则 P-CLOSEOUT-CHEAP-FOLLOW）。
 
+**附带教学口径同步**：`coach/tactics.js` 的 `PARTNER_TABLE[2]`、`coach/tips.js`《队友剩牌的送牌表》与 `coach/brain.js` 注释仍残留 fix148 之前的「剩 2 送小对」，与 fix148 R1「剩 2 送小单」正面冲突（P-COACH-AI-DOCTRINE-LOCK 禁止两套 AI 与技巧页各说一套）。统一改为「剩 2 送小单」，why 带真实数据（领小单能接率 66.7% vs 领级牌+ 6.3%），`test-tactics.mjs` 旧口径断言同步更新。
+
 ## 十四、附录：关键命令
 
 ```bash

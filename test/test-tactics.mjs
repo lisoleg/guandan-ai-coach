@@ -57,9 +57,9 @@ t('队友剩 1 张：出单张送他（队友剩牌表）', () => {
   const r = endgameAdjust({ t: 'single', cards: [] }, { oppLeft: 20, partnerLeft: 1 });
   if (!r.why.some(w => w.includes('对家只剩 1'))) throw new Error(JSON.stringify(r));
 });
-t('队友剩 2 张：出对子送他', () => {
-  const r = endgameAdjust({ t: 'pair', cards: [] }, { oppLeft: 20, partnerLeft: 2 });
-  if (!r.why.some(w => w.includes('对家剩 2'))) throw new Error(JSON.stringify(r));
+t('队友剩 2 张：领小单喂他（fix148 R1，PARTNER_TABLE[2] 同口径）', () => {
+  const r = endgameAdjust({ t: 'single', cards: [] }, { oppLeft: 20, partnerLeft: 2 });
+  if (!r.why.some(w => w.includes('对家只剩 2'))) throw new Error(JSON.stringify(r));
 });
 t('牌力：强牌 = lead', () => {
   const p = handPower(STRONG, 2);
