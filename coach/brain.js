@@ -632,9 +632,15 @@ export function advise(ctx) {
   }
   if (window) coop.push(`这手有喂牌窗口：出${fmt(window.play, lv)}，对家接得住、你几乎不亏`);
   else if (!isFree && lastPlayer === partnerSeat) {
-    coop.push(roles.mine === 'lead'
-      ? '桌上是对家的牌，但你正在打主：只要你出完这手能接回来，该压就压，别让节奏停在这里'
-      : '桌上是对家的牌：不拆结构、对手也没快走完，就别压，牌权留给他');
+    /* fix148：对家剩 4~6 张在冲时，这句笼统"就别压"会与防截胡教义打架——
+     * 他这手不硬、你零拆接得住，就该接住锁牌权（与实战 AI 同口径）。
+     * 剩牌数以 ctx.counts 为准（与 fix58-2 / guardRush 同口径）。 */
+    const pLeftCoop = counts[partnerSeat] ?? partner.left ?? 27;
+    coop.push(pLeftCoop >= 4 && pLeftCoop <= 6 && oppMin > 6
+      ? `对家只剩 ${pLeftCoop} 张在冲：他这手不硬、你零拆接得住就接住，把牌权锁给他，别让对手截胡`
+      : roles.mine === 'lead'
+        ? '桌上是对家的牌，但你正在打主：只要你出完这手能接回来，该压就压，别让节奏停在这里'
+        : '桌上是对家的牌：不拆结构、对手也没快走完，就别压，牌权留给他');
   }
   // 手上的"弹药"：留着什么牌给他接
   {
@@ -1997,29 +2003,33 @@ export function advise(ctx) {
             facts.push({ k: 'soloLeadBig' });
           }
         }
-        /* fix58-2（2026-12-01，用户截图"出对7的更重要原因是对家就剩两张牌，
-         * 可能是一个对子，送他头游，如果对家只剩一张牌那就要出单牌9"）：
-         * 自由牌且对家就剩 2 张时优先领对子（他一把接走头游）；只剩 1 张时
-         * 领单张。对家记忆里有"他吃对子"的形状时加重。 */
+        /* fix58-2（2026-12-01，用户"对家就剩两张牌，送他头游"）→ fix148 重定口径：
+         * 与实战 AI fix147 R1 喂头游领单**同口径**——对家剩 1~2 张时自由领出
+         * 领最小单张喂他上手（他接住后自己领最后一张就走完，或剩 1 张再喂一手）；
+         * 对子/多张他一张跟不了（除非他手里恰好是对子——那是赌，feed-breakdown
+         * 实测领小单(3-7)能接率 66.7%、领级牌+ 只有 6.3%）。旧版"剩 2 领对子优先"
+         * 与实战 AI 相反，两套 AI 必须同口径（fix67）。豁免：手上无孤立散单
+         * （全是 ≥2 张同点/结构里）时不强制——硬拆结构领单不值，领对子/整组照常。 */
         else if (isFree && (counts[partnerSeat] ?? 27) === 2 && after >= 1) {
-          const shapePair = !!(partner && partner.strongShape === 'pair');
-          if (p.t === 'pair') {
-            /* fix133：小度奖励从"ord<10"扩到"ord<13"——对10/对J 也该比对K/A
-             * 优先：小对子送出去被压了也不心疼，对A/对K 是对子里的硬通货，
-             * 留着收官；对家接走哪门都是头游，先用小的探。 */
-            add('partnerFeedPair', (shapePair ? 40 : 18) + Math.max(0, 13 - ordOf(p.cards[0], lv)) * 3);
-            why.push('对家就剩 2 张——很可能是一手对子：领对子他一把就能接走头游；领单张他若是对子就接不住了');
-            facts.push({ k: 'partnerFeedPlan', n: 2 });
-          } else if (p.t === 'single') {
-            /* fix133（2026-12-29）：对家剩 2 张时单张领出一律不让位——旧版只罚
-             * ord<=12 的小单，K/A/级牌单张完全不罚，反而被"逼对手拆对"的
-             * 口诀加成推上去（截图实例：推荐出单K 而不是送头游的对10）。
-             * 大单张罚更重：对家若是对子就接不走，领大牌把他堵死。 */
-            const big = ordOf(p.cards[0], lv) >= 13;
-            add('misc', -(big ? 40 : (shapePair ? 35 : 12)));
-            why.push(big
-              ? '对家剩 2 张多半是一手对子——领大牌他接不走也白顶，改领小对子送他头游'
-              : '对家剩 2 张，他若是对子就接不走单张——改领对子送他更稳');
+          if (p.t === 'single') {
+            const big = ordOf(p.cards[0], lv) >= 12;
+            const isolated = !brk
+              && myHand.filter(x => rankOf(x) === rankOf(p.cards[0])).length === 1;
+            if (big) {
+              add('misc', -55);
+              why.push('对家只剩 2 张，领大牌他接不住（能接率不到一成）——领最小单张喂他上手');
+              facts.push({ k: 'partnerFeedPlan', n: 2 });
+            } else if (isolated) {
+              add('misc', 42);
+              why.push('对家只剩 2 张——领最小单张喂他接牌权冲游：他接住后自己领最后一张就走完');
+              facts.push({ k: 'partnerFeedPlan', n: 2 });
+            }
+          } else if (myHand.some(x =>
+              !isJoker(x) && !isWildCard(x, lv) && rankOf(x) !== lv
+              && myHand.filter(y => rankOf(y) === rankOf(x)).length === 1)) {
+            /* 手上有孤立散单——单张能喂，对子/多张让位 */
+            add('misc', -48);
+            why.push('对家只剩 2 张，对子/多张他一张跟不了——领单张喂他');
             facts.push({ k: 'partnerFeedPlan', n: 2 });
           }
         }
@@ -2260,10 +2270,23 @@ export function advise(ctx) {
             myRole: roles.mine,
           });
           // 我是主攻：压对家的普通牌可以接受（只要接得回来），不再是"纯抢牌权"
-          if (roles.mine === 'lead') add('misc', (brk || !back) ? -70 : -6);
+          /* fix148（与实战 AI fix147 防截胡同口径）：对家剩 4~6 张在冲、对手都
+           * 还深（>6 张）时，零拆普通牌接住对家的领出＝帮他把牌权锁到下一轮，
+           * 别让对手截胡。此时不按"压对家"罚，反而小幅加分；剩 ≤3 张收官让位
+           * 由 shouldYield 的 aboutToWin 分支管（对家剩 ≤2 仍让，口径一致）。
+           * 剩牌数以 ctx.counts 为准（mem 可能滞后，fix58-2 同口径）。 */
+          const pLeftNow = counts[partnerSeat] ?? partner.left ?? 27;
+          const rushGuard = !brk && TIER(p) === 0 && pLeftNow >= 4 && pLeftNow <= 6
+            && liveOppMin() > 6
+            && p.cards.every(x => !isJoker(x) && !isWildCard(x, lv) && rankOf(x) !== lv);
+          if (rushGuard) {
+            add('misc', 15);
+            why.push(`对家只剩 ${pLeftNow} 张在冲——这手零拆不心疼，接住帮他把牌权锁到下一轮，别让对手截胡`);
+            facts.push({ k: 'guardRush', n: pLeftNow });
+          } else if (roles.mine === 'lead') add('misc', (brk || !back) ? -70 : -6);
           else add('misc', (brk || !back) ? -60 : -25);
-          if (y.yield) why.push(y.text);
-          else if (roles.mine === 'lead' && back) why.push('你是主攻、压完还能接回来：这手接过去，节奏就归你');
+          if (y.yield && !rushGuard) why.push(y.text);
+          else if (!y.yield && roles.mine === 'lead' && back) why.push('你是主攻、压完还能接回来：这手接过去，节奏就归你');
         }
       } else {
         // 压对手
@@ -2321,7 +2344,10 @@ export function advise(ctx) {
             facts.push({ k: 'reachBig', rank: p.rank });
           } else if (ordNow <= 11 && ordNow >= ordOf(last.cards[0], lv)) {
             add('misc', -(70));
-            why.push(`对手只剩 ${liveOppMin()} 张在凑手数，跟${rn(p.rank, lv)}这种小单压了多半被反压——要么够到 Q/K 档，要么不要`);
+            /* fix148：去掉"要么不要"的绝对化——小单最终被别的账选中时，这条
+             * 文案挂在 why 里就成了自相矛盾（推荐 9 又说不要）；六必治口径下
+             * 便宜跟牌本来就该出，改成"优先上大档"的正向表述。 */
+            why.push(`对手只剩 ${liveOppMin()} 张在凑手数，跟${rn(p.rank, lv)}这种小单压了多半被反压——有 Q/K 档的跟法就优先上大档`);
             facts.push({ k: 'smallPress', rank: p.rank });
           }
         }
@@ -2551,7 +2577,14 @@ export function advise(ctx) {
          * 时，跟牌开炸抢牌权不值——手数多赚的那两手对手深时根本兑现不了，
          * 牌权先让对家去争；等对手快走完或对家接不上时再炸。仅限跟牌
          * （领出时手上全是硬牌没有别的选择）。 */
-        if (!isFree && TIER(p) >= 1 && oppMin2 > 6 && allHardRest(rest, lv) && !winsNow) {
+        /* fix149（2027-01-02，用户截图"炸完只剩一手、基本头游了，不炸的原因
+         * 应该只是为了配合对家"）：fix55-D 的"牌权先让对家争"只在炸完还剩
+         * ≥2 手时才成立——炸完只剩一手（after <= 1，且剩牌全是硬牌 =
+         * allHardRest）时，拿牌权直接出掉就头游，比"让对家争"实在得多；
+         * 何况桌上是对手的牌，不炸等于交权给对手，对家什么也没得到。
+         * 加 after > 1 硬门控，保住 fix55-D 原本"剩两手以上别急炸"的口径。 */
+        if (!isFree && TIER(p) >= 1 && oppMin2 > 6 && after > 1
+            && allHardRest(rest, lv) && !winsNow) {
           add('misc', -(130)); keep = false;
           why.push('我剩的全是炸弹/同花顺、头游把握大——对手都还深，这一手不急：牌权先让对家去争，等对手快走完或对家接不上时再炸');
           facts.push({ k: 'hardRestHold', n: oppMin2 });
@@ -4499,7 +4532,8 @@ export function advise(ctx) {
       : '这手先不要，炸弹还有更要紧的用处';
     const allFacts = [lastBP
       ? (lastBP.facts.find(f => f.k === 'lastBombPower'))
-      : { k: 'keepBomb' },
+      /* fix149：兜底 keepBomb 带上真炸候选的出完手数，解释层不再出现「几 手」模糊账 */
+      : { k: 'keepBomb', after: (scored.find(x => TIER(x.p) > 0) || scored[0])?.after ?? before },
       ...(riskyTrio2 ? [{ k: 'trio2RiskyBomb', trio: riskyTrio2.p.trio, pair: riskyTrio2.p.pair }] : []),
       ...(sameTrio ? [{ k: 'sameTrioBlocked', rank: last.trio }] : [])];
     if (cfAll.length) {

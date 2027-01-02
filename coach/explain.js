@@ -129,6 +129,8 @@ export const TIP_REF = {
   },
   /* 送牌 / 配合 */
   feedPartner: 'endgame-feed-table',
+  /* fix148：防截胡接牌——挂《队友剩牌的送牌表》 */
+  guardRush: 'endgame-feed-table',
   /* fix94：双贡局首攻出单张（正例 + 首攻出王的反例），两条都挂同一张技巧页 */
   doubleTributeLead: 'double-tribute-single',
   doubleTributeNoJoker: 'double-tribute-single',
@@ -499,6 +501,9 @@ function sent(f, tr) {
       return `前面 ${f.seats} 连更大的${f.t}都没要，这一门他是空的——出它最省，牌权还留得住`;
     case 'feedPartner':
       return `对家只剩 ${f.n} 张，${f.t}正好他能一手接住，等于把牌递到他手上`;
+    case 'guardRush':
+      /* fix148：防截胡——对家剩 4~6 张冲游时零拆接住他的领出 */
+      return `对家只剩 ${f.n} 张在冲——零拆接住这手把牌权锁给他，别让对手截胡`;
     case 'doubleTributeLead':
       return '双贡局（两家都进过贡、都是弱势方）——首攻出单张，对家随便一张大牌就能接走，牌权先递给他';
     case 'doubleTributeNoJoker':
@@ -594,7 +599,7 @@ function sent(f, tr) {
     case 'reachBig':
       return `跟就够到${rn(f.rank, tr?.lv)}这个档——对手快跑完了，小单压了也是白送`;
     case 'smallPress':
-      return `对手在凑手数，跟${rn(f.rank, tr?.lv)}这种小单压了多半被反压——要么够到 Q/K 档，要么不要`;
+      return `对手在凑手数，跟${rn(f.rank, tr?.lv)}这种小单压了多半被反压——有 Q/K 档的跟法就优先上大档`;
     case 'bombBreakSmall':
       return `${f.trio ? "拆炸凑三带二" : "拆炸跟牌"}——对手领的是小牌、大家牌都还深，可以接受；代价是炸弹没了，后面靠大牌管场面`;
     case 'endTonghuaLead':

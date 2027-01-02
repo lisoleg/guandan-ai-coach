@@ -59,7 +59,10 @@ const combo = (r) => r.combo;
   });
 }
 
-/* ── S2（img2）：打2 自由牌，对家剩2张 → 领对子送他；话术讲分支 ── */
+/* ── S2（img2 → fix148 重定口径）：打2 自由牌，对家剩2张 → 领最小单张喂他 ──
+ * fix58-2 旧口径是「对家剩2可能是对子，领对7送他」，与实战 AI fix147 R1
+ * 「领最小单张喂他」相反；fix148 按数据审计口径统一为领单（P-COACH-AI-DOCTRINE-LOCK）。
+ * 旧码在此断言必挂（推对7）。 */
 {
   const hand = [mk(11,0),mk(11,1),mk(11,2),mk(11,3),
     mk(15,0),mk(15,1),mk(15,2),
@@ -67,12 +70,13 @@ const combo = (r) => r.combo;
     mk(7,0),mk(7,1),
     mk(9,0)];
   const r = advise1({ hand, lv:15, counts:[12,5,2,14] });
-  dump('S2 自由牌 对家剩2张 → 领对7送他（话术讲对子分支）', r, 15);
-  check('S2 推对7且话术讲"对家2张=对子"', () => {
+  dump('S2 自由牌 对家剩2张 → 领单9喂他（与实战AI R1 同口径）', r, 15);
+  check('S2 不推对7送对子，解释带"对家只剩2张"喂牌账', () => {
     const c = combo(r);
-    if (!c || c.t !== 'pair') throw new Error(`推荐 ${c ? comboText(c,15) : '不要'}`);
+    if (!c) throw new Error('领出不能不要');
+    if (c.t === 'pair' && c.rank === 7) throw new Error('旧口径推对7已作废：与实战AI R1「领单张喂他」相反（P-COACH-AI-DOCTRINE-LOCK）');
     const txt = (r.text||'')+(r.story||[]).join('');
-    if (!/对子|一把/.test(txt)) throw new Error('没讲"对家2张可能是对子"的账');
+    if (!/对家只剩 2 张|对家就剩 2 张/.test(txt)) throw new Error('没讲"对家剩2张"的喂牌账');
   });
 }
 
