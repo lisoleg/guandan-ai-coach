@@ -1835,6 +1835,7 @@ function reviewSelf(e) {
 function reviewCoop(e) {
   const f = e.feelV2 || {};
   const p = f.parts || {};
+  const cn = f.counts || {};
   const stats = (e.feel || {}).stats || {};
   const partner = readPartner(game.mem, game.matchLog, 2);
   const shape = SHAPE_CN[partner.strongShape] || '牌型';
@@ -1850,20 +1851,26 @@ function reviewCoop(e) {
   if (e.doubleDown && e.winTeam === 0) lines.push('这局你和他是<b>一二游（双下）</b>——配合的最高形态，对手直接被按住');
   if (e.doubleDown && e.winTeam === 1) lines.push('对手一二游双下：你们这局被“双下”了，问题基本出在<b>牌权丢得太快</b>');
 
+  const feedN = (cn.feedOk || 0) + (cn.feedBad || 0);
   if (p.feed == null) lines.push('喂牌：这局<b>没有出现过</b>喂牌机会——不是你没喂，是没打出窗口。下次上手先出小' + shape + '给他接');
-  else if (p.feed < 70) lines.push(`喂牌只有 <b>${p.feed}</b> 分：你递的牌他接不住。他吃${shape}，你先看他的型再喂，别按自己的牌型硬塞`);
-  else lines.push(`喂牌 <b>${p.feed}</b> 分：递的牌他基本都接住了`);
+  else {
+    lines.push(`喂牌 <b>${p.feed}</b> 分——明细账：递牌 <b>${feedN}</b> 次、他接住 <b>${cn.feedOk || 0}</b> 次（接住率 <b>${Math.round(100 * (cn.feedOk || 0) / feedN)}%</b>${feedN >= 3 ? '，AI 基线约 8%' : ''}）`);
+    if (p.feed < 70) lines.push(`喂牌只有 <b>${p.feed}</b> 分：你递的牌他接不住。他吃${shape}，你先看他的型再喂，别按自己的牌型硬塞`);
+  }
 
+  const yieldN = (cn.yieldOk || 0) + (cn.yieldBad || 0);
   if (p.yield == null) lines.push('让牌：本局没出现“能压搭档”的判断点，样本不足');
-  else if (p.yield < 70) lines.push(`让牌 <b>${p.yield}</b> 分：搭档的牌你能压时先停半秒——牌权在他手里，比你自己多走一手值钱`);
-  else lines.push(`让牌 <b>${p.yield}</b> 分：该交回去的都交了`);
+  else {
+    lines.push(`让牌 <b>${p.yield}</b> 分——明细账：判断点 <b>${yieldN}</b> 次、交回牌权 <b>${cn.yieldOk || 0}</b> 次（让牌率 <b>${Math.round(100 * (cn.yieldOk || 0) / yieldN)}%</b>）`);
+    if (p.yield < 70) lines.push(`让牌 <b>${p.yield}</b> 分：搭档的牌你能压时先停半秒——牌权在他手里，比你自己多走一手值钱`);
+  }
 
-  if (stats.steals > 0) lines.push(`抢头游：<b>${stats.steals} 次</b>把他快走完的牌压了——他剩 1~2 张时，你能压也别压`);
+  if (stats.steals > 0 || (cn.steal || 0) > 0) lines.push(`抢头游：<b>${stats.steals || cn.steal || 0} 次</b>把他快走完的牌压了——他剩 1~2 张时，你能压也别压`);
   if (stats.missed > 0) lines.push(`该让没让：<b>${stats.missed} 次</b>，压完牌权回到你手里，他被迫干等`);
-  if (p.assist != null) lines.push(`上手：帮他拿到牌权 <b>${stats.powerCount || 0}</b> 次`);
+  if (p.assist != null) lines.push(`上手：帮他拿到牌权 <b>${stats.powerCount || cn.assist || 0}</b> 次`);
   else lines.push('上手：这局没记到“你压对手→他上手”的完整链条，先压对手再递牌才算配合');
 
-  return { total: f.total ?? 70, grade: f.grade || {}, lines, parts: p };
+  return { total: f.total ?? 70, grade: f.grade || {}, lines, parts: p, counts: cn };
 }
 
 function showReview(e) {
@@ -1897,8 +1904,8 @@ function showReview(e) {
       <h4><span>配合对家的水平</span><b>${coop.total}</b><i>${(coop.grade || {}).word || ''}</i></h4>
       ${coop.lines.map(l => `<p class="rv-line">${polishZeroCards(l)}</p>`).join('')}
       <div class="rv-tags">
-        <span class="rv-tag ${coop.parts.feed == null ? '' : coop.parts.feed >= 70 ? 'ok' : 'bad'}">喂牌 ${coop.parts.feed ?? '未出现'}</span>
-        <span class="rv-tag ${coop.parts.yield == null ? '' : coop.parts.yield >= 70 ? 'ok' : 'bad'}">让牌 ${coop.parts.yield ?? '未出现'}</span>
+        <span class="rv-tag ${coop.parts.feed == null ? '' : coop.parts.feed >= 70 ? 'ok' : 'bad'}">喂牌 ${coop.parts.feed ?? '未出现'}${coop.counts && (coop.counts.feedOk || coop.counts.feedBad) ? `（接住 ${coop.counts.feedOk || 0}/${(coop.counts.feedOk || 0) + (coop.counts.feedBad || 0)}）` : ''}</span>
+        <span class="rv-tag ${coop.parts.yield == null ? '' : coop.parts.yield >= 70 ? 'ok' : 'bad'}">让牌 ${coop.parts.yield ?? '未出现'}${coop.counts && (coop.counts.yieldOk || coop.counts.yieldBad) ? `（交回 ${coop.counts.yieldOk || 0}/${(coop.counts.yieldOk || 0) + (coop.counts.yieldBad || 0)}）` : ''}</span>
         <span class="rv-tag ${coop.parts.steal == null ? '' : coop.parts.steal >= 100 ? 'ok' : 'bad'}">抢头游 ${coop.parts.steal ?? '无'}</span>
         <span class="rv-tag ${coop.parts.assist == null ? '' : 'ok'}">上手 ${coop.parts.assist ?? '未出现'}</span>
       </div>

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "games": 60,
+    "jobs": 3,
+    "skill": "master",
+    "seedbase": 20270102,
+    "champ": "./guandan-ai.js",
+    "cand": "./guandan-ai.js",
+    "date": "2027-01-01T17:03:54.500Z"
+  },
+  "summary": {
+    "label": "现役=./guandan-ai.js vs 候选=./guandan-ai.js（skill=master，60 局）",
+    "n": 60,
+    "stuck": 0,
+    "firstRate": 0.4,
+    "firstCI": 0.12396128427860045,
+    "winRate": 0.4,
+    "winCI": 0.12396128427860045,
+    "doubleRate": 0.2,
+    "avgPlays": 44.266666666666666,
+    "avgMs": 1811.2166666666667,
+    "evenFirst": 0.3333333333333333,
+    "oddFirst": 0.4666666666666667,
+    "coop": {
+      "plays": 1292,
+      "leads": 464,
+      "overbeat": 20,
+      "overbeatWin": 17,
+      "overbeatLose": 3,
+      "stealLow": 2,
+      "passOnPartner": 570,
+      "feedLead": 147,
+      "feedTaken": 17
+    }
+  }
+}
