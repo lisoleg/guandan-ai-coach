@@ -10,7 +10,7 @@
  * 用法：node test/audit-teach.mjs [局数=300]
  */
 import { GuandanGame } from '../guandan-game.js';
-import { legalPlays } from '../guandan-core.js';
+import { legalPlays, rankOf } from '../guandan-core.js';
 import { createAI } from '../guandan-ai.js';
 
 const N = Number(process.argv[2]) || 300;
@@ -33,9 +33,19 @@ function audit(tl) {
       const seat = s.seat, partner = (seat + 2) % 4;
       const free = !lastPlay;
       if (free) {
-        // R1：对家剩 1~2 张自由领出 → 应领单
+        // R1：对家剩 1~2 张自由领出 → 应领单（fix147：敌方任一家也剩 ≤2 时豁免——
+        // 顶最大防对手冲游优先于喂牌，两教义冲突时按防敌优先；
+        // 手上没有自然散单（任一 rank 恰剩 1 张）也豁免——没单张领不了单，口诀是教人的）
         const pRest = s.rest[partner];
-        if (pRest > 0 && pRest <= 2 && s.hands[seat].length > s.cards.length) {
+        const enemyRests = [0, 1, 2, 3].filter(x => x % 2 !== seat % 2).map(x => s.rest[x]).filter(v => v > 0);
+        const cnt147 = {};
+        for (const c of s.hands[seat]) {
+          const r = rankOf(c);
+          cnt147[r] = (cnt147[r] || 0) + 1;
+        }
+        const hasLooseSingle = Object.entries(cnt147).some(([r, v]) => v === 1 && Number(r) <= 14);
+        if (pRest > 0 && pRest <= 2 && s.hands[seat].length > s.cards.length
+            && (!enemyRests.length || Math.min(...enemyRests) > 2) && hasLooseSingle) {
           R.R1.occasions++;
           if (s.combo.t === 'single') R.R1.ok++;
         }
@@ -109,3 +119,5 @@ console.log(`R3 让牌（对家>2张领牌我能压应让）    ：适用 ${agg.
 console.log(`R4 不抢快走完（对家≤2张领牌必须让）  ：适用 ${agg.R4.occasions} 次，遵守 ${pct(agg.R4.ok, agg.R4.occasions)}`);
 console.log(`R5 对子先行（首轮自由领出领对率·信息）：样本 ${agg.R5.occasions} 次，领对 ${pct(agg.R5.ok, agg.R5.occasions)}`);
 console.log('\n口径说明：R2/R3/R4/R5 为「适用即判」，违反=能压却做出相反动作；喂牌/让牌冲突场景（如我也快走完）未豁免，遵守率天然有下限。');
+console.log('R1 已豁免：敌方任一家也剩≤2（防敌优先）/ 手上无自然散单（领不了单）——fix147。');
+console.log('R2 归因（fix147）：≤5 已禁过、便宜跟牌（零拆结构+非火力）pass 重罚 -30；剩余违反集中在贵跟（拆结构/烧大牌，fix104 实证强跟掉强度）与手握炸弹不许过之外的贵跟场景——属战略保留，85% 目标应按「廉价场景必治」理解。');

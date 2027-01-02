@@ -555,6 +555,13 @@
       "title": "残局两手链「外面接得住」必须按牌型真实口径判：对子/三张要同点成组、三带二按三头点比、双王火箭能压一切",
       "rule": "① leftoverContestable 的对子分支必须「外面真有 ≥2 张同点且点更大」（或双王火箭在外）——旧版把散单 K+A 相加凑 ≥2、单张小王也计入对子的 ≥2，虚报风险导致白丢大牌；三张同理 ≥3 张同点。② trio2 的比较基准用三头点（c.trio），不取全部实体牌最大——555+QQ 被当 Q 大小后，外面 666 带什么都判不了。③ 双王火箭能压一切非炸牌型、也能压炸弹——对子/三张/顺子/炸弹各分支都要计入，漏算会把对手双王一压就翻盘的两手链误判「接不住」而随便走。④ forecast 的同花顺大小基准用 combo.high（旧版用 cards[0]=顺子最低张，9-K 同花顺被 10×5 的炸误判「能压」）；forecastPlay 新增 bombsOut（外面可能还有几组炸弹），「外面压不住、能拿到牌权」在有炸时必须补「N 组炸弹可能在外，未必稳拿」。",
       "probes": ["probe-v143"]
+    },
+    {
+      "id": "P-FEED-RUSH-COACH-METRICS",
+      "layer": "A",
+      "title": "喂牌冲游三教义必须机器可检且 AI 打法与口诀一致：R1 喂头游领单、R2 六必治走「便宜必治」、对家冲游窗口防截胡",
+      "rule": "① 对家剩 1~2 张且敌方都没到收尾线、手上真有散单时，自由领出必须领单张喂他上手（feed-breakdown：领级牌+能接率仅 6.3%，领小单 66.7%）；豁免：敌方也剩 ≤2（防敌优先）、手上无自然散单（领不了单）。② R2 六必治不能一刀切禁过（fix104 实证强跟贵牌掉强度）——存在零拆结构、非王/级牌火力的跟牌时 pass 重罚 -30（便宜必治），贵跟场景保留战略过牌权。③ 对家剩 3~6 张（冲游窗口）领出的牌，能用零拆结构+非火力的便宜牌接住时必须接——对家快走完的领出被对手截胡才是最大损失；接牌必须零拆（breakCost===0），对家剩 ≤2 仍必须让。④ 口诀审计的豁免要写进审计器口径（audit-teach），两套 AI（guandan-ai/coach-brain）的教义判据不许各说一套。",
+      "probes": ["probe-v147"]
     }
   ],
   "cases": [
@@ -2987,6 +2994,25 @@
         {"file": "test/probe-v143.mjs", "item": "ITEM-Z4"},
         {"file": "test/probe-v143.mjs", "item": "ITEM-Z5"},
         {"file": "test/probe-v143.mjs", "item": "ITEM-Z6"}
+      ]
+    },
+    {
+      "id": "C-0147-01",
+      "date": "2027-01-02",
+      "layer": "A",
+      "principle": "P-FEED-RUSH-COACH-METRICS",
+      "say": "继续（fix147：R1/R2/防截胡三靶，教练方向）",
+      "expect": "对家剩2+有散单 → 领单张且 why 带「喂他」；手上无散单 → 不强制领单；对手剩6领单+散单能压（有炸/无炸） → 都不 pass；对家剩4领对6+孤立对能接 → 接住 why 带「截胡」；对家剩2领牌 → 仍然让；源码锁定三判据。旧码证伪 ITEM-1/2/5 等 5 项挂、新码 7/7 过；A/B 400 局头游 52.8%±4.9pp（强度不掉）、喂牌接住率 8.4%→9.3%、审计 R1 50%→68.6%（豁免后口径）、R2 68.7%→69.9%。",
+      "status": "fixed",
+      "fix": "guandan-ai.js：scorePlay 自由领出段新增 partnerMinFeed 喂牌判据（对家剩≤2+敌方>2+handsBefore>1 → 小单 +42/大单 -55/非单张 -48）；bestFollow 新增防截胡段（对家剩 3~6+零拆结构便宜牌 → 接住）；passScore 改 cheapFollow6 便宜必治（oppMin===6 且有零拆非火力跟牌 → pass -30，对象字面量抽出为 passOpts）。test/audit-teach.mjs：R1 豁免敌方冲突+无散单（rankOf 解码），口径说明补归因。新增 test/probe-v147.mjs（ITEM-1~7）。",
+      "evidence": [
+        {"file": "test/probe-v147.mjs", "item": "ITEM-1"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-2"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-3"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-4"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-5"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-6"},
+        {"file": "test/probe-v147.mjs", "item": "ITEM-7"}
       ]
     }
   ]

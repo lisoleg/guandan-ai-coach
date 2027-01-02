@@ -167,6 +167,7 @@ run('实战AI接推演层/复盘大牌早用级牌口径（fix141）', 'probe-v1
 
 run('死准炸孤张不再倒挂最小散单/looseAsk解释/forecast after态（fix142）', 'probe-v142.mjs');
 run('残局两手链口径/同花顺beater基准/炸弹在外问号（fix143）', 'probe-v143.mjs');
+run('R1喂头游领单/便宜必治/防截胡三靶（fix147）', 'probe-v147.mjs');
 
 /* ⑤ 全量 */
 if (FULL) {

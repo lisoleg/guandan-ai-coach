@@ -219,6 +219,26 @@ await check('ITEM-A8 24 局实战提示覆盖 34 条 rule 技巧（含双贡首�
       hit.set('double-tribute-single', (hit.get('double-tribute-single') || 0) + 1);
     }
   }
+  /* fix147：残局逢五出双/逢六出三——24 局自然流里 fix147 打法变化（喂牌/便宜必治）
+   * 使「对手剩 5/6 时我领对/三张」的窗口变少，单独构造：截断对手手牌到 5/6 张，
+   * 扫 seed 找 AI 领出选中该牌型的局，teach() 必须挂《逢五出双 逢六出三》。 */
+  for (const [oppN, wantT] of [[5, 'pair'], [6, 'triple']]) {
+    for (let seed = 20261206; seed < 20261270 && !hit.get('endgame-5double-6triple'); seed++) {
+      const game = new GuandanGame({ levelIdx: seed % 13, auto: true, autoMs: 0, seed });
+      game.hands[1] = game.hands[1].slice(0, oppN);
+      game.hands[2] = game.hands[2].slice(0, 15);
+      game.hands[3] = game.hands[3].slice(0, 14);
+      game.turn = 0;
+      const t = game.teach();
+      if (!t.combo || t.combo.t !== wantT) continue;
+      const txt = (t.story || []).join('');
+      if (txt.includes(`《${tipShortTitle('endgame-5double-6triple')}》`)) {
+        hit.set('endgame-5double-6triple', (hit.get('endgame-5double-6triple') || 0) + 1);
+      }
+    }
+    assert(hit.get('endgame-5double-6triple'),
+      `构造残局（对手剩${oppN}领${wantT}）也未挂 endgame-5double-6triple——提示引擎引用断了`);
+  }
   const missing = TIPS.filter(t => tipEngine(t.id) === 'rule' && !hit.get(t.id)).map(t => t.id);
   assert(turns > 300, `决策点太少：${turns}`);
   assert(maxLen <= 620, `提示超 620 字护栏：${maxLen}`);

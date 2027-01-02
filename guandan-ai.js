@@ -527,6 +527,25 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
           why.push(`敌方只剩 ${enemyMin} 张——领非单牌他接不走（一张牌跟不了对子/多张），先磨掉他的机会`);
         }
       }
+      /* fix147（R1 喂头游领单，教学一致性审计 300 局 R1 遵守率仅 50%）：对家只剩
+       * 1~2 张、敌方都还没到收尾线、我自己也不止一手时，自由领出必须领单张
+       * 喂他上手——feed-breakdown 实测：领小单(3-7) 对家能接率 66.7%，领级牌+
+       * 只有 6.3%；领对子/多张他一张跟不了，等于白白浪费冲游窗口。 */
+      const partnerMinFeed = counts[partner] ?? 27;
+      if (partnerMinFeed <= 2 && enemyMin > 2 && !ctx.control && (ctx.handsBefore ?? 9) > 1) {
+        if (play.t === 'single') {
+          if (mx >= 12) {
+            s -= 55;
+            why.push(`对家只剩 ${partnerMinFeed} 张，领大牌他接不住（能接率不到一成）——领最小单张喂他上手`);
+          } else {
+            s += 42;
+            why.push(`对家只剩 ${partnerMinFeed} 张，领最小单张喂他接牌权冲游`);
+          }
+        } else {
+          s -= 48;
+          why.push(`对家只剩 ${partnerMinFeed} 张，对子/多张他一张跟不了——领单张喂他`);
+        }
+      }
       /* fix94（2026-12-14）：技巧页《双贡局首攻出单张》——双贡局（两家都进过贡）
        * 双方都是弱势方，首攻出单张把牌权递给对家；王别首攻，王是最大的控制张。
        * 提示引擎（coach/brain.js）用同一条判据，两个引擎不许各说一套。 */
@@ -829,6 +848,25 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
       if (cheap) return { ...cheap, why: ['对家出的是小单，顺手走一张不拆结构的小散单，谈不上抢牌权'] };
     }
 
+    /* fix147（喂牌拆解：能接没接 46.2%）：对家剩 3~6 张（冲游窗口）领出的牌，
+     * 我能用「零拆结构 + 非王/级牌火力」的便宜牌接住时必须接——四家局里对家
+     * 领出后轮到两个对手，被截胡才是最大损失；我接住保证这墩不丢，
+     * 还能按喂牌规则领单递回去。接的是散牌不付火力成本，不是抢对家的牌权。 */
+    if (ctx.lastPlayer === partner && !dangerFollowSmall) {
+      const plFeed = ctx.counts[partner] ?? 27;
+      if (plFeed >= 3 && plFeed <= 6 && (ctx.handsBefore ?? 9) > 1) {
+        const cheapKeep = plays.filter(p => TIER(p) === 0
+            && breakCost(ctx.struct.cardGroup, p.cards) === 0
+            && !p.cards.some(c => isJoker(c) || (!isWildCard(c, lv) && rankOf(c) === lv)))
+          .sort((a, b) => (powerCost(a, lv) - powerCost(b, lv))
+            || (a.cards.length - b.cards.length))[0];
+        if (cheapKeep) return {
+          ...cheapKeep,
+          why: [`对家只剩 ${plFeed} 张在冲游，这墩我用散牌接住防对手截胡——不拆结构不烧大牌，领牌权还在我方手里`],
+        };
+      }
+    }
+
     // 队友的普通牌：默认一律放行；只有"我比对家更接近走完"才接过来自己冲
     if (ctx.lastPlayer === partner) {
       const partnerLeft = ctx.counts[partner] ?? 27;
@@ -854,22 +892,35 @@ export function createAI(seat, level, skill = 'normal', opts = {}) {
     let pool = normal.length ? normal : (canBomb ? bombs : []);
     if (bombs.length && canBomb && normal.length) pool = [...normal, ...bombs];
 
-    const best = pick(pool, ctx, {
-      /* 允许"主动过"：对手还没到收尾（>5 张）时，压不住牌权/代价太大的牌不如留着。
-       * fix103（2026-12-19）：对手只剩 5 张以内就不给"过"这个选项——口诀"五要管、六必治"。
-       * 旧版注释写着五要管、代码却只到 oppMin<=4；对手剩5张领小单时跟牌分数被火力成本
-       * 压成负、pass(0分) 稳赢——实测 400/400 全放过，等于把对手一手顺子的牌权白送出去。
-       * 修正为 <=5 后实测 pass 率降到 7.8%，干净 A/B 200 局头游 +2.0pp/队伍 +2.5pp。
-       * fix104（2026-12-19）：曾试过同 passScore 门槛对到 <=6（六必治），但拆项 A/B 200 局
-       * 头游 -0.5~-3.0pp、队伍 -1.0~-2.5pp——强跟六张小牌反而耗大牌，保持 <=5；
-       * 六必治由 canBomb 放开炸候选（<=6）+ OPP_TABLE[6] 领出三张来落地。
-       * 2026-11-15：手上有炸弹/同花顺等硬牌时也不许过——留炸就是为了抢牌权，
-       * 憋着不压（例：手握级牌对55+炸弹5555、桌上对K 却劝过）等于白拿炸。
-       * （fix104 起 blocked 红线真正生效：若"压"只能是拆自己的炸，宁可过也不拆。）
-       * passScore 可用环境变量微调（基准测试对比用），缺省 0 = 与"压住"同权。 */
+    /* 允许"主动过"：对手还没到收尾（>5 张）时，压不住牌权/代价太大的牌不如留着。
+     * fix103（2026-12-19）：对手只剩 5 张以内就不给"过"这个选项——口诀"五要管、六必治"。
+     * 旧版注释写着五要管、代码却只到 oppMin<=4；对手剩5张领小单时跟牌分数被火力成本
+     * 压成负、pass(0分) 稳赢——实测 400/400 全放过，等于把对手一手顺子的牌权白送出去。
+     * 修正为 <=5 后实测 pass 率降到 7.8%，干净 A/B 200 局头游 +2.0pp/队伍 +2.5pp。
+     * fix104（2026-12-19）：曾试过同 passScore 门槛对到 <=6（六必治），但拆项 A/B 200 局
+     * 头游 -0.5~-3.0pp、队伍 -1.0~-2.5pp——强跟六张小牌反而耗大牌，保持 <=5；
+     * 六必治由 canBomb 放开炸候选（<=6）+ OPP_TABLE[6] 领出三张来落地。
+     * 2026-11-15：手上有炸弹/同花顺等硬牌时也不许过——留炸就是为了抢牌权，
+     * 憋着不压（例：手握级牌对55+炸弹5555、桌上对K 却劝过）等于白拿炸。
+     * （fix104 起 blocked 红线真正生效：若"压"只能是拆自己的炸，宁可过也不拆。）
+     * passScore 可用环境变量微调（基准测试对比用），缺省 0 = 与"压住"同权。
+     * fix147（R2 六必治，教学一致性审计 300 局遵守率 68.7%）：违反全集中在
+     * oppMin===6（≤5 时 pass 已 -999 不可能违反）。fix104 证明一刀切禁过掉强度
+     * （强跟小牌耗大牌，头游 -0.5~-3.0pp），改为「便宜必治」：存在零拆结构、
+     * 非王/级牌火力的跟牌时 pass 重罚 -30——对手报六张的领出被他自己赢回去
+     * 就是直接冲游线，廉价接住几乎零成本；没有便宜跟牌仍保留战略过牌权。 */
+    const cheapFollow6 = oppMin === 6 && ctx.lastPlayer != null
+      && (ctx.lastPlayer % 2) !== (seat % 2)
+      && plays.some(p => TIER(p) === 0
+          && breakCost(ctx.struct.cardGroup, p.cards) === 0
+          && !p.cards.some(c => isJoker(c) || (!isWildCard(c, lv) && rankOf(c) === lv)));
+    const passOpts = {
       allowPass: true,
-      passScore: (oppMin <= 5 || ctx.guard?.hard?.length) ? -999 : PASS_SCORE,
-    });
+      passScore: (oppMin <= 5 || ctx.guard?.hard?.length) ? -999
+        : (cheapFollow6 ? -30 : PASS_SCORE),
+    };
+
+    const best = pick(pool, ctx, passOpts);
 
     // 对手只剩 1~3 张：只要能压就压（宁可拆结构/开炸，也别放他走）
     if (oppMin <= 3) {
